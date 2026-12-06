@@ -1,27 +1,24 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "services": {
-    "api": {
+    "app": {
       "root": "packages/api",
       "framework": "express",
-      "buildCommand": "prisma generate"
-    },
-    "web": {
-      "root": "packages/web",
-      "framework": "vite"
+      "buildCommand": "pnpm --filter @lazaada/web exec vite build --outDir ../api/public --emptyOutDir && prisma generate"
     }
   },
   "crons": [
-    { "path": "/api/v1/internal/fx-refresh", "schedule": "0 6 * * *" }
+    {
+      "path": "/api/v1/internal/fx-refresh",
+      "schedule": "0 6 * * *"
+    }
   ],
   "rewrites": [
     {
-      "source": "/api/(.*)",
-      "destination": { "service": "api" }
-    },
-    {
       "source": "/(.*)",
-      "destination": { "service": "web" }
+      "destination": {
+        "service": "app"
+      }
     }
   ]
 }

@@ -3,6 +3,7 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import express, { type Express } from "express";
 import { env } from "./config/env.js";
+import { mountWeb } from "./lib/web.js";
 import { currencyMiddleware } from "./middleware/currency.js";
 import { requireAdmin } from "./middleware/admin.js";
 import { adminRouter } from "./modules/admin/router.js";
@@ -34,6 +35,8 @@ export function createApp(): Express {
   api.use(currencyRouter, productsRouter, homeRouter, authRouter, cartRouter, ordersRouter, wishlistRouter);
   api.use("/admin", requireAdmin, adminRouter);
   app.use("/api/v1", api);
+
+  mountWeb(app);
 
   app.use(notFound);
   app.use(errorHandler);

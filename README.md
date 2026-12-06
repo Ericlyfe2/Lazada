@@ -36,6 +36,13 @@ pnpm --filter @lazaada/web test:e2e   # Playwright (starts both servers if neede
 - Lighthouse (mobile, `vite preview`): score 91 → 96-97, CLS 0.097 → 0.009, LCP 3.1s → ~2.6s.
   Remaining LCP time is mostly picsum's redirect hop for placeholder images.
 
+## One deployable
+
+The API also serves the built web app, so production is a single Express service on one origin
+(`vercel.json` has one service, `app`). Build the web app into `packages/api/public` (Vercel does this
+in its build command) or point `WEB_DIST` at any build, then `pnpm --filter @lazaada/api start` serves
+both the SPA and `/api/v1`. In development the two dev servers still run separately.
+
 ## Money rules
 
 - Every amount is an integer of GHS pesewas (`*_minor`, BIGINT). Never a float.
