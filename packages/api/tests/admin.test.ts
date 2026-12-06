@@ -1,7 +1,7 @@
 import argon2 from "argon2";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createApp } from "../src/app.js";
+import { createApp } from "../src/createApp.js";
 import { prisma } from "../src/db/prisma.js";
 import { redis } from "../src/db/redis.js";
 import { clearRateCache } from "../src/modules/currency/service.js";

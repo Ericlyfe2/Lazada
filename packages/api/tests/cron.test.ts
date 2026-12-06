@@ -1,6 +1,6 @@
 import request from "supertest";
 import { afterEach, describe, expect, it } from "vitest";
-import { createApp } from "../src/app.js";
+import { createApp } from "../src/createApp.js";
 
 const app = createApp();
 const url = "/api/v1/internal/fx-refresh";

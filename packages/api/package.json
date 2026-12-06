@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/main.ts",
-    "start": "tsx src/main.ts",
-    "bundle": "esbuild src/main.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/server.cjs --external:@prisma/client --external:argon2 --external:.prisma/client --log-level=warning",
+    "dev": "tsx watch src/local.ts",
+    "start": "tsx src/local.ts",
+    "bundle": "esbuild src/local.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/server.cjs --external:@prisma/client --external:argon2 --external:.prisma/client --log-level=warning",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
