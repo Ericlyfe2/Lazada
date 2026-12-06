@@ -8,7 +8,7 @@ import { prisma } from "../../db/prisma.js";
 import { cacheDel, cacheGet, cacheSet } from "../../db/redis.js";
 import type { CurrencyContext } from "../../types.js";
 
-const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
+const STALE_AFTER_MS = 36 * 60 * 60 * 1000; // daily cron on Hobby: allow one missed run before flagging
 const CACHE_TTL_SECONDS = 90 * 60;
 const key = (code: CurrencyCode) => `fx:${BASE_CURRENCY}:${code}`;
 

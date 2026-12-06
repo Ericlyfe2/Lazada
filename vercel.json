@@ -12,7 +12,7 @@
     }
   },
   "crons": [
-    { "path": "/api/v1/internal/fx-refresh", "schedule": "0 * * * *" }
+    { "path": "/api/v1/internal/fx-refresh", "schedule": "0 6 * * *" }
   ],
   "rewrites": [
     {
