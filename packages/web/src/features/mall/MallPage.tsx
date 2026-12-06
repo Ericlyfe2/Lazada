@@ -8,6 +8,8 @@ import { CurrencySwitcher } from "../../components/ui/CurrencySwitcher";
 import { HeroFx } from "../../components/ui/HeroFx";
 import { HorizontalRail, RailItem } from "../../components/ui/HorizontalRail";
 import { Icon } from "../../components/ui/Icon";
+import { BrandStrip } from "../../components/ui/BrandStrip";
+import { PromoBanners } from "../../components/ui/PromoBanners";
 import { PriceTag } from "../../components/ui/PriceTag";
 import { ProductFeed } from "../../components/ui/ProductFeed";
 import { ErrorCard, Section } from "../../components/ui/States";
@@ -47,6 +49,9 @@ export function MallPage() {
       </header>
 
       {mall.isError ? <ErrorCard onRetry={() => void mall.refetch()} message="Couldn't load the mall." /> : null}
+
+      <Section><PromoBanners /></Section>
+      <Section><BrandStrip title="Official Brands" /></Section>
 
       {d ? (
         <>

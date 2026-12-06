@@ -1,0 +1,23 @@
+import { Link } from "react-router";
+import { HorizontalRail, RailItem } from "./HorizontalRail";
+
+const BRANDS = ["Accra Mega Mall", "Kumasi Tech Hub", "Glow Ghana", "HomeStar", "Adinkra Fashion", "Osu Beauty Bar", "Tema Gadgets", "Sporty GH", "Kejetia Bags", "Cape Coast Crafts"];
+const HUES = [330, 265, 150, 210, 25, 345, 195, 100, 285, 40];
+
+/** Round brand badges linking to a mall search. */
+export function BrandStrip({ title = "Top Brands" }: { title?: string }) {
+  return (
+    <HorizontalRail title={title}>
+      {BRANDS.map((b, i) => (
+        <RailItem key={b} className="w-16">
+          <Link to={`/search?q=${encodeURIComponent(b.split(" ")[0] ?? b)}&mall=true`} className="flex flex-col items-center gap-1 text-center">
+            <span className="flex h-14 w-14 items-center justify-center rounded-full text-lg font-extrabold text-white" style={{ background: `hsl(${HUES[i]} 75% 52%)` }}>
+              {b.slice(0, 1)}
+            </span>
+            <span className="t-meta line-clamp-2 text-ink-900">{b}</span>
+          </Link>
+        </RailItem>
+      ))}
+    </HorizontalRail>
+  );
+}

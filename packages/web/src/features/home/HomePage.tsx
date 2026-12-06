@@ -12,6 +12,8 @@ import { CurrencySwitcher } from "../../components/ui/CurrencySwitcher";
 import { HeroFx } from "../../components/ui/HeroFx";
 import { HorizontalRail, RailItem } from "../../components/ui/HorizontalRail";
 import { Icon } from "../../components/ui/Icon";
+import { BrandStrip } from "../../components/ui/BrandStrip";
+import { PromoBanners } from "../../components/ui/PromoBanners";
 import { PriceTag } from "../../components/ui/PriceTag";
 import { ProductFeed } from "../../components/ui/ProductFeed";
 import { ErrorCard, Section } from "../../components/ui/States";
@@ -89,6 +91,8 @@ export function HomePage() {
             </HorizontalRail>
           </Section>
 
+          <Section><PromoBanners /></Section>
+
           <Section>
             <HorizontalRail title={<><span>New User</span> <span className="text-pink">Promo</span></>} seeAllTo="/register" seeAllLabel="View">
               {d.promos.products.map((p) => (
@@ -133,6 +137,7 @@ export function HomePage() {
         </div>
       ) : null}
 
+      <Section><BrandStrip /></Section>
       <ProductFeed params={{ sort: "sold" }} />
 
       {ready && !user ? (
