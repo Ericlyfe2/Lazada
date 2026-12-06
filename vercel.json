@@ -11,6 +11,9 @@
       "framework": "vite"
     }
   },
+  "crons": [
+    { "path": "/api/v1/internal/fx-refresh", "schedule": "0 * * * *" }
+  ],
   "rewrites": [
     {
       "source": "/api/(.*)",

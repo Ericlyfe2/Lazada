@@ -10,6 +10,7 @@ import { optionalAuth } from "./middleware/auth.js";
 import { errorHandler, notFound } from "./middleware/error.js";
 import { authRouter } from "./modules/auth/router.js";
 import { cartRouter } from "./modules/cart/router.js";
+import { fxRefreshHandler } from "./modules/currency/cronRouter.js";
 import { currencyRouter } from "./modules/currency/router.js";
 import { homeRouter } from "./modules/home/router.js";
 import { ordersRouter } from "./modules/orders/router.js";
@@ -24,6 +25,8 @@ export function createApp(): Express {
   app.use(express.json({ limit: "100kb" }));
   app.use(cookieParser(env.JWT_SECRET));
   app.get("/health", (_req, res) => void res.json({ ok: true }));
+
+  app.get("/api/v1/internal/fx-refresh", fxRefreshHandler);
 
   const api = express.Router();
   api.use(optionalAuth);
