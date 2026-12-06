@@ -1,0 +1,126 @@
+import { useState, type ReactNode } from "react";
+import { ApiError } from "../../lib/api";
+
+const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : "Save failed");
+
+/** Click to edit; Enter or blur saves, Escape cancels. Server validation errors stay visible inline. */
+export function TextCell({ value, onSave, label, placeholder = "—", mono = false }: {
+  value: string;
+  onSave: (v: string) => Promise<unknown>;
+  label: string;
+  placeholder?: string;
+  mono?: boolean;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const commit = async () => {
+    if (busy) return;
+    if (draft === value) {
+      setEditing(false);
+      setErr(null);
+      return;
+    }
+    setBusy(true);
+    try {
+      await onSave(draft);
+      setEditing(false);
+      setErr(null);
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        aria-label={`Edit ${label}`}
+        onClick={() => {
+          setDraft(value);
+          setEditing(true);
+        }}
+        className={`min-h-7 w-full rounded-badge px-1.5 py-1 text-left hover:bg-pink-soft ${mono ? "tabular-nums" : ""} ${value ? "" : "text-ink-400"}`}
+      >
+        {value || placeholder}
+      </button>
+    );
+  }
+  return (
+    <div>
+      <input
+        autoFocus
+        aria-label={label}
+        value={draft}
+        readOnly={busy}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => void commit()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") void commit();
+          if (e.key === "Escape") {
+            setEditing(false);
+            setErr(null);
+          }
+        }}
+        className="w-full rounded-badge border border-pink px-1.5 py-1 outline-none"
+      />
+      {err ? <p role="alert" className="t-meta mt-0.5 text-mall">{err}</p> : null}
+    </div>
+  );
+}
+
+export function SelectCell({ value, options, onSave, label }: {
+  value: string;
+  options: { value: string; label: string }[];
+  onSave: (v: string) => Promise<unknown>;
+  label: string;
+}) {
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <div>
+      <select
+        aria-label={label}
+        value={value}
+        onChange={(e) => onSave(e.target.value).then(() => setErr(null), (x) => setErr(errText(x)))}
+        className="w-full rounded-badge border border-hairline bg-surface px-1 py-1"
+      >
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+      {err ? <p role="alert" className="t-meta text-mall">{err}</p> : null}
+    </div>
+  );
+}
+
+export function ToggleCell({ checked, onSave, label }: { checked: boolean; onSave: (v: boolean) => Promise<unknown>; label: string }) {
+  return (
+    <input
+      type="checkbox"
+      aria-label={label}
+      checked={checked}
+      onChange={(e) => void onSave(e.target.checked).catch(() => undefined)}
+      className="h-4 w-4 accent-[var(--brand-pink)]"
+    />
+  );
+}
+
+export function Table({ head, children, caption }: { head: string[]; children: ReactNode; caption: string }) {
+  return (
+    <div className="overflow-x-auto rounded-card bg-surface">
+      <table className="t-body w-full min-w-[720px] border-collapse">
+        <caption className="sr-only">{caption}</caption>
+        <thead>
+          <tr className="border-b border-hairline text-left text-ink-600">
+            {head.map((h) => <th key={h} scope="col" className="t-meta px-2 py-2 font-semibold">{h}</th>)}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-hairline [&_td]:px-1 [&_td]:py-1.5 [&_td]:align-top">{children}</tbody>
+      </table>
+    </div>
+  );
+}
+
+export const inputCls = "t-body rounded-badge border border-hairline px-2 py-1.5";

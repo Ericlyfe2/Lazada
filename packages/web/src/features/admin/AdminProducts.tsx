@@ -1,0 +1,71 @@
+import { useState, type FormEvent } from "react";
+import type { AdminCategory, AdminProduct, AdminSeller } from "@lazaada/shared";
+import { ErrorCard } from "../../components/ui/States";
+import { SelectCell, Table, TextCell, ToggleCell, inputCls } from "./cells";
+import { useAdminList, useAdminMutations } from "./hooks";
+
+const STATUS = ["ACTIVE", "DRAFT", "ARCHIVED"].map((s) => ({ value: s, label: s.toLowerCase() }));
+
+export function AdminProducts() {
+  const [q, setQ] = useState("");
+  const list = useAdminList<AdminProduct>("products", q ? `?q=${encodeURIComponent(q)}` : "");
+  const cats = useAdminList<AdminCategory>("categories");
+  const sellers = useAdminList<AdminSeller>("sellers");
+  const { patch, create } = useAdminMutations("products");
+  const [form, setForm] = useState({ title: "", price: "", categoryId: "", sellerId: "" });
+
+  const save = (id: string, body: Record<string, unknown>) => patch.mutateAsync({ id, body });
+  const catOpts = cats.data?.items.map((c) => ({ value: c.id, label: c.name })) ?? [];
+  const sellerOpts = sellers.data?.items.map((s) => ({ value: s.id, label: s.name })) ?? [];
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    create.mutate(
+      { title: form.title, price: form.price, categoryId: form.categoryId || catOpts[0]?.value, sellerId: form.sellerId || sellerOpts[0]?.value },
+      { onSuccess: () => setForm({ title: "", price: "", categoryId: "", sellerId: "" }) },
+    );
+  };
+
+  return (
+    <>
+      <form onSubmit={submit} className="space-y-2 rounded-card bg-surface p-3" aria-label="Add product">
+        <h2 className="t-title">Add product</h2>
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
+          <input required aria-label="New product title" placeholder="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className={`${inputCls} col-span-2`} />
+          <input required aria-label="New product price in GH₵" placeholder="Price GH₵ (45.50)" inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className={inputCls} />
+          <select aria-label="New product category" value={form.categoryId || catOpts[0]?.value || ""} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} className={inputCls}>
+            {catOpts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+          <select aria-label="New product seller" value={form.sellerId || sellerOpts[0]?.value || ""} onChange={(e) => setForm({ ...form, sellerId: e.target.value })} className={inputCls}>
+            {sellerOpts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </div>
+        {create.isError ? <p role="alert" className="t-meta text-mall">{create.error.message}</p> : null}
+        <button type="submit" disabled={create.isPending} className="rounded-pill bg-pink px-5 py-2 t-body font-semibold text-white disabled:opacity-60">Add product</button>
+      </form>
+
+      <input aria-label="Filter products" placeholder="Filter by title…" value={q} onChange={(e) => setQ(e.target.value)} className={`${inputCls} w-full bg-surface`} />
+      {list.isError ? <ErrorCard onRetry={() => void list.refetch()} /> : null}
+      {list.data ? (
+        <Table caption="Products" head={["Title", "Price GH₵", "Compare-at GH₵", "Status", "Category", "Seller", "Free ship", "Coins", "Sold"]}>
+          {list.data.items.map((p) => (
+            <tr key={p.id}>
+              <td className="min-w-48"><TextCell label={`title of ${p.title}`} value={p.title} onSave={(v) => save(p.id, { title: v })} /></td>
+              <td className="w-28"><TextCell mono label={`price of ${p.title}`} value={p.price} onSave={(v) => save(p.id, { price: v })} /></td>
+              <td className="w-28"><TextCell mono label={`compare-at price of ${p.title}`} value={p.compareAt ?? ""} onSave={(v) => save(p.id, { compareAt: v.trim() === "" ? null : v })} /></td>
+              <td className="w-28"><SelectCell label={`status of ${p.title}`} value={p.status} options={STATUS} onSave={(v) => save(p.id, { status: v })} /></td>
+              <td className="w-36"><SelectCell label={`category of ${p.title}`} value={p.categoryId} options={catOpts} onSave={(v) => save(p.id, { categoryId: v })} /></td>
+              <td className="w-40"><SelectCell label={`seller of ${p.title}`} value={p.sellerId} options={sellerOpts} onSave={(v) => save(p.id, { sellerId: v })} /></td>
+              <td className="px-2"><ToggleCell label={`free shipping for ${p.title}`} checked={p.freeShipping} onSave={(v) => save(p.id, { freeShipping: v })} /></td>
+              <td className="px-2"><ToggleCell label={`coins for ${p.title}`} checked={p.coinEligible} onSave={(v) => save(p.id, { coinEligible: v })} /></td>
+              <td className="t-meta px-2 text-ink-600">{p.soldCount}</td>
+            </tr>
+          ))}
+        </Table>
+      ) : (
+        <div className="skeleton h-40 rounded-card" aria-hidden="true" />
+      )}
+      <p className="t-meta text-ink-400">Prices are base GH₵ amounts. Other currencies are converted for display only.</p>
+    </>
+  );
+}

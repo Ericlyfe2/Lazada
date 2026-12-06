@@ -1,0 +1,79 @@
+import { useState } from "react";
+import { Navigate } from "react-router";
+import { useQuery } from "@tanstack/react-query";
+import type { OrderPayload } from "@lazaada/shared";
+import { api } from "../../lib/api";
+import { useAuth } from "../../providers/AuthProvider";
+import { useCurrency } from "../../providers/CurrencyProvider";
+import { HeroFx } from "../../components/ui/HeroFx";
+import { Icon } from "../../components/ui/Icon";
+import { EmptyState, ErrorCard } from "../../components/ui/States";
+
+const TABS = ["ALL", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED"] as const;
+
+export function OrdersPage() {
+  const { user, ready } = useAuth();
+  const { currency } = useCurrency();
+  const [tab, setTab] = useState<(typeof TABS)[number]>("ALL");
+  const [open, setOpen] = useState<OrderPayload | null>(null);
+  const q = useQuery({ queryKey: ["orders", currency], queryFn: () => api<{ orders: OrderPayload[] }>("/orders"), enabled: Boolean(user) });
+  if (ready && !user) return <Navigate to="/login?next=/orders" replace />;
+  const orders = (q.data?.orders ?? []).filter((o) => tab === "ALL" || o.status === tab);
+
+  return (
+    <div>
+      <header className="sticky top-0 z-30 overflow-hidden md:top-14" style={{ background: "var(--brand-pink-grad)" }}>
+        <HeroFx />
+        <h1 className="t-display relative px-3 py-3">My Orders</h1>
+        <div role="tablist" aria-label="Order status" className="no-scrollbar relative flex gap-5 overflow-x-auto px-3">
+          {TABS.map((t) => (
+            <button
+              key={t}
+              role="tab"
+              aria-selected={tab === t}
+              onClick={() => setTab(t)}
+              className={`t-body shrink-0 border-b-2 py-2 capitalize ${tab === t ? "border-pink font-semibold text-pink" : "border-transparent text-ink-600"}`}
+            >
+              {t.toLowerCase()}
+            </button>
+          ))}
+        </div>
+      </header>
+      {q.isError ? <ErrorCard onRetry={() => void q.refetch()} /> : null}
+      {q.data && orders.length === 0 ? <EmptyState title="No orders here yet." action={{ label: "Start shopping", to: "/" }} /> : null}
+      <ul className="space-y-2 p-2">
+        {orders.map((o) => (
+          <li key={o.id}>
+            <button type="button" onClick={() => setOpen(o)} className="block w-full rounded-card bg-surface p-3 text-left">
+              <div className="flex justify-between">
+                <span className="t-meta text-ink-600">{new Date(o.placedAt).toLocaleDateString()}</span>
+                <span className="t-badge rounded-badge bg-pink-soft px-1.5 py-0.5 text-pink">{o.status}</span>
+              </div>
+              <p className="t-body mt-1 line-clamp-1">{o.items.map((i) => i.title).join(", ")}</p>
+              <p className="t-price mt-1 text-pink">{o.total.formatted}</p>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {open ? (
+        <div className="fixed inset-0 z-50 flex items-end bg-black/40" role="dialog" aria-modal="true" aria-label="Order details" onClick={() => setOpen(null)}>
+          <div className="mx-auto max-h-[80vh] w-full max-w-[430px] overflow-y-auto rounded-t-card bg-surface p-4" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-2 flex items-center justify-between">
+              <h2 className="t-title">Order details</h2>
+              <button type="button" aria-label="Close details" onClick={() => setOpen(null)}><Icon name="close" /></button>
+            </div>
+            <ul className="divide-y divide-hairline">
+              {open.items.map((i, idx) => (
+                <li key={idx} className="t-body flex justify-between py-2"><span className="line-clamp-1 pr-2">{i.qty}× {i.title}</span><span>{i.lineTotal.formatted}</span></li>
+              ))}
+            </ul>
+            <div className="t-body mt-2 flex justify-between"><span>Shipping</span><span>{open.shipping.formatted}</span></div>
+            <div className="t-price mt-1 flex justify-between"><span>Total</span><span className="text-pink">{open.total.formatted}</span></div>
+            <p className="t-meta mt-2 text-ink-600">{open.settlementNote}</p>
+            <p className="t-meta text-ink-400">Rate frozen at {open.frozenRate} ({open.displayCurrency} per GH₵1)</p>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

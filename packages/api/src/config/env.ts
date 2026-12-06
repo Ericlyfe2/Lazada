@@ -1,0 +1,37 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { z } from "zod";
+import { CURRENCY_CODES, type CurrencyCode } from "@lazaada/shared";
+
+const envFile = [resolve(process.cwd(), ".env"), resolve(process.cwd(), "../../.env")].find((p) => existsSync(p));
+if (envFile) process.loadEnvFile(envFile);
+
+const schema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  DATABASE_URL: z.string().min(1),
+  REDIS_URL: z.string().min(1),
+  JWT_SECRET: z.string().min(32),
+  JWT_REFRESH_SECRET: z.string().min(32),
+  FX_PROVIDER_URL: z.string().url(),
+  FX_PROVIDER_KEY: z.string(),
+  BASE_CURRENCY: z.literal("GHS"),
+  SUPPORTED_CURRENCIES: z
+    .string()
+    .transform((s) => s.split(",").map((x) => x.trim()))
+    .pipe(z.array(z.enum(CURRENCY_CODES)).min(1)),
+  PORT: z.coerce.number().int().positive(),
+  CORS_ORIGIN: z.string().min(1),
+});
+
+export type Env = Omit<z.infer<typeof schema>, "SUPPORTED_CURRENCIES"> & { SUPPORTED_CURRENCIES: CurrencyCode[] };
+
+function load(): Env {
+  const parsed = schema.safeParse(process.env);
+  if (!parsed.success) {
+    console.error("Invalid environment:", JSON.stringify(parsed.error.flatten().fieldErrors, null, 2));
+    process.exit(1);
+  }
+  return parsed.data;
+}
+
+export const env: Env = load();

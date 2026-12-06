@@ -1,0 +1,38 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: lazaada, POSTGRES_PASSWORD: lazaada, POSTGRES_DB: lazaada }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U lazaada" --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+    env:
+      DATABASE_URL: postgresql://lazaada:lazaada@localhost:5432/lazaada
+      REDIS_URL: redis://localhost:6379
+      JWT_SECRET: ci-secret-ci-secret-ci-secret-ci-secret
+      JWT_REFRESH_SECRET: ci-refresh-ci-refresh-ci-refresh-ci
+      FX_PROVIDER_URL: http://localhost:9999
+      FX_PROVIDER_KEY: ci
+      BASE_CURRENCY: GHS
+      SUPPORTED_CURRENCIES: GHS,USD,GBP
+      PORT: "4000"
+      CORS_ORIGIN: http://localhost:5173
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @lazaada/api prisma migrate deploy
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm --filter @lazaada/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @lazaada/web test:e2e

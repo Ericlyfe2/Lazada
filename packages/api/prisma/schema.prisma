@@ -1,0 +1,253 @@
+// Lazaada schema. GHS is the only stored currency; all money is BIGINT minor units.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  RETURNED
+}
+
+enum Currency {
+  GHS
+  USD
+  GBP
+}
+
+model User {
+  id              String         @id @default(uuid())
+  email           String         @unique
+  passwordHash    String         @map("password_hash")
+  displayCurrency Currency       @default(GHS) @map("display_currency")
+  locale          String         @default("en-GH")
+  isAdmin         Boolean        @default(false) @map("is_admin")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  carts           Cart[]
+  addresses       Address[]
+  orders          Order[]
+  reviews         Review[]
+  wishlist        WishlistItem[]
+  refreshTokens   RefreshToken[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model Seller {
+  id       String    @id @default(uuid())
+  name     String
+  slug     String    @unique
+  city     String
+  isMall   Boolean   @default(false) @map("is_mall")
+  rating   Decimal   @default(0) @db.Decimal(2, 1)
+  logoUrl  String?   @map("logo_url")
+  products Product[]
+
+  @@map("sellers")
+}
+
+model Category {
+  id       String     @id @default(uuid())
+  parentId String?    @map("parent_id")
+  name     String
+  slug     String     @unique
+  iconUrl  String?    @map("icon_url")
+  sort     Int        @default(0)
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children Category[] @relation("CategoryTree")
+  products Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id             String           @id @default(uuid())
+  sellerId       String           @map("seller_id")
+  categoryId     String           @map("category_id")
+  title          String
+  slug           String           @unique
+  description    String           @default("")
+  priceMinor     BigInt           @map("price_minor")
+  compareAtMinor BigInt?          @map("compare_at_minor")
+  baseCurrency   Currency         @default(GHS) @map("base_currency")
+  rating         Decimal          @default(0) @db.Decimal(2, 1)
+  soldCount      Int              @default(0) @map("sold_count")
+  freeShipping   Boolean          @default(false) @map("free_shipping")
+  coinEligible   Boolean          @default(false) @map("coin_eligible")
+  status         ProductStatus    @default(ACTIVE)
+  createdAt      DateTime         @default(now()) @map("created_at")
+  seller         Seller           @relation(fields: [sellerId], references: [id])
+  category       Category         @relation(fields: [categoryId], references: [id])
+  images         ProductImage[]
+  variants       ProductVariant[]
+  reviews        Review[]
+  wishlist       WishlistItem[]
+  orderItems     OrderItem[]
+
+  // Raw SQL migration adds: GIN index on to_tsvector('simple', title)
+  @@index([categoryId, status, soldCount(sort: Desc)])
+  @@map("products")
+}
+
+model ProductImage {
+  id        String  @id @default(uuid())
+  productId String  @map("product_id")
+  url       String
+  sort      Int     @default(0)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, sort])
+  @@map("product_images")
+}
+
+model ProductVariant {
+  id               String     @id @default(uuid())
+  productId        String     @map("product_id")
+  name             String
+  sku              String     @unique
+  priceDeltaMinor  BigInt     @default(0) @map("price_delta_minor")
+  stock            Int        @default(0)
+  product          Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  cartItems        CartItem[]
+
+  @@index([productId])
+  @@map("product_variants")
+}
+
+// Append-only ledger. Never UPDATE. rate_scaled = quote units per 1 base unit x 1e8.
+model FxRate {
+  id         BigInt   @id @default(autoincrement())
+  base       Currency
+  quote      Currency
+  rateScaled BigInt   @map("rate_scaled")
+  source     String
+  fetchedAt  DateTime @default(now()) @map("fetched_at")
+
+  @@index([base, quote, fetchedAt(sort: Desc)])
+  @@map("fx_rates")
+}
+
+model Cart {
+  id        String     @id @default(uuid())
+  userId    String?    @map("user_id")
+  sessionId String?    @unique @map("session_id")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+  user      User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     CartItem[]
+
+  @@index([userId])
+  @@map("carts")
+}
+
+model CartItem {
+  id             String         @id @default(uuid())
+  cartId         String         @map("cart_id")
+  variantId      String         @map("variant_id")
+  qty            Int
+  unitPriceMinor BigInt         @map("unit_price_minor")
+  cart           Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  variant        ProductVariant @relation(fields: [variantId], references: [id])
+
+  @@unique([cartId, variantId])
+  @@map("cart_items")
+}
+
+model Address {
+  id        String  @id @default(uuid())
+  userId    String  @map("user_id")
+  name      String
+  phone     String
+  line1     String
+  city      String
+  region    String
+  isDefault Boolean @default(false) @map("is_default")
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders    Order[]
+
+  @@index([userId])
+  @@map("addresses")
+}
+
+model Order {
+  id              String      @id @default(uuid())
+  userId          String      @map("user_id")
+  addressId       String?     @map("address_id")
+  status          OrderStatus @default(PENDING_PAYMENT)
+  subtotalMinor   BigInt      @map("subtotal_minor")
+  shippingMinor   BigInt      @map("shipping_minor")
+  totalMinor      BigInt      @map("total_minor")
+  displayCurrency Currency    @map("display_currency")
+  fxRateScaled    BigInt      @map("fx_rate_scaled") // frozen at placement; 1e8 for GHS
+  placedAt        DateTime    @default(now()) @map("placed_at")
+  user            User        @relation(fields: [userId], references: [id])
+  address         Address?    @relation(fields: [addressId], references: [id])
+  items           OrderItem[]
+
+  @@index([userId, placedAt(sort: Desc)])
+  @@map("orders")
+}
+
+model OrderItem {
+  id             String  @id @default(uuid())
+  orderId        String  @map("order_id")
+  productId      String  @map("product_id")
+  titleSnapshot  String  @map("title_snapshot")
+  qty            Int
+  unitPriceMinor BigInt  @map("unit_price_minor")
+  order          Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product        Product @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+  @@map("order_items")
+}
+
+model Review {
+  id        String   @id @default(uuid())
+  productId String   @map("product_id")
+  userId    String   @map("user_id")
+  rating    Int
+  body      String
+  createdAt DateTime @default(now()) @map("created_at")
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, userId])
+  @@map("reviews")
+}
+
+model WishlistItem {
+  userId    String   @map("user_id")
+  productId String   @map("product_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([userId, productId])
+  @@map("wishlist_items")
+}

@@ -1,0 +1,53 @@
+import { expect, test } from "@playwright/test";
+
+const ADMIN = { email: "admin@lazaada.test", password: "Admin12345!" }; // seeded by packages/api/src/db/seed.ts
+
+test("admin adds a product, edits its price inline, sees it in GBP on the storefront, then archives it", async ({ page }) => {
+  const title = `E2E Admin Item ${Date.now()}`;
+
+  await page.goto("/admin/products");
+  await expect(page).toHaveURL(/\/login\?next=\/admin/);
+  await page.getByLabel("Email").fill(ADMIN.email);
+  await page.getByLabel("Password").fill(ADMIN.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Admin" })).toBeVisible();
+
+  await page.getByLabel("New product title").fill(title);
+  await page.getByLabel("New product price in GH₵").fill("12.34");
+  await page.getByRole("button", { name: "Add product" }).click();
+
+  await page.getByLabel("Filter products").fill(title);
+  const priceBtn = page.getByRole("button", { name: `Edit price of ${title}`, exact: true });
+  await expect(priceBtn).toHaveText("12.34");
+
+  // invalid price is rejected by the server and shown inline
+  await priceBtn.click();
+  await page.getByLabel(`price of ${title}`, { exact: true }).fill("1.999");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await priceBtn.click();
+  await page.getByLabel(`price of ${title}`, { exact: true }).fill("20.00");
+  await page.keyboard.press("Enter");
+  await expect(priceBtn).toHaveText("20.00");
+
+  await page.goto(`/search?q=${encodeURIComponent(title)}&currency=GBP`);
+  await expect(page.getByTestId("price").first()).toContainText("£");
+
+  await page.goto("/admin/products");
+  await page.getByLabel("Filter products").fill(title);
+  await page.getByLabel(`status of ${title}`, { exact: true }).selectOption("ARCHIVED");
+  await page.goto(`/search?q=${encodeURIComponent(title)}`);
+  await expect(page.getByText("No products match your search.")).toBeVisible();
+});
+
+test("a signed-in shopper cannot open the admin area", async ({ page }) => {
+  await page.goto("/register");
+  await page.getByLabel("Email").fill(`shopper-${Date.now()}@lazaada.test`);
+  await page.getByLabel("Password").fill("Passw0rd!23");
+  await page.getByRole("button", { name: "Register" }).click();
+  await expect(page).toHaveURL(/\/account/);
+  await page.goto("/admin/products");
+  await expect(page.getByText("Admins only.")).toBeVisible();
+});
