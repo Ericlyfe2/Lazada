@@ -1,6 +1,7 @@
+import { demoPage } from "./demo";
 import { useEffect, useRef } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CartPayload, Page, ProductCard } from "@lazaada/shared";
+import type { CartPayload, CurrencyCode, Page, ProductCard } from "@lazaada/shared";
 import { api } from "./api";
 import { takeEarly } from "./early";
 import { useCurrency } from "../providers/CurrencyProvider";
@@ -11,14 +12,23 @@ export function useFeed(params: Record<string, string | undefined>) {
   return useInfiniteQuery({
     queryKey: ["feed", currency, clean],
     initialPageParam: "",
-    queryFn: ({ pageParam }) => {
+    queryFn: ({ pageParam }) => fetchFeedPage(clean, pageParam, currency),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
+}
+
+function fetchFeedPage(clean: Record<string, string>, pageParam: string, currency: CurrencyCode): Promise<Page<ProductCard>> {
+  const real = (): Promise<Page<ProductCard>> => {
       const isHomeFeed = !pageParam && JSON.stringify(clean) === JSON.stringify({ sort: "sold" });
       const early = isHomeFeed ? takeEarly<Page<ProductCard>>("feed", currency) : null;
       if (early) return early.catch(() => api<Page<ProductCard>>("/products?sort=sold&limit=20"));
       const qs = new URLSearchParams({ ...clean, limit: "20", ...(pageParam ? { cursor: pageParam } : {}) });
       return api<Page<ProductCard>>(`/products?${qs.toString()}`);
-    },
-    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  };
+  // API unreachable (e.g. unseeded deploy): show the showcase catalogue instead of an error.
+  return real().catch((err: unknown) => {
+    if (clean["q"]) throw err;
+    return demoPage(Number(pageParam) || 0);
   });
 }
 
