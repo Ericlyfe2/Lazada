@@ -6,7 +6,7 @@ import { CATEGORIES, SELLERS, generateProducts, rng, slugify } from "./catalog.j
 
 const rand = rng(20261206);
 const between = (lo: number, hi: number) => lo + Math.floor(rand() * (hi - lo + 1));
-const PER_CATEGORY = 60; // 8 categories x 60 = 480 products
+const PER_CATEGORY = 125; // 8 categories x 125 = 1000 products
 
 async function main() {
   // wipe in FK-safe order (rates are an append-only ledger in prod; dev seed resets it)
@@ -52,4 +52,11 @@ async function main() {
   console.log(`Seeded ${cats.length} categories, ${sellers.length} sellers, ${n} products, ${rows.length + 2} fx rows.`);
 }
 
-main().finally(() => prisma.$disconnect().then(() => process.exit(0)));
+main()
+  .then(() => prisma.$disconnect())
+  .then(() => process.exit(0))
+  .catch(async (err) => {
+    console.error("Seed failed:", err);
+    await prisma.$disconnect().catch(() => undefined);
+    process.exit(1);
+  });
