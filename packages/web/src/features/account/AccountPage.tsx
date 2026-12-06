@@ -1,3 +1,4 @@
+import { MoreProducts } from "../../components/ui/MoreProducts";
 import { HeroFx } from "../../components/ui/HeroFx";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -134,6 +135,7 @@ export function AccountPage() {
           ))}
         </ul>
       </Section>
+      <MoreProducts title="Picked for you" />
     </div>
   );
 }

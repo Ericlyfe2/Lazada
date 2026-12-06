@@ -1,3 +1,4 @@
+import { MoreProducts } from "../../components/ui/MoreProducts";
 import { Link } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
@@ -68,6 +69,7 @@ export function CartPage() {
           </div>
         </>
       ) : null}
+      <MoreProducts title="Add more to your cart" />
     </div>
   );
 }

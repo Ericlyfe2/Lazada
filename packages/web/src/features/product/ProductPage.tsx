@@ -1,3 +1,4 @@
+import { MoreProducts } from "../../components/ui/MoreProducts";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -162,6 +163,7 @@ export function ProductPage() {
       {add.isError ? (
         <p role="alert" className="t-meta fixed bottom-28 left-1/2 -translate-x-1/2 rounded-badge bg-ink-900 px-3 py-1 text-white">{add.error.message}</p>
       ) : null}
+      <MoreProducts title="You may also like" />
     </div>
   );
 }

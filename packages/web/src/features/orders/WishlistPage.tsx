@@ -1,3 +1,4 @@
+import { MoreProducts } from "../../components/ui/MoreProducts";
 import { Navigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ProductCard as Card } from "@lazaada/shared";
@@ -42,6 +43,7 @@ export function WishlistPage() {
           </div>
         ))}
       </div>
+      <MoreProducts title="More to love" />
     </div>
   );
 }

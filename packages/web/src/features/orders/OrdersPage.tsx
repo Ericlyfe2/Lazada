@@ -1,3 +1,4 @@
+import { MoreProducts } from "../../components/ui/MoreProducts";
 import { useState } from "react";
 import { Navigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -74,6 +75,7 @@ export function OrdersPage() {
           </div>
         </div>
       ) : null}
+      <MoreProducts title="Buy it again" />
     </div>
   );
 }
