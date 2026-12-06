@@ -19,8 +19,8 @@ const schema = z.object({
     .string()
     .transform((s) => s.split(",").map((x) => x.trim()))
     .pipe(z.array(z.enum(CURRENCY_CODES)).min(1)),
-  PORT: z.coerce.number().int().positive(),
-  CORS_ORIGIN: z.string().min(1),
+  PORT: z.coerce.number().int().positive().default(4000),
+  CORS_ORIGIN: z.string().min(1).default("http://localhost:5173"),
 });
 
 export type Env = Omit<z.infer<typeof schema>, "SUPPORTED_CURRENCIES"> & { SUPPORTED_CURRENCIES: CurrencyCode[] };
