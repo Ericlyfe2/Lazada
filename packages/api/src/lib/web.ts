@@ -4,7 +4,7 @@ import express, { type Express } from "express";
 
 /** Built web app: WEB_DIST, else the sibling package's dist, else ./public (Vercel build output). */
 function findWebDir(): string | null {
-  const candidates = [process.env["WEB_DIST"], resolve(process.cwd(), "public"), resolve(process.cwd(), "../web/dist"), resolve(process.cwd(), "packages/web/dist")];
+  const candidates = [process.env["WEB_DIST"], resolve(process.cwd(), "public"), resolve(process.cwd(), "packages/api/public"), resolve(process.cwd(), "../web/dist"), resolve(process.cwd(), "packages/web/dist")];
   return candidates.find((p): p is string => Boolean(p) && existsSync(resolve(p as string, "index.html"))) ?? null;
 }
 
