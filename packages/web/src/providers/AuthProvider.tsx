@@ -46,6 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAccessToken(r.accessToken);
       localStorage.setItem("hasSession", "1");
       setUser(r.user);
+      window.dispatchEvent(new Event("lazaada:signin")); // CurrencyProvider switches the display to cedis
       await qc.invalidateQueries();
     },
     [qc],

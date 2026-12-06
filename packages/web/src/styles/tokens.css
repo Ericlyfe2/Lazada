@@ -82,3 +82,8 @@ input, select { font: inherit; color: inherit; }
 }
 @keyframes fx-sweep { 0%, 55% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .fx-blob, .fx-float, .fx-shine { animation: none; } .fx-float { opacity: 0.4; bottom: 20%; } }
+
+/* Scroll reveal (see ScrollReveal.tsx) */
+.reveal { opacity: 0; transform: translateY(18px) scale(0.985); transition: opacity 0.55s ease-out, transform 0.55s cubic-bezier(0.2, 0.7, 0.2, 1); will-change: opacity, transform; }
+.reveal.reveal-in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; transition: none; } }

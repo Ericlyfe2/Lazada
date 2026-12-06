@@ -1,7 +1,10 @@
 import { timingSafeEqual } from "node:crypto";
-import type { RequestHandler } from "express";
+import type { Request, RequestHandler } from "express";
 import { AppError } from "../../lib/errors.js";
 import { fetchRatesOnce } from "../../jobs/fetchRates.js";
+import { generateProducts, rng } from "../../db/catalog.js";
+import { bumpFeedVersion } from "../../db/redis.js";
+import { prisma } from "../../db/prisma.js";
 
 function safeEqual(a: string, b: string): boolean {
   const x = Buffer.from(a);
@@ -9,11 +12,29 @@ function safeEqual(a: string, b: string): boolean {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-/** Vercel Cron target. Vercel sends `Authorization: Bearer $CRON_SECRET`; with no secret configured it refuses. */
-export const fxRefreshHandler: RequestHandler = async (req, res) => {
+/** Vercel sends `Authorization: Bearer $CRON_SECRET`; with no secret configured every cron route refuses. */
+function assertCron(req: Request): void {
   const secret = process.env["CRON_SECRET"];
   if (!secret) throw new AppError(503, "CRON_DISABLED", "CRON_SECRET is not configured");
   if (!safeEqual(req.header("authorization") ?? "", `Bearer ${secret}`)) throw new AppError(401, "UNAUTHORIZED", "Invalid cron credentials");
+}
+
+export const fxRefreshHandler: RequestHandler = async (req, res) => {
+  assertCron(req);
   await fetchRatesOnce();
   res.json({ ok: true });
+};
+
+const NEW_PER_CATEGORY = 6;
+
+/** Daily drop of fresh dummy products (8 categories x 6). Safe to call twice in a day: the second call is a no-op. */
+export const newArrivalsHandler: RequestHandler = async (req, res) => {
+  assertCron(req);
+  const day = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+  const tag = `d${day}`;
+  const already = await prisma.product.count({ where: { slug: { contains: `-${tag}-` } } });
+  if (already > 0) return void res.json({ ok: true, created: 0, note: "already dropped today" });
+  const created = await generateProducts(prisma, { perCategory: NEW_PER_CATEGORY, rand: rng(Number(day)), tag });
+  await bumpFeedVersion();
+  res.json({ ok: true, created });
 };

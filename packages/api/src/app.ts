@@ -2,7 +2,7 @@ import compression from "compression";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import express, { type Express } from "express";
-import { env } from "./config/env.js";
+import { env, envProblems } from "./config/env.js";
 import { mountWeb } from "./lib/web.js";
 import { currencyMiddleware } from "./middleware/currency.js";
 import { requireAdmin } from "./middleware/admin.js";
@@ -11,7 +11,7 @@ import { optionalAuth } from "./middleware/auth.js";
 import { errorHandler, notFound } from "./middleware/error.js";
 import { authRouter } from "./modules/auth/router.js";
 import { cartRouter } from "./modules/cart/router.js";
-import { fxRefreshHandler } from "./modules/currency/cronRouter.js";
+import { fxRefreshHandler, newArrivalsHandler } from "./modules/currency/cronRouter.js";
 import { currencyRouter } from "./modules/currency/router.js";
 import { homeRouter } from "./modules/home/router.js";
 import { ordersRouter } from "./modules/orders/router.js";
@@ -21,6 +21,13 @@ import { wishlistRouter } from "./modules/wishlist/router.js";
 export function createApp(): Express {
   const app = express();
   app.disable("x-powered-by");
+  if (envProblems.length > 0) {
+    // Misconfigured deployment: say which variables are missing instead of crashing every request.
+    const body = { error: { code: "CONFIG_MISSING", message: "Server is missing environment variables", missing: envProblems } };
+    app.use(["/api", "/health"], (_req, res) => void res.status(503).json(body));
+    mountWeb(app);
+    return app;
+  }
   app.use(cors({ origin: env.CORS_ORIGIN.split(","), credentials: true, exposedHeaders: ["X-Currency-Applied"] }));
   app.use(compression());
   app.use(express.json({ limit: "100kb" }));
@@ -28,6 +35,7 @@ export function createApp(): Express {
   app.get("/health", (_req, res) => void res.json({ ok: true }));
 
   app.get("/api/v1/internal/fx-refresh", fxRefreshHandler);
+  app.get("/api/v1/internal/new-arrivals", newArrivalsHandler);
 
   const api = express.Router();
   api.use(optionalAuth);

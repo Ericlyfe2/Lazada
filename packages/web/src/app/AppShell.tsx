@@ -1,4 +1,5 @@
 import { NavLink, Outlet, ScrollRestoration } from "react-router";
+import { ScrollReveal } from "../components/ui/ScrollReveal";
 import { Icon, type IconName } from "../components/ui/Icon";
 import { useCart } from "../lib/hooks";
 
@@ -50,6 +51,7 @@ export function AppShell() {
         <Outlet />
       </main>
       <ScrollRestoration />
+      <ScrollReveal />
     </div>
   );
 }

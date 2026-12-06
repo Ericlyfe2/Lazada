@@ -29,5 +29,5 @@ test("switching GHS -> USD -> GBP re-prices the first product card, and every AP
   expect(new Set([ghs, usd, gbp]).size).toBe(3);
   expect(missingHeader).toEqual([]);
   expect(Object.keys(seen).sort()).toEqual(["GBP", "GHS", "USD"]);
-  expect(await page.evaluate(() => localStorage.getItem("currency"))).toBe("GBP");
+  expect(await page.evaluate(() => sessionStorage.getItem("currency"))).toBe("GBP");
 });

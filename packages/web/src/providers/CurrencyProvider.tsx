@@ -6,20 +6,15 @@ import { useAuth } from "./AuthProvider";
 
 const STORAGE_KEY = "currency";
 
-/** Resolution: ?currency= -> (signed-in preference, applied in effect) -> localStorage -> geo guess -> GHS */
+/** Every new visit opens in Ghana cedis. A `?currency=` link or a switch lasts only for this browser tab session. */
 function initial(): CurrencyCode {
   const fromQuery = new URLSearchParams(window.location.search).get("currency")?.toUpperCase();
-  if (isCurrencyCode(fromQuery)) return fromQuery;
-  const stored = localStorage.getItem(STORAGE_KEY);
-  if (isCurrencyCode(stored)) return stored;
-  try {
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (tz === "Africa/Accra") return "GHS";
-    if (tz === "Europe/London") return "GBP";
-    return "USD";
-  } catch {
-    return "GHS";
+  if (isCurrencyCode(fromQuery)) {
+    sessionStorage.setItem(STORAGE_KEY, fromQuery);
+    return fromQuery;
   }
+  const stored = sessionStorage.getItem(STORAGE_KEY);
+  return isCurrencyCode(stored) ? stored : "GHS";
 }
 
 interface CurrencyState {
@@ -39,7 +34,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
     (c: CurrencyCode) => {
       if (c === currency) return;
       setApiCurrency(c);
-      localStorage.setItem(STORAGE_KEY, c);
+      sessionStorage.setItem(STORAGE_KEY, c);
       setCurrencyState(c);
       if (user) void api<MePayload>("/me/preferences", { method: "PATCH", body: { displayCurrency: c } }).then(setUser).catch(() => undefined);
       void qc.invalidateQueries();
@@ -47,16 +42,12 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
     [currency, qc, user, setUser],
   );
 
-  // A signed-in user's saved preference wins over localStorage, unless ?currency= is present.
+  // Every sign-in or registration puts the display back on cedis (the server also resets the saved preference).
   useEffect(() => {
-    if (!user || new URLSearchParams(window.location.search).has("currency")) return;
-    setCurrencyState((cur) => {
-      if (cur === user.displayCurrency) return cur;
-      localStorage.setItem(STORAGE_KEY, user.displayCurrency);
-      setApiCurrency(user.displayCurrency);
-      return user.displayCurrency;
-    });
-  }, [user?.id]);
+    const onSignIn = () => setCurrency("GHS");
+    window.addEventListener("lazaada:signin", onSignIn);
+    return () => window.removeEventListener("lazaada:signin", onSignIn);
+  }, [setCurrency]);
 
   const value = useMemo(() => ({ currency, setCurrency }), [currency, setCurrency]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

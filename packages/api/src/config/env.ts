@@ -25,11 +25,18 @@ const schema = z.object({
 
 export type Env = Omit<z.infer<typeof schema>, "SUPPORTED_CURRENCIES"> & { SUPPORTED_CURRENCIES: CurrencyCode[] };
 
+/** Names of missing or invalid variables (never values). Non-empty only on Vercel; locally we exit. */
+export let envProblems: string[] = [];
+
 function load(): Env {
   const parsed = schema.safeParse(process.env);
   if (!parsed.success) {
-    console.error("Invalid environment:", JSON.stringify(parsed.error.flatten().fieldErrors, null, 2));
-    process.exit(1);
+    const fields = parsed.error.flatten().fieldErrors;
+    console.error("Invalid environment:", JSON.stringify(fields, null, 2));
+    // A crash at import time gives Vercel only an opaque FUNCTION_INVOCATION_FAILED; keep serving a diagnostic instead.
+    if (!process.env["VERCEL"]) process.exit(1);
+    envProblems = Object.keys(fields);
+    return {} as Env;
   }
   return parsed.data;
 }

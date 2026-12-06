@@ -5,22 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#F5006E" />
     <title>Lazaada</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://picsum.photos" />
     <link rel="preconnect" href="https://fastly.picsum.photos" />
     <script>
       // Early fetch: start the Home API calls while the JS bundle is still downloading.
-      // Mirrors CurrencyProvider's resolution (?currency= -> localStorage -> timezone guess);
+      // Mirrors CurrencyProvider's resolution (?currency= -> this tab's choice -> GHS: every new visit opens in cedis);
       // the app only uses this data when its resolved currency matches, otherwise it refetches.
       (function () {
         try {
           if (location.pathname !== "/") return;
           var ok = /^(GHS|USD|GBP)$/;
           var c = (new URLSearchParams(location.search).get("currency") || "").toUpperCase();
-          if (!ok.test(c)) c = localStorage.getItem("currency") || "";
-          if (!ok.test(c)) {
-            var tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-            c = tz === "Africa/Accra" ? "GHS" : tz === "Europe/London" ? "GBP" : "USD";
-          }
+          if (!ok.test(c)) c = sessionStorage.getItem("currency") || "";
+          if (!ok.test(c)) c = "GHS";
           var get = function (u) {
             return fetch(u, { headers: { "X-Currency": c } }).then(function (r) {
               if (!r.ok) throw new Error(String(r.status));

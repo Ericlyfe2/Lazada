@@ -1,5 +1,5 @@
 import request from "supertest";
-import { afterEach, describe, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 
 const app = createApp();
@@ -23,5 +23,34 @@ describe("fx cron endpoint", () => {
   it("accepts the right bearer token", async () => {
     process.env["CRON_SECRET"] = "s3cret-value";
     await request(app).get(url).set("Authorization", "Bearer s3cret-value").expect(200, { ok: true });
+  });
+});
+
+describe("new arrivals cron", () => {
+  const today = `d${new Date().toISOString().slice(0, 10).replace(/-/g, "")}`;
+  const cleanup = async () => {
+    const { prisma } = await import("../src/db/prisma.js");
+    const ids = (await prisma.product.findMany({ where: { slug: { contains: `-${today}-` } }, select: { id: true } })).map((p) => p.id);
+    await prisma.productVariant.deleteMany({ where: { productId: { in: ids } } });
+    await prisma.productImage.deleteMany({ where: { productId: { in: ids } } });
+    await prisma.product.deleteMany({ where: { id: { in: ids } } });
+  };
+  afterEach(async () => {
+    delete process.env["CRON_SECRET"];
+    await cleanup();
+  });
+
+  it("needs the cron secret", async () => {
+    await request(app).get("/api/v1/internal/new-arrivals").expect(503);
+    process.env["CRON_SECRET"] = "s3cret-value";
+    await request(app).get("/api/v1/internal/new-arrivals").expect(401);
+  });
+
+  it("adds products once per day", async () => {
+    process.env["CRON_SECRET"] = "s3cret-value";
+    const first = await request(app).get("/api/v1/internal/new-arrivals").set("Authorization", "Bearer s3cret-value").expect(200);
+    expect(first.body.created).toBeGreaterThan(0);
+    const second = await request(app).get("/api/v1/internal/new-arrivals").set("Authorization", "Bearer s3cret-value").expect(200);
+    expect(second.body.created).toBe(0);
   });
 });
