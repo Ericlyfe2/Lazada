@@ -11,6 +11,8 @@ const lazyPage = (load: () => Promise<{ [k: string]: unknown }>, name: string) =
 export const router = createBrowserRouter([
   {
     element: <AppShell />,
+    // shown for the moment a lazy page is downloading on first load
+    hydrateFallbackElement: <div className="min-h-screen" aria-busy="true" />,
     children: [
       { index: true, element: <HomePage /> },
       { path: "mall", ...lazyPage(() => import("../features/mall/MallPage"), "MallPage") },

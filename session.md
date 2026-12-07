@@ -231,3 +231,9 @@ running dev servers before the end-to-end tests, or they are reused with the rea
   pushed the Neon Auth commit `bc41e31`.
 - CI passed for `af7952e` and Vercel deployed it. The live pages load; `/health` returns 503 listing the
   seven missing variables.
+- Fixed console errors on the live site. Stale CSS/JS after a redeploy: the page ETag was only file size
+  and date, which Vercel keeps the same between builds, so browsers got 304 and kept the old page. The page
+  is now sent with a content-based ETag (`lib/web.ts`, with a test). Added `hydrateFallbackElement` to
+  silence the React Router warning. A `playwright-cli` sweep (31 page visits, guest and signed in, local
+  production build) showed no errors or warnings; lint, typecheck, 46 tests and 4 end-to-end tests passed.
+  The live 503s remain until the Vercel variables are set. Installed `@playwright/cli` globally.

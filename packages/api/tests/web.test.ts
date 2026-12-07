@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import request from "supertest";
@@ -21,6 +21,28 @@ describe("single-origin web serving", () => {
     const app = createApp();
     await request(app).get("/").expect(200).expect("Content-Type", /html/);
     await request(app).get("/p/some-product").expect(200).expect("Content-Type", /html/);
+  });
+
+  it("never answers 'not modified' from size and date alone, so a redeploy cannot leave a stale page", async () => {
+    // Vercel gives every build the same file date, and hashed names keep index.html the same size.
+    const dir = process.env["WEB_DIST"] as string;
+    const page = (hash: string) => {
+      writeFileSync(join(dir, "index.html"), `<!doctype html><script src=/assets/app-${hash}.js></script>`);
+      utimesSync(join(dir, "index.html"), new Date(0), new Date(0));
+    };
+    page("aaa");
+    const app = createApp();
+    for (const path of ["/", "/index.html", "/mall"]) {
+      page("aaa");
+      const old = await request(app).get(path).expect(200);
+      page("bbb");
+      const next = await request(app)
+        .get(path)
+        .set("If-None-Match", old.headers["etag"] ?? "none")
+        .set("If-Modified-Since", old.headers["last-modified"] ?? new Date().toUTCString())
+        .expect(200);
+      expect(next.text).toContain("app-bbb.js");
+    }
   });
 
   it("serves hashed assets with long-lived caching", async () => {
