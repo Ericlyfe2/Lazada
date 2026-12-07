@@ -192,3 +192,6 @@ and web serving, and 4 Playwright end-to-end tests.
 - Added `prisma generate` and `pnpm db:seed` steps to `.github/workflows/ci.yml` to fix CI. Not yet run on
   GitHub (needs a push).
 - Committed and pushed `6e60a09`. Every CI step passed.
+- Added the Playwright MCP server for this project (`claude mcp add playwright npx @playwright/mcp@latest`,
+  local config, outside the repo).
+- Added the same Playwright MCP server to VS Code (`code --add-mcp`, user profile, outside the repo).
