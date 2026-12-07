@@ -222,3 +222,10 @@ running dev servers before the end-to-end tests, or they are reused with the rea
   example.com) remain in Neon Auth.
 - Lint, typecheck, 45 unit and API tests and 4 end-to-end tests passed locally, using a temporary
   Postgres and a minimal Redis stand-in (Docker would not start). Committed, not pushed; CI not run.
+- Checked Neon agent tooling against the official `neon` skill. Already installed: Neon CLI 9.15.0, the
+  `neon-postgres@neon` Claude Code plugin (7 skills and the MCP server), and up-to-date user-level Neon
+  skills. Installed nothing. The plugin's MCP server still needs signing in through `/mcp`.
+- Set `NEON_AUTH_BASE_URL` on the Vercel project `lazada` (production and preview). It had no variables
+  before, so the live site still lacks the database, Redis and secret settings. The JWKS URL needs no
+  variable (the API derives it). Added `https://lazada-gules.vercel.app` as a trusted domain in Neon Auth and
+  pushed the Neon Auth commit `bc41e31`.
