@@ -15,7 +15,7 @@ pnpm --filter @lazaada/api dev  # http://localhost:4000
 pnpm --filter @lazaada/web dev  # http://localhost:5173
 ```
 
-Demo logins (passwords in `packages/api/src/db/seed.ts`): `demo@lazaada.test` (shopper) and `admin@lazaada.test` (admin, at `/admin`).
+Sign-in uses Neon Auth: set `NEON_AUTH_BASE_URL` (see `.env.example`). The seed makes no accounts. To get an admin, register in the app, then run `pnpm make-admin you@example.com`.
 
 ## Verify
 

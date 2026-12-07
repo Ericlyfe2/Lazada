@@ -1,9 +1,20 @@
+import { execSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
 
-const ADMIN = { email: "admin@lazaada.test", password: "Admin12345!" }; // seeded by packages/api/src/db/seed.ts
+const ADMIN = { email: `admin-${Date.now()}@lazaada.test`, password: "Passw0rd!23" };
 
 test("admin adds a product, edits its price inline, sees it in GBP on the storefront, then archives it", async ({ page }) => {
   const title = `E2E Admin Item ${Date.now()}`;
+
+  // sign up, promote the account the same way the owner would, then sign in again
+  await page.goto("/register");
+  await page.getByLabel("Email").fill(ADMIN.email);
+  await page.getByLabel("Password").fill(ADMIN.password);
+  await page.getByRole("button", { name: "Register" }).click();
+  await expect(page).toHaveURL(/\/account/);
+  execSync(`pnpm --workspace-root make-admin ${ADMIN.email}`);
+  await page.context().clearCookies();
+  await page.evaluate(() => localStorage.clear());
 
   await page.goto("/admin/products");
   await expect(page).toHaveURL(/\/login\?next=\/admin/);

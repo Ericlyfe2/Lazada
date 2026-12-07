@@ -1,4 +1,3 @@
-import argon2 from "argon2";
 import { parseScaledRate } from "@lazaada/shared";
 import { prisma } from "./prisma.js";
 import { recordRate } from "../modules/currency/service.js";
@@ -43,12 +42,6 @@ async function main() {
   await recordRate("USD", parseScaledRate("0.0818"), "seed");
   await recordRate("GBP", parseScaledRate("0.0646"), "seed");
 
-  await prisma.user.create({
-    data: { email: "demo@lazaada.test", passwordHash: await argon2.hash("Demo12345!", { type: argon2.argon2id }) },
-  });
-  await prisma.user.create({
-    data: { email: "admin@lazaada.test", isAdmin: true, passwordHash: await argon2.hash("Admin12345!", { type: argon2.argon2id }) },
-  });
   console.log(`Seeded ${cats.length} categories, ${sellers.length} sellers, ${n} products, ${rows.length + 2} fx rows.`);
 }
 

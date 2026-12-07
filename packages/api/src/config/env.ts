@@ -11,7 +11,8 @@ const schema = z.object({
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().min(1),
   JWT_SECRET: z.string().min(32),
-  JWT_REFRESH_SECRET: z.string().min(32),
+  // Optional so the shop still serves if it is unset; sign-in then answers 503.
+  NEON_AUTH_BASE_URL: z.string().url().optional(),
   FX_PROVIDER_URL: z.string().url(),
   FX_PROVIDER_KEY: z.string(),
   BASE_CURRENCY: z.literal("GHS"),

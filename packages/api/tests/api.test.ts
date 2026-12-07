@@ -5,10 +5,11 @@ import { createApp } from "../src/createApp.js";
 import { prisma } from "../src/db/prisma.js";
 import { redis } from "../src/db/redis.js";
 import { clearRateCache, recordRate } from "../src/modules/currency/service.js";
+import { signUp } from "./signUp.js";
 
 const app = createApp();
 const email = `test-${Date.now()}@lazaada.test`;
-const password = "Test12345!";
+const legacy = `legacy-${Date.now()}@lazaada.test`;
 
 async function cleanup() {
   await prisma.fxRate.deleteMany({ where: { source: "test" } });
@@ -20,7 +21,7 @@ beforeAll(cleanup);
 afterAll(async () => {
   await cleanup();
   await prisma.order.deleteMany({ where: { user: { email } } });
-  await prisma.user.deleteMany({ where: { email } });
+  await prisma.user.deleteMany({ where: { email: { in: [email, legacy] } } });
   await prisma.$disconnect();
   redis.disconnect();
 });
@@ -67,18 +68,25 @@ describe("currency on /products", () => {
 
 describe("auth, cart and frozen order rate", () => {
   let token = "";
-  let cookie: string[] = [];
 
-  it("registers and rotates refresh tokens", async () => {
-    const reg = await request(app).post("/api/v1/auth/register").send({ email, password }).expect(201);
-    token = reg.body.accessToken;
-    cookie = reg.headers["set-cookie"] as unknown as string[];
-    const r1 = await request(app).post("/api/v1/auth/refresh").set("Cookie", cookie).expect(200);
-    expect(r1.body.accessToken).toBeTruthy();
-    // old token is now revoked: reuse must fail
-    await request(app).post("/api/v1/auth/refresh").set("Cookie", cookie).expect(401);
-    const login = await request(app).post("/api/v1/auth/login").send({ email, password }).expect(200);
-    token = login.body.accessToken;
+  it("accepts a Neon Auth token and creates the shop account once", async () => {
+    token = await signUp(email);
+    const first = await request(app).post("/api/v1/auth/session").set("Authorization", `Bearer ${token}`).expect(200);
+    expect(first.body).toMatchObject({ email, displayCurrency: "GHS", isAdmin: false });
+    const again = await request(app).get("/api/v1/me").set("Authorization", `Bearer ${token}`).expect(200);
+    expect(again.body.id).toBe(first.body.id);
+  });
+
+  it("rejects a forged token", async () => {
+    const [head, , signature] = token.split(".");
+    const forged = Buffer.from(JSON.stringify({ sub: "someone", email })).toString("base64url");
+    await request(app).get("/api/v1/me").set("Authorization", `Bearer ${head}.${forged}.${signature}`).expect(401);
+  });
+
+  it("does not hand an older account to an unverified sign-up with the same email", async () => {
+    await prisma.user.create({ data: { email: legacy, isAdmin: true } });
+    const res = await request(app).get("/api/v1/me").set("Authorization", `Bearer ${await signUp(legacy)}`).expect(409);
+    expect(res.body.error.code).toBe("ACCOUNT_LINK_REQUIRED");
   });
 
   it("cart lines sum to the converted subtotal in every currency", async () => {

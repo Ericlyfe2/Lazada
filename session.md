@@ -24,7 +24,7 @@ pnpm monorepo (`pnpm@12.26.0`, Node 22+), three packages:
 | Package | What it holds |
 |---|---|
 | `packages/shared` | Money maths, currency constants, DTO types, Zod request schemas |
-| `packages/api` | Express 5 + Prisma + PostgreSQL 16 + Redis 7 (ioredis), argon2, JWT |
+| `packages/api` | Express 5 + Prisma + PostgreSQL 16 + Redis 7 (ioredis), Neon Auth (JWT checked with `jose`) |
 | `packages/web` | React 19 + Vite 6 + React Router 7 + TanStack Query v5 + Tailwind v4 |
 
 Root: `vercel.json`, `docker-compose.yml`, `.env.example`, `.npmrc` (`node-linker=hoisted`),
@@ -45,7 +45,7 @@ Root: `vercel.json`, `docker-compose.yml`, `.env.example`, `.npmrc` (`node-linke
 
 ## 4. Data model (`api/prisma/schema.prisma`)
 
-User, RefreshToken, Seller (`isMall`), Category (tree), Product (status DRAFT/ACTIVE/ARCHIVED),
+User (`authId` = Neon Auth id), RefreshToken (unused since Neon Auth), Seller (`isMall`), Category (tree), Product (status DRAFT/ACTIVE/ARCHIVED),
 ProductImage, ProductVariant (price delta, stock), FxRate, Cart (user or guest session), CartItem,
 Address, Order, OrderItem, Review (one per user per product), WishlistItem.
 
@@ -60,14 +60,14 @@ an hourly FX job). Both use `createApp()`.
 If environment variables are invalid: locally the process exits; on Vercel `/api` and `/health`
 return `503 CONFIG_MISSING` listing the missing names.
 
-Request pipeline under `/api/v1`: `optionalAuth` (bearer token) then `currencyMiddleware`
+Request pipeline under `/api/v1`: `optionalAuth` (Neon Auth bearer token) then `currencyMiddleware`
 (`?currency=`, then `X-Currency` header, then the user's saved preference, then GHS).
 
 | Area | Routes |
 |---|---|
 | Currency | `GET /currencies`, `GET /fx/rates` |
 | Catalogue | `GET /products`, `/products/:slug`, `/categories`, `/sellers/:slug`, `/home`, `/mall` |
-| Auth | `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`; `GET /me`; `PATCH /me/preferences` |
+| Account | `POST /auth/session` (after sign-in); `GET /me`; `PATCH /me/preferences` |
 | Cart | `GET /cart`; `POST /cart/items`; `PATCH`/`DELETE /cart/items/:id` |
 | Orders | `POST /orders`; `GET /orders`, `/orders/:id` |
 | Wishlist, reviews | `GET /wishlist`; `POST`/`DELETE /wishlist/:productId`; `POST /reviews` |
@@ -75,14 +75,17 @@ Request pipeline under `/api/v1`: `optionalAuth` (bearer token) then `currencyMi
 | Cron | `GET /internal/fx-refresh`, `/internal/new-arrivals` (needs `Authorization: Bearer $CRON_SECRET`) |
 
 Key behaviour:
-- **Sessions:** 15-minute access token (JWT) plus a 30-day httpOnly refresh cookie. Refresh tokens are
-  random, stored hashed and rotated; reusing an old one revokes all of that user's sessions.
+- **Sign-in:** Neon's managed Better Auth (email and password). The web app calls it with `@neon/auth`
+  (`web/src/lib/auth.ts`); the API verifies its 15-minute EdDSA JWT against Neon's public keys and
+  creates a `users` row on first use. Accounts and passwords live in Neon's `neon_auth` schema.
+- An older account with the same email is only linked if Neon reports the email as verified.
+- Without `NEON_AUTH_BASE_URL` the shop works but sign-in answers 503.
+- **Admins:** sign up in the app, then run `pnpm make-admin <email>` against that database.
 - **Guest cart:** signed `sid` cookie; merged into the user's cart at sign-in.
 - **Every sign-in resets the saved display currency to GHS.**
 - **Feed cache:** Redis `feed:<version>:<sha1(query)>`, 60s. Only base-currency data is cached.
   Admin and review writes bump the version. Redis failures are ignored and Postgres is used.
 - **Pagination:** cursor based; sorts are sold, price_asc, price_desc, newest.
-- **Auth rate limit:** 20 per minute per IP, in memory.
 - **Errors:** `{ error: { code, message, details? } }`.
 - **Web serving:** the API also serves the built web app (`lib/web.ts`) with an SPA fallback.
 
@@ -104,8 +107,8 @@ Routes: `/`, `/mall`, `/account`, `/messages` (placeholder), `/search`, `/c/:slu
 ## 7. Seed and daily products
 
 - `db/catalog.ts` generates deterministic dummy products (8 categories, 12 sellers, picsum images).
-- `pnpm db:seed` **wipes the database**, then creates 1000 products, 30 days of rates, and a demo
-  shopper and admin (logins are in `db/seed.ts`).
+- `pnpm db:seed` **wipes the database**, then creates 1000 products and 30 days of rates. It makes
+  no accounts.
 - The `new-arrivals` cron adds 48 products a day and does nothing if run twice.
 
 ## 8. Run and verify locally
@@ -126,6 +129,8 @@ pnpm --filter @lazaada/web test:e2e
 
 Tests: money unit tests (shared), API tests for storefront, auth and orders, admin, feed cache, cron
 and web serving, and 4 Playwright end-to-end tests.
+Tests and CI use `scripts/fake-neon-auth.mjs`, an in-memory stand-in, never the real Neon Auth. Stop any
+running dev servers before the end-to-end tests, or they are reused with the real Auth URL.
 
 ## 9. Deployment
 
@@ -133,7 +138,7 @@ and web serving, and 4 Playwright end-to-end tests.
 - `vercel.json`: one service, `app`, rooted at `packages/api` (Express). The build puts the web app in
   `packages/api/public` and runs `prisma generate`. Daily crons at 06:00 (rates) and 07:00 (new products).
 - Vercel Hobby only allows daily crons.
-- Required variables: `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `JWT_REFRESH_SECRET`,
+- Required variables: `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `NEON_AUTH_BASE_URL` (also read at build time),
   `FX_PROVIDER_URL`, `FX_PROVIDER_KEY`, `BASE_CURRENCY=GHS`, `SUPPORTED_CURRENCIES=GHS,USD,GBP`,
   plus `CRON_SECRET` for the crons.
 - State at last check (2026-12-06): the web app loaded on a Vercel URL but had no working database.
@@ -152,7 +157,10 @@ and web serving, and 4 Playwright end-to-end tests.
 - The demo fallback hides real API failures, ignores the selected currency and category, and its
   products cannot be opened or added to the cart.
 - Mall, Product, Cart and Orders have no demo fallback of their own and still show errors without an API.
-- `JWT_REFRESH_SECRET` is required but not used.
+- Neon Auth: the browser flow has not been tried on screen against real Neon. Its session cookie is
+  third-party, so some browsers may block it. Production needs the site added as a trusted domain and
+  custom email (SMTP). There is no password reset screen.
+- Locally the API reads `packages/api/.env` in preference to the root `.env`; both need the Auth URL.
 - Checkout's payment choice is not saved.
 - README is out of date (says the seed makes 120 products); a comment in `jobs/fetchRates.ts` says
   rates go stale after 24h (it is 36h).
@@ -203,3 +211,14 @@ and web serving, and 4 Playwright end-to-end tests.
   (`twilight-moon-99846120`, organisation Eric, Postgres 16, aws-us-east-1). Added
   `scripts/setup-database.ps1`, which asks for the connection string, migrates and seeds. The database
   is still empty until the owner runs it. Vercel variables are not set. Not committed.
+- Preference recorded: use the relevant skills on each task from now on.
+- Replaced the app's own login with **Neon Auth** (owner's choice). Enabled it on Neon branch `main`
+  (`neon.ts`, `neon deploy`). Migration `20261207000000_neon_auth` only adds `auth_id` and makes
+  `password_hash` optional. Old passwords cannot be moved, so old accounts cannot sign in. Removed
+  `argon2`, `jsonwebtoken` and the seeded demo and admin logins.
+- Proved it against real Neon with a temporary script: sign up with the SDK, read the user from the SDK
+  and from the local API, sign out. This found that the SDK's `token()` returns no token; the app uses
+  `getSession().data.session.token`. Throwaway users (`probe-`, `debug-`, `shopper-test-` at
+  example.com) remain in Neon Auth.
+- Lint, typecheck, 45 unit and API tests and 4 end-to-end tests passed locally, using a temporary
+  Postgres and a minimal Redis stand-in (Docker would not start). Committed, not pushed; CI not run.

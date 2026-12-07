@@ -33,7 +33,8 @@ enum Currency {
 model User {
   id              String         @id @default(uuid())
   email           String         @unique
-  passwordHash    String         @map("password_hash")
+  authId          String?        @unique @map("auth_id") // Neon Auth user id
+  passwordHash    String?        @map("password_hash") // unused since Neon Auth; drop later
   displayCurrency Currency       @default(GHS) @map("display_currency")
   locale          String         @default("en-GH")
   isAdmin         Boolean        @default(false) @map("is_admin")

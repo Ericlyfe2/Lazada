@@ -1,20 +1,20 @@
-import argon2 from "argon2";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/createApp.js";
 import { prisma } from "../src/db/prisma.js";
 import { redis } from "../src/db/redis.js";
+import { signUp } from "./signUp.js";
 
 const app = createApp();
 const stamp = Date.now();
 const adminEmail = `cache-admin-${stamp}@lazaada.test`;
-const password = "Test12345!";
 let token = "";
 const unique = () => 1000 + Math.floor(Math.random() * 1_000_000); // minPrice busts the cache key
 
 beforeAll(async () => {
-  await prisma.user.create({ data: { email: adminEmail, isAdmin: true, passwordHash: await argon2.hash(password) } });
-  token = (await request(app).post("/api/v1/auth/login").send({ email: adminEmail, password }).expect(200)).body.accessToken;
+  token = await signUp(adminEmail);
+  await request(app).get("/api/v1/me").set("Authorization", `Bearer ${token}`).expect(200); // creates the account
+  await prisma.user.update({ where: { email: adminEmail }, data: { isAdmin: true } });
 });
 afterAll(async () => {
   await prisma.user.deleteMany({ where: { email: adminEmail } });

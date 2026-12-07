@@ -37,11 +37,6 @@ export const productsQuerySchema = z.object({
 });
 export type ProductsQuery = z.infer<typeof productsQuerySchema>;
 
-export const registerSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(8).max(128),
-});
-export const loginSchema = registerSchema;
 
 export const preferencesSchema = z.object({ displayCurrency: currencyCodeSchema });
 

@@ -4,7 +4,9 @@
   "type": "module",
   "version": "0.1.0",
   "packageManager": "pnpm@12.26.0",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
@@ -12,12 +14,17 @@
     "test": "pnpm -r test",
     "db:up": "docker compose up -d",
     "db:migrate": "pnpm --filter @lazaada/api prisma migrate dev",
-    "db:seed": "pnpm --filter @lazaada/api seed"
+    "db:seed": "pnpm --filter @lazaada/api seed",
+    "make-admin": "pnpm --filter @lazaada/api make-admin"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",
     "eslint": "^9.0.0",
     "typescript": "^5.7.0",
     "typescript-eslint": "^8.0.0"
+  },
+  "dependencies": {
+    "@neon/config": "^1.14.17",
+    "@neon/env": "^2.1.20"
   }
 }

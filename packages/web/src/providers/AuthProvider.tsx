@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { MePayload } from "@lazaada/shared";
-import { api, refreshSession, setAccessToken } from "../lib/api";
+import { api, setSignedIn } from "../lib/api";
+import { authClient } from "../lib/auth";
 
 interface AuthState {
   user: MePayload | null;
@@ -25,13 +26,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (alive) setReady(true);
         return;
       }
-      if (await refreshSession()) {
-        try {
-          const me = await api<MePayload>("/me");
-          if (alive) setUser(me);
-        } catch {
-          /* guest */
-        }
+      setSignedIn(true);
+      try {
+        const me = await api<MePayload>("/me");
+        if (alive) setUser(me);
+      } catch {
+        setSignedIn(false); // session ended: browse as a guest
       }
       if (alive) setReady(true);
     })();
@@ -41,11 +41,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const start = useCallback(
-    async (path: string, email: string, password: string) => {
-      const r = await api<{ accessToken: string; user: MePayload }>(path, { method: "POST", body: { email, password } });
-      setAccessToken(r.accessToken);
+    async (mode: "login" | "register", email: string, password: string) => {
+      const auth = await authClient();
+      const { error } =
+        mode === "login"
+          ? await auth.signIn.email({ email, password })
+          : await auth.signUp.email({ email, password, name: email.split("@")[0] ?? email });
+      if (error) throw new Error(error.message ?? "Sign-in failed.");
+      setSignedIn(true);
+      const me = await api<MePayload>("/auth/session", { method: "POST" }).catch((err: unknown) => {
+        setSignedIn(false);
+        throw err;
+      });
       localStorage.setItem("hasSession", "1");
-      setUser(r.user);
+      setUser(me);
       window.dispatchEvent(new Event("lazaada:signin")); // CurrencyProvider switches the display to cedis
       await qc.invalidateQueries();
     },
@@ -57,11 +66,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       ready,
       setUser,
-      login: (e, p) => start("/auth/login", e, p),
-      register: (e, p) => start("/auth/register", e, p),
+      login: (e, p) => start("login", e, p),
+      register: (e, p) => start("register", e, p),
       logout: async () => {
-        await api("/auth/logout", { method: "POST" }).catch(() => undefined);
-        setAccessToken(null);
+        await authClient().then((a) => a.signOut()).catch(() => undefined);
+        setSignedIn(false);
         localStorage.removeItem("hasSession");
         setUser(null);
         await qc.invalidateQueries();

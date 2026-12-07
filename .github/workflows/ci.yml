@@ -17,7 +17,6 @@ jobs:
       DATABASE_URL: postgresql://lazaada:lazaada@localhost:5432/lazaada
       REDIS_URL: redis://localhost:6379
       JWT_SECRET: ci-secret-ci-secret-ci-secret-ci-secret
-      JWT_REFRESH_SECRET: ci-refresh-ci-refresh-ci-refresh-ci
       FX_PROVIDER_URL: http://localhost:9999
       FX_PROVIDER_KEY: ci
       BASE_CURRENCY: GHS
