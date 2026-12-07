@@ -144,8 +144,8 @@ and web serving, and 4 Playwright end-to-end tests.
 **Serious**
 1. **Migration order: fixed and verified 2026-12-07.** The search index migration ran before the
    tables existed, so fresh databases could not be set up. It has been renamed to run after init.
-2. **CI does not pass yet.** As of `669d6a7` migrations and lint succeed, but `pnpm typecheck` fails in
-   `packages/api`, so tests do not run. The workflow also has no seed step for the end-to-end tests.
+2. **CI: fixed 2026-12-07.** `6e60a09` is the first fully green run (migrate, seed, lint, typecheck,
+   tests, end-to-end).
 3. **Stock is never reduced** when an order is placed, and quantity is not checked against stock.
 
 **Smaller**
@@ -157,7 +157,7 @@ and web serving, and 4 Playwright end-to-end tests.
 - README is out of date (says the seed makes 120 products); a comment in `jobs/fetchRates.ts` says
   rates go stale after 24h (it is 36h).
 - `esbuild` is still a dev dependency of the API although the bundle step was removed.
-- Changes since the demo fallback were checked by type-check and lint only, not in a browser or by tests.
+- The demo fallback, banners and extra product grids pass CI, but have not been looked at in a browser.
 - The `.npmrc` fix for Vercel's missing `@prisma/client` has not been confirmed against a log.
 
 ---
@@ -191,3 +191,4 @@ and web serving, and 4 Playwright end-to-end tests.
 - GitHub Actions run for `669d6a7`: migrate and lint passed (migration fix confirmed), typecheck failed.
 - Added `prisma generate` and `pnpm db:seed` steps to `.github/workflows/ci.yml` to fix CI. Not yet run on
   GitHub (needs a push).
+- Committed and pushed `6e60a09`. Every CI step passed.
