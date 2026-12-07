@@ -40,7 +40,7 @@ interface RawPage {
 const FEED_TTL_SECONDS = 60;
 
 async function fetchRawPage(query: ProductsQuery): Promise<RawPage> {
-  const and: Prisma.ProductWhereInput[] = [{ status: "ACTIVE" }];
+  const and: Prisma.ProductWhereInput[] = [{ status: "ACTIVE", seller: { status: "APPROVED" } }];
 
   if (query.category) {
     const cat = await prisma.category.findUnique({
@@ -147,7 +147,7 @@ export async function getProductDetail(slug: string, ctx: RateContext): Promise<
       reviews: { orderBy: { createdAt: "desc" }, take: 5, include: { user: { select: { email: true } } } },
     },
   });
-  if (!row || row.status !== "ACTIVE") throw new AppError(404, "PRODUCT_NOT_FOUND", "Product not found");
+  if (!row || row.status !== "ACTIVE" || row.seller.status !== "APPROVED") throw new AppError(404, "PRODUCT_NOT_FOUND", "Product not found");
   const agg = await prisma.review.aggregate({ where: { productId: row.id }, _avg: { rating: true }, _count: true });
   const card = toCard(row, ctx);
   return {

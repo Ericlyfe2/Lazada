@@ -1,7 +1,7 @@
 import { MoreProducts } from "../../components/ui/MoreProducts";
 import { useState } from "react";
 import { Navigate } from "react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { OrderPayload } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { useAuth } from "../../providers/AuthProvider";
@@ -11,6 +11,8 @@ import { Icon } from "../../components/ui/Icon";
 import { EmptyState, ErrorCard } from "../../components/ui/States";
 
 const TABS = ["ALL", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED"] as const;
+const PAID_WITH = { MOMO: "Mobile Money", COD: "Cash" } as const;
+const PAID_STATE = { PENDING: "to pay on delivery", PAID: "paid", REFUNDED: "refunded", VOID: "nothing to pay" } as const;
 
 export function OrdersPage() {
   const { user, ready } = useAuth();
@@ -18,6 +20,12 @@ export function OrdersPage() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("ALL");
   const [open, setOpen] = useState<OrderPayload | null>(null);
   const q = useQuery({ queryKey: ["orders", currency], queryFn: () => api<{ orders: OrderPayload[] }>("/orders"), enabled: Boolean(user) });
+  const qc = useQueryClient();
+  const cancel = useMutation({
+    mutationFn: (id: string) => api<OrderPayload>(`/orders/${id}/cancel`, { method: "POST" }),
+    onSuccess: (o) => setOpen(o),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["orders"] }),
+  });
   if (ready && !user) return <Navigate to="/login?next=/orders" replace />;
   const orders = (q.data?.orders ?? []).filter((o) => tab === "ALL" || o.status === tab);
 
@@ -70,8 +78,19 @@ export function OrdersPage() {
             </ul>
             <div className="t-body mt-2 flex justify-between"><span>Shipping</span><span>{open.shipping.formatted}</span></div>
             <div className="t-price mt-1 flex justify-between"><span>Total</span><span className="text-pink">{open.total.formatted}</span></div>
+            {open.payment ? <p className="t-body mt-2">{PAID_WITH[open.payment.method]} · {PAID_STATE[open.payment.status]}</p> : null}
+            <ul className="t-meta mt-1 text-ink-600">
+              {open.shipments.map((s, i) => <li key={i}>{s.seller}: {s.status.toLowerCase()}</li>)}
+            </ul>
             <p className="t-meta mt-2 text-ink-600">{open.settlementNote}</p>
             <p className="t-meta text-ink-400">Rate frozen at {open.frozenRate} ({open.displayCurrency} per GH₵1)</p>
+            {cancel.isError ? <p role="alert" className="t-meta mt-2 text-mall">{cancel.error.message}</p> : null}
+            {open.canCancel ? (
+              <button type="button" disabled={cancel.isPending} onClick={() => window.confirm("Cancel this order?") && cancel.mutate(open.id)}
+                className="mt-3 w-full rounded-pill border border-pink/40 py-2.5 t-body font-semibold text-pink disabled:opacity-60">
+                Cancel order
+              </button>
+            ) : null}
           </div>
         </div>
       ) : null}

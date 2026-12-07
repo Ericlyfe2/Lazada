@@ -25,13 +25,17 @@ export const router = createBrowserRouter([
       { path: "checkout", ...lazyPage(() => import("../features/checkout/CheckoutPage"), "CheckoutPage") },
       { path: "orders", ...lazyPage(() => import("../features/orders/OrdersPage"), "OrdersPage") },
       { path: "wishlist", ...lazyPage(() => import("../features/orders/WishlistPage"), "WishlistPage") },
+      { path: "sell", ...lazyPage(() => import("../features/seller/SellerPage"), "SellerPage") },
       { path: "login", ...lazyPage(() => import("../features/auth/AuthPage"), "LoginPage") },
       { path: "register", ...lazyPage(() => import("../features/auth/AuthPage"), "RegisterPage") },
       {
         path: "admin",
         ...lazyPage(() => import("../features/admin/AdminLayout"), "AdminLayout"),
         children: [
-          { index: true, element: <Navigate to="products" replace /> },
+          { index: true, element: <Navigate to="overview" replace /> },
+          { path: "overview", ...lazyPage(() => import("../features/admin/AdminOverview"), "AdminOverview") },
+          { path: "orders", ...lazyPage(() => import("../features/admin/AdminOrders"), "AdminOrders") },
+          { path: "users", ...lazyPage(() => import("../features/admin/AdminUsers"), "AdminUsers") },
           { path: "products", ...lazyPage(() => import("../features/admin/AdminProducts"), "AdminProducts") },
           { path: "categories", ...lazyPage(() => import("../features/admin/AdminCategories"), "AdminCategories") },
           { path: "sellers", ...lazyPage(() => import("../features/admin/AdminSellers"), "AdminSellers") },

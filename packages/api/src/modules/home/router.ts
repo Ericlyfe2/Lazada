@@ -20,7 +20,7 @@ homeRouter.get("/home", async (req, res) => {
   const endsAt = new Date((Math.floor(now / FLASH_WINDOW_MS) + 1) * FLASH_WINDOW_MS);
 
   const discounted = await prisma.product.findMany({
-    where: { status: "ACTIVE", compareAtMinor: { not: null } },
+    where: { status: "ACTIVE", seller: { status: "APPROVED" }, compareAtMinor: { not: null } },
     orderBy: [{ soldCount: "desc" }, { id: "asc" }],
     take: 12,
     include: cardInclude,
@@ -42,9 +42,9 @@ homeRouter.get("/home", async (req, res) => {
 
 homeRouter.get("/mall", async (req, res) => {
   const ctx = req.currency;
-  const brands = await prisma.seller.findMany({ where: { isMall: true }, orderBy: { name: "asc" } });
+  const brands = await prisma.seller.findMany({ where: { isMall: true, status: "APPROVED" }, orderBy: { name: "asc" } });
   const mallProducts = await prisma.product.findMany({
-    where: { status: "ACTIVE", seller: { isMall: true } },
+    where: { status: "ACTIVE", seller: { isMall: true, status: "APPROVED" } },
     orderBy: [{ soldCount: "desc" }, { id: "asc" }],
     take: 12,
     include: cardInclude,
@@ -53,7 +53,7 @@ homeRouter.get("/mall", async (req, res) => {
   const trendCards = async (slug: string) =>
     (
       await prisma.product.findMany({
-        where: { status: "ACTIVE", category: { slug } },
+        where: { status: "ACTIVE", seller: { status: "APPROVED" }, category: { slug } },
         orderBy: [{ soldCount: "desc" }, { id: "asc" }],
         take: 2,
         include: cardInclude,

@@ -1,0 +1,158 @@
+import { useState, type FormEvent } from "react";
+import { Navigate } from "react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { AdminProduct, CategoryNode, ShipmentView, Shop } from "@lazaada/shared";
+import { api } from "../../lib/api";
+import { useAuth } from "../../providers/AuthProvider";
+import { EmptyState, ErrorCard } from "../../components/ui/States";
+import { SelectCell, Table, TextCell, inputCls } from "../admin/cells";
+
+const STATUS = ["ACTIVE", "DRAFT", "ARCHIVED"].map((s) => ({ value: s, label: s.toLowerCase() }));
+const primary = "rounded-pill bg-pink px-5 py-2 t-body font-semibold text-white disabled:opacity-60";
+
+export function SellerPage() {
+  const { user, ready } = useAuth();
+  const me = useQuery({ queryKey: ["seller", "me"], queryFn: () => api<{ shop: Shop | null }>("/seller/me"), enabled: Boolean(user) });
+  const [tab, setTab] = useState<"Products" | "Orders">("Products");
+  if (!ready) return null;
+  if (!user) return <Navigate to="/login?next=/sell" replace />;
+  if (me.isError) return <ErrorCard onRetry={() => void me.refetch()} />;
+  if (!me.data) return <div className="skeleton m-2 h-40 rounded-card" aria-hidden="true" />;
+  const { shop } = me.data;
+
+  return (
+    <div className="pb-4">
+      <header className="bg-surface px-3 pt-3">
+        <h1 className="t-display pb-2">{shop ? shop.name : "Sell on Lazaada"}</h1>
+        {shop?.status === "APPROVED" ? (
+          <div role="tablist" aria-label="Shop sections" className="flex gap-5">
+            {(["Products", "Orders"] as const).map((t) => (
+              <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
+                className={`t-body border-b-2 py-2 ${tab === t ? "border-pink font-semibold text-pink" : "border-transparent text-ink-600"}`}>{t}</button>
+            ))}
+          </div>
+        ) : null}
+      </header>
+      <div className="space-y-3 p-2">
+        {!shop ? <ApplyForm /> : null}
+        {shop?.status === "PENDING" ? <EmptyState title="Your shop is waiting for approval." action={{ label: "Keep shopping", to: "/" }} /> : null}
+        {shop?.status === "SUSPENDED" ? <EmptyState title="Your shop is suspended. Contact support." action={{ label: "Contact support", to: "/messages" }} /> : null}
+        {shop?.status === "APPROVED" ? (tab === "Products" ? <MyProducts /> : <MyOrders />) : null}
+      </div>
+    </div>
+  );
+}
+
+function ApplyForm() {
+  const qc = useQueryClient();
+  const [form, setForm] = useState({ name: "", city: "" });
+  const apply = useMutation({
+    mutationFn: () => api("/seller/apply", { method: "POST", body: form }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["seller"] }),
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    apply.mutate();
+  };
+  return (
+    <form onSubmit={submit} className="space-y-2 rounded-card bg-surface p-3">
+      <p className="t-body text-ink-600">Open your own shop. We check each application before it goes live.</p>
+      <label className="t-body block">Shop name<input required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={`${inputCls} mt-1 block w-full`} /></label>
+      <label className="t-body block">City<input required minLength={2} value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className={`${inputCls} mt-1 block w-full`} /></label>
+      {apply.isError ? <p role="alert" className="t-meta text-mall">{apply.error.message}</p> : null}
+      <button type="submit" disabled={apply.isPending} className={primary}>Apply</button>
+    </form>
+  );
+}
+
+function MyProducts() {
+  const qc = useQueryClient();
+  const list = useQuery({ queryKey: ["seller", "products"], queryFn: () => api<{ items: AdminProduct[] }>("/seller/products") });
+  const cats = useQuery({ queryKey: ["categories"], queryFn: () => api<{ categories: CategoryNode[] }>("/categories") });
+  const done = () => qc.invalidateQueries({ queryKey: ["seller", "products"] });
+  const patch = useMutation({ mutationFn: (v: { id: string; body: object }) => api(`/seller/products/${v.id}`, { method: "PATCH", body: v.body }), onSuccess: done });
+  const create = useMutation({ mutationFn: (body: object) => api("/seller/products", { method: "POST", body }), onSuccess: done });
+  const empty = { title: "", price: "", stock: "", categoryId: "", imageUrl: "" };
+  const [form, setForm] = useState(empty);
+  const options = cats.data?.categories ?? [];
+  const categoryId = form.categoryId || options[0]?.id || "";
+  const save = (id: string, body: object) => patch.mutateAsync({ id, body });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    create.mutate({ title: form.title, price: form.price, stock: Number(form.stock), categoryId, ...(form.imageUrl.trim() ? { imageUrl: form.imageUrl.trim() } : {}) }, { onSuccess: () => setForm(empty) });
+  };
+  return (
+    <>
+      <form onSubmit={submit} className="grid grid-cols-2 gap-2 rounded-card bg-surface p-3" aria-label="Add product">
+        <input required aria-label="New product title" placeholder="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className={`${inputCls} col-span-2`} />
+        <input required aria-label="New product price in GH₵" placeholder="Price GH₵" inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className={inputCls} />
+        <input required aria-label="New product stock" placeholder="Stock" type="number" min={0} value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} className={inputCls} />
+        <select aria-label="New product category" value={categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} className={`${inputCls} col-span-2`}>
+          {options.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <input type="url" aria-label="New product photo link" placeholder="Photo link (https://…, optional)" value={form.imageUrl} onChange={(e) => setForm({ ...form, imageUrl: e.target.value })} className={`${inputCls} col-span-2`} />
+        {create.isError ? <p role="alert" className="t-meta col-span-2 text-mall">{create.error.message}</p> : null}
+        <button type="submit" disabled={create.isPending || !categoryId} className={`${primary} col-span-2`}>Add product</button>
+      </form>
+      {list.isError ? <ErrorCard onRetry={() => void list.refetch()} /> : null}
+      {list.data?.items.length === 0 ? <p className="t-body p-3 text-center text-ink-600">No products yet. Add your first one above.</p> : null}
+      {list.data?.items.length ? (
+        <Table caption="Your products" head={["Title", "Price GH₵", "Stock", "Status", "Sold"]}>
+          {list.data.items.map((p) => (
+            <tr key={p.id}>
+              <td className="min-w-48"><TextCell label={`title of ${p.title}`} value={p.title} onSave={(v) => save(p.id, { title: v })} /></td>
+              <td className="w-28"><TextCell mono label={`price of ${p.title}`} value={p.price} onSave={(v) => save(p.id, { price: v })} /></td>
+              <td className="w-24"><TextCell mono label={`stock of ${p.title}`} value={String(p.stock)} onSave={(v) => save(p.id, { stock: Number(v) })} /></td>
+              <td className="w-28"><SelectCell label={`status of ${p.title}`} value={p.status} options={STATUS} onSave={(v) => save(p.id, { status: v })} /></td>
+              <td className="t-meta px-2 text-ink-600">{p.soldCount}</td>
+            </tr>
+          ))}
+        </Table>
+      ) : null}
+    </>
+  );
+}
+
+const ACTIONS: Record<string, [status: string, label: string][]> = {
+  PROCESSING: [["SHIPPED", "Mark shipped"], ["CANCELLED", "Cancel"]],
+  SHIPPED: [["DELIVERED", "Mark delivered"], ["RETURNED", "Returned"]],
+  DELIVERED: [["RETURNED", "Returned"]],
+};
+
+function MyOrders() {
+  const qc = useQueryClient();
+  const list = useQuery({ queryKey: ["seller", "orders"], queryFn: () => api<{ items: ShipmentView[] }>("/seller/orders") });
+  const move = useMutation({
+    mutationFn: (v: { id: string; status: string }) => api(`/seller/orders/${v.id}`, { method: "PATCH", body: { status: v.status } }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["seller"] }),
+  });
+  if (list.isError) return <ErrorCard onRetry={() => void list.refetch()} />;
+  if (!list.data) return <div className="skeleton h-32 rounded-card" aria-hidden="true" />;
+  if (list.data.items.length === 0) return <p className="t-body p-3 text-center text-ink-600">No orders yet.</p>;
+  return (
+    <>
+      {move.isError ? <p role="alert" className="t-body text-mall">{move.error.message}</p> : null}
+      <ul className="space-y-2">
+        {list.data.items.map((s) => (
+          <li key={s.id} className="rounded-card bg-surface p-3">
+            <div className="flex justify-between">
+              <span className="t-meta text-ink-600">{new Date(s.placedAt).toLocaleDateString()}</span>
+              <span className="t-badge rounded-badge bg-pink-soft px-1.5 py-0.5 text-pink">{s.status}</span>
+            </div>
+            <ul className="t-body mt-1">{s.items.map((i, n) => <li key={n}>{i.qty}× {i.title}</li>)}</ul>
+            {s.address ? <p className="t-meta mt-1 text-ink-600">{s.address.name}, {s.address.phone}, {s.address.line1}, {s.address.city}, {s.address.region}</p> : null}
+            <div className="mt-2 flex items-center justify-between">
+              <span className="t-price">GH₵ {s.total}</span>
+              <span className="flex gap-2">
+                {(ACTIONS[s.status] ?? []).map(([status, label]) => (
+                  <button key={status} type="button" disabled={move.isPending} onClick={() => move.mutate({ id: s.id, status })}
+                    className="rounded-pill border border-pink/40 px-3 py-1.5 t-meta font-semibold text-pink disabled:opacity-60">{label}</button>
+                ))}
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}

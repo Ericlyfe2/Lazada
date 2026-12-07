@@ -107,16 +107,21 @@ export async function buildCartPayload(cartId: string, ctx: RateContext & { stal
 
 export async function addItem(cartId: string, input: { variantId?: string | undefined; productId?: string | undefined; qty: number }) {
   const variant = input.variantId
-    ? await prisma.productVariant.findUnique({ where: { id: input.variantId }, include: { product: true } })
-    : await prisma.productVariant.findFirst({ where: { productId: input.productId ?? "" }, orderBy: { sku: "asc" }, include: { product: true } });
-  if (!variant || variant.product.status !== "ACTIVE") throw new AppError(404, "VARIANT_NOT_FOUND", "Product not available");
-  if (variant.stock < 1) throw new AppError(409, "OUT_OF_STOCK", "Out of stock");
+    ? await prisma.productVariant.findUnique({ where: { id: input.variantId }, include: { product: { include: { seller: true } } } })
+    : await prisma.productVariant.findFirst({ where: { productId: input.productId ?? "" }, orderBy: { sku: "asc" }, include: { product: { include: { seller: true } } } });
+  if (!variant || variant.product.status !== "ACTIVE" || variant.product.seller.status !== "APPROVED") throw new AppError(404, "VARIANT_NOT_FOUND", "Product not available");
+  const inCart = await prisma.cartItem.findUnique({ where: { cartId_variantId: { cartId, variantId: variant.id } } });
+  assertStock(variant.stock, (inCart?.qty ?? 0) + input.qty);
   const unit = variant.product.priceMinor + variant.priceDeltaMinor;
   await prisma.cartItem.upsert({
     where: { cartId_variantId: { cartId, variantId: variant.id } },
     update: { qty: { increment: input.qty } },
     create: { cartId, variantId: variant.id, qty: input.qty, unitPriceMinor: unit },
   });
+}
+
+export function assertStock(stock: number, wanted: number): void {
+  if (wanted > stock) throw new AppError(409, "INSUFFICIENT_STOCK", stock > 0 ? `Only ${stock} left in stock` : "Out of stock");
 }
 
 export { convertMinor };

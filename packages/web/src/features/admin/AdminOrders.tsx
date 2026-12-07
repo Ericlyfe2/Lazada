@@ -1,0 +1,70 @@
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { AdminOrder } from "@lazaada/shared";
+import { api } from "../../lib/api";
+import { ErrorCard } from "../../components/ui/States";
+import { inputCls } from "./cells";
+import { useAdminList } from "./hooks";
+
+const FILTERS = ["", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED", "RETURNED"];
+const NEXT: Record<string, string[]> = { PROCESSING: ["SHIPPED", "CANCELLED"], SHIPPED: ["DELIVERED", "RETURNED"], DELIVERED: ["RETURNED"] };
+
+export function AdminOrders() {
+  const qc = useQueryClient();
+  const [status, setStatus] = useState("");
+  const list = useAdminList<AdminOrder>("orders", status ? `?status=${status}` : "");
+  const change = useMutation({
+    mutationFn: (v: { path: string; body: object }) => api(`/admin/${v.path}`, { method: "PATCH", body: v.body }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["admin"] }),
+  });
+
+  const markPaid = (id: string) => {
+    const reference = window.prompt("Payment reference (Mobile Money transaction id or receipt number)");
+    if (reference === null) return;
+    change.mutate({ path: `orders/${id}/payment`, body: { status: "PAID", ...(reference.trim() ? { reference } : {}) } });
+  };
+
+  return (
+    <>
+      <select aria-label="Filter orders by status" value={status} onChange={(e) => setStatus(e.target.value)} className={`${inputCls} w-full bg-surface`}>
+        {FILTERS.map((f) => <option key={f} value={f}>{f ? f.toLowerCase() : "all orders"}</option>)}
+      </select>
+      {change.isError ? <p role="alert" className="t-body text-mall">{change.error.message}</p> : null}
+      {list.isError ? <ErrorCard onRetry={() => void list.refetch()} /> : null}
+      {list.data?.items.length === 0 ? <p className="t-body p-3 text-center text-ink-600">No orders.</p> : null}
+      <ul className="space-y-2">
+        {list.data?.items.map((o) => (
+          <li key={o.id} className="rounded-card bg-surface p-3">
+            <div className="flex justify-between gap-2">
+              <span className="t-body truncate font-semibold">{o.email}</span>
+              <span className="t-badge rounded-badge bg-pink-soft px-1.5 py-0.5 text-pink">{o.status}</span>
+            </div>
+            <p className="t-meta text-ink-600">{new Date(o.placedAt).toLocaleString()} · GH₵ {o.total}</p>
+            {o.payment ? (
+              <p className="t-meta mt-1 flex flex-wrap items-center gap-2">
+                <span>{o.payment.method === "MOMO" ? "Mobile Money" : "Cash"} · {o.payment.status.toLowerCase()} · GH₵ {o.payment.amount}{o.payment.reference ? ` · ${o.payment.reference}` : ""}</span>
+                {o.payment.status === "PENDING" ? <button type="button" onClick={() => markPaid(o.id)} className="font-semibold text-pink underline">Mark paid</button> : null}
+                {o.payment.status === "PAID" ? (
+                  <button type="button" onClick={() => window.confirm(`Record a refund of GH₵ ${o.payment!.amount}?`) && change.mutate({ path: `orders/${o.id}/payment`, body: { status: "REFUNDED" } })}
+                    className="font-semibold text-pink underline">Mark refunded</button>
+                ) : null}
+              </p>
+            ) : null}
+            <ul className="mt-2 divide-y divide-hairline">
+              {o.shipments.map((s) => (
+                <li key={s.id} className="t-body flex items-center justify-between gap-2 py-1">
+                  <span className="truncate">{s.seller}</span>
+                  <select aria-label={`shipment from ${s.seller} to ${o.email}`} value={s.status} disabled={!NEXT[s.status] || change.isPending}
+                    onChange={(e) => change.mutate({ path: `shipments/${s.id}`, body: { status: e.target.value } })}
+                    className="rounded-badge border border-hairline bg-surface px-1 py-1">
+                    {[s.status, ...(NEXT[s.status] ?? [])].map((v) => <option key={v} value={v}>{v.toLowerCase()}</option>)}
+                  </select>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}

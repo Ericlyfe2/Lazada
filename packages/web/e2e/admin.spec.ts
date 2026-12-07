@@ -22,6 +22,7 @@ test("admin adds a product, edits its price inline, sees it in GBP on the storef
   await page.getByLabel("Password").fill(ADMIN.password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Admin" })).toBeVisible();
+  await page.getByRole("link", { name: "Products" }).click();
 
   await page.getByLabel("New product title").fill(title);
   await page.getByLabel("New product price in GH₵").fill("12.34");

@@ -61,6 +61,14 @@ export function AccountPage() {
       </header>
 
       <Section className="mt-2">
+        <Link to="/sell" className="t-body flex items-center justify-between px-3 pt-3 font-semibold">
+          Sell on Lazaada <Icon name="chevron" size={14} />
+        </Link>
+        {user?.isAdmin ? (
+          <Link to="/admin" className="t-body flex items-center justify-between px-3 pt-3 font-semibold">
+            Admin <Icon name="chevron" size={14} />
+          </Link>
+        ) : null}
         <div className="grid grid-cols-3 gap-2 p-3">
           {[
             { t: "Coins", s: "Tap to collect", icon: "coin" as const, cls: "bg-accent-yellow/20" },

@@ -1,0 +1,67 @@
+import { execSync } from "node:child_process";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+
+const stamp = Date.now();
+const email = (who: string) => `${who}-${stamp}@lazaada.test`;
+
+async function newUser(browser: Browser, who: string): Promise<Page> {
+  const page = await (await browser.newContext()).newPage();
+  await page.goto("/register");
+  await page.getByLabel("Email").fill(email(who));
+  await page.getByLabel("Password").fill("Passw0rd!23");
+  await page.getByRole("button", { name: "Register" }).click();
+  await expect(page).toHaveURL(/\/account/);
+  return page;
+}
+
+test("a shop is applied for, approved, sells an item and fulfils the order", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const shop = `E2E Shop ${stamp}`;
+  const title = `E2E Shop Item ${stamp}`;
+
+  const seller = await newUser(browser, "seller");
+  await seller.getByRole("link", { name: "Sell on Lazaada" }).click();
+  await seller.getByLabel("Shop name").fill(shop);
+  await seller.getByLabel("City").fill("Accra");
+  await seller.getByRole("button", { name: "Apply" }).click();
+  await expect(seller.getByText("waiting for approval")).toBeVisible();
+
+  const admin = await newUser(browser, "boss");
+  execSync(`pnpm --workspace-root make-admin ${email("boss")}`);
+  await admin.goto("/admin");
+  await expect(admin.getByText("Shops waiting")).toBeVisible();
+  await admin.getByRole("link", { name: "Sellers" }).click();
+  await admin.getByLabel(`status of ${shop}`).selectOption("APPROVED");
+  await expect(admin.getByLabel(`status of ${shop}`)).toHaveValue("APPROVED");
+
+  await seller.reload();
+  await seller.getByLabel("New product title").fill(title);
+  await seller.getByLabel("New product price in GH₵").fill("25.00");
+  await seller.getByLabel("New product stock").fill("2");
+  await seller.getByRole("button", { name: "Add product" }).click();
+  await expect(seller.getByRole("button", { name: `Edit stock of ${title}`, exact: true })).toHaveText("2");
+
+  const buyer = await newUser(browser, "shopper");
+  await buyer.goto(`/search?q=${encodeURIComponent(title)}`);
+  await buyer.getByRole("link", { name: new RegExp(title) }).first().click();
+  await buyer.getByRole("button", { name: "Add to Cart" }).click();
+  await expect(buyer.getByRole("button", { name: "Added ✓" })).toBeVisible();
+  await buyer.goto("/checkout");
+  for (const [label, value] of [["Full name", "Ama"], ["Phone number", "0240000000"], ["Street address", "1 Ring Rd"], ["City", "Accra"], ["Region", "Greater Accra"]]) {
+    await buyer.getByLabel(label!).fill(value!);
+  }
+  await buyer.getByRole("button", { name: "Place Order" }).click();
+  await expect(buyer.getByText("Order placed!")).toBeVisible();
+
+  await seller.reload();
+  await seller.getByRole("tab", { name: "Orders" }).click();
+  await seller.getByRole("button", { name: "Mark shipped" }).click();
+  await expect(seller.getByRole("button", { name: "Mark delivered" })).toBeVisible();
+
+  await buyer.goto("/orders");
+  await buyer.getByRole("button", { name: new RegExp(title) }).click();
+  const details = buyer.getByRole("dialog", { name: "Order details" });
+  await expect(details.getByText(`${shop}: shipped`)).toBeVisible();
+  await expect(details.getByText("Mobile Money · to pay on delivery")).toBeVisible();
+  await expect(details.getByRole("button", { name: "Cancel order" })).toHaveCount(0);
+});

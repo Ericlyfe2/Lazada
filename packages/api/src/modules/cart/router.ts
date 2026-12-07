@@ -2,7 +2,7 @@ import { Router } from "express";
 import { cartAddSchema, cartPatchSchema } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { AppError, param, parse } from "../../lib/errors.js";
-import { addItem, buildCartPayload, getOrCreateCart } from "./service.js";
+import { addItem, assertStock, buildCartPayload, getOrCreateCart } from "./service.js";
 
 export const cartRouter = Router();
 
@@ -21,8 +21,10 @@ cartRouter.post("/cart/items", async (req, res) => {
 cartRouter.patch("/cart/items/:id", async (req, res) => {
   const { qty } = parse(cartPatchSchema, req.body);
   const cart = await getOrCreateCart(req, res);
-  const r = await prisma.cartItem.updateMany({ where: { id: param(req, "id"), cartId: cart.id }, data: { qty } });
-  if (r.count === 0) throw new AppError(404, "CART_ITEM_NOT_FOUND", "Cart item not found");
+  const item = await prisma.cartItem.findFirst({ where: { id: param(req, "id"), cartId: cart.id }, include: { variant: true } });
+  if (!item) throw new AppError(404, "CART_ITEM_NOT_FOUND", "Cart item not found");
+  if (qty > item.qty) assertStock(item.variant.stock, qty); // lowering is always allowed
+  await prisma.cartItem.update({ where: { id: item.id }, data: { qty } });
   res.json(await buildCartPayload(cart.id, req.currency));
 });
 

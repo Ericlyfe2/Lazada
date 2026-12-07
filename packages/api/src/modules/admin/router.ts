@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import { Router } from "express";
 import type { Prisma } from "@prisma/client";
 import {
@@ -9,43 +8,21 @@ import {
   adminProductPatchSchema,
   adminSellerCreateSchema,
   adminSellerPatchSchema,
-  decimalToMinor,
   formatRate,
-  minorToDecimalString,
   parseScaledRate,
-  EXPONENT,
   type AdminCategory,
   type AdminFxRate,
-  type AdminProduct,
   type AdminSeller,
 } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { AppError, param, parse } from "../../lib/errors.js";
 import { recordRate } from "../currency/service.js";
 import { bumpFeedVersion } from "../../db/redis.js";
+import { createProduct, listAdminProducts, slugify, suffix, updateProduct } from "../catalog/products.js";
+import { operationsRouter } from "./operations.js";
 
 export const adminRouter = Router();
-
-const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || "item";
-const suffix = () => randomBytes(2).toString("hex");
-const dec = (minor: bigint) => minorToDecimalString(minor, EXPONENT.GHS);
-const toMinor = (s: string) => decimalToMinor(s, "GHS");
-
-function toAdminProduct(p: Prisma.ProductGetPayload<object>): AdminProduct {
-  return {
-    id: p.id,
-    title: p.title,
-    slug: p.slug,
-    price: dec(p.priceMinor),
-    compareAt: p.compareAtMinor === null ? null : dec(p.compareAtMinor),
-    status: p.status,
-    freeShipping: p.freeShipping,
-    coinEligible: p.coinEligible,
-    soldCount: p.soldCount,
-    categoryId: p.categoryId,
-    sellerId: p.sellerId,
-  };
-}
+adminRouter.use(operationsRouter);
 
 /** Maps Prisma "record not found" / FK errors to stable API errors. */
 function notFoundOn(err: unknown, code: string, message: string): never {
@@ -58,58 +35,15 @@ function notFoundOn(err: unknown, code: string, message: string): never {
 // ---------- products ----------
 adminRouter.get("/products", async (req, res) => {
   const q = typeof req.query["q"] === "string" ? req.query["q"].trim() : "";
-  const rows = await prisma.product.findMany({
-    where: q ? { title: { contains: q, mode: "insensitive" } } : {},
-    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-    take: 200,
-  });
-  res.json({ items: rows.map(toAdminProduct) });
+  res.json({ items: await listAdminProducts(q) });
 });
 
 adminRouter.post("/products", async (req, res) => {
-  const b = parse(adminProductCreateSchema, req.body);
-  const slug = `${slugify(b.title)}-${suffix()}`;
-  const priceMinor = toMinor(b.price);
-  try {
-    const p = await prisma.product.create({
-      data: {
-        title: b.title,
-        slug,
-        categoryId: b.categoryId,
-        sellerId: b.sellerId,
-        priceMinor,
-        compareAtMinor: b.compareAt ? toMinor(b.compareAt) : null,
-        freeShipping: b.freeShipping,
-        coinEligible: b.coinEligible,
-        images: { create: [{ url: b.imageUrl ?? `https://picsum.photos/seed/${slug}/600/600`, sort: 0 }] },
-        variants: { create: [{ name: "Default", sku: `SKU-${slug}`, stock: 50 }] },
-      },
-    });
-    await bumpFeedVersion();
-    res.status(201).json(toAdminProduct(p));
-  } catch (e) {
-    notFoundOn(e, "REFERENCE_NOT_FOUND", "Category or seller not found");
-  }
+  res.status(201).json(await createProduct(parse(adminProductCreateSchema, req.body)));
 });
 
 adminRouter.patch("/products/:id", async (req, res) => {
-  const b = parse(adminProductPatchSchema, req.body);
-  const data: Prisma.ProductUncheckedUpdateInput = {};
-  if (b.title !== undefined) data.title = b.title;
-  if (b.price !== undefined) data.priceMinor = toMinor(b.price);
-  if (b.compareAt !== undefined) data.compareAtMinor = b.compareAt === null ? null : toMinor(b.compareAt);
-  if (b.status !== undefined) data.status = b.status;
-  if (b.freeShipping !== undefined) data.freeShipping = b.freeShipping;
-  if (b.coinEligible !== undefined) data.coinEligible = b.coinEligible;
-  if (b.categoryId !== undefined) data.categoryId = b.categoryId;
-  if (b.sellerId !== undefined) data.sellerId = b.sellerId;
-  try {
-    const updated = await prisma.product.update({ where: { id: param(req, "id") }, data });
-    await bumpFeedVersion();
-    res.json(toAdminProduct(updated));
-  } catch (e) {
-    notFoundOn(e, "PRODUCT_NOT_FOUND", "Product not found");
-  }
+  res.json(await updateProduct(param(req, "id"), parse(adminProductPatchSchema, req.body)));
 });
 
 // ---------- categories ----------
@@ -158,12 +92,15 @@ adminRouter.delete("/categories/:id", async (req, res) => {
 });
 
 // ---------- sellers ----------
-const toAdminSeller = (s: Prisma.SellerGetPayload<{ include: { _count: { select: { products: true } } } }>): AdminSeller => ({
+const sellerInclude = { _count: { select: { products: true } }, owner: { select: { email: true } } } as const;
+const toAdminSeller = (s: Prisma.SellerGetPayload<{ include: typeof sellerInclude }>): AdminSeller => ({
   id: s.id, name: s.name, slug: s.slug, city: s.city, isMall: s.isMall, rating: Number(s.rating.toString()), productCount: s._count.products,
+  status: s.status, ownerEmail: s.owner?.email ?? null,
 });
 
 adminRouter.get("/sellers", async (_req, res) => {
-  const rows = await prisma.seller.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { products: true } } } });
+  // enum order puts PENDING first: shops waiting for a decision
+  const rows = await prisma.seller.findMany({ orderBy: [{ status: "asc" }, { name: "asc" }], include: sellerInclude });
   res.json({ items: rows.map(toAdminSeller) });
 });
 
@@ -171,7 +108,7 @@ adminRouter.post("/sellers", async (req, res) => {
   const b = parse(adminSellerCreateSchema, req.body);
   const s = await prisma.seller.create({
     data: { name: b.name, city: b.city, isMall: b.isMall, slug: `${slugify(b.name)}-${suffix()}` },
-    include: { _count: { select: { products: true } } },
+    include: sellerInclude,
   });
   res.status(201).json(toAdminSeller(s));
 });
@@ -183,8 +120,9 @@ adminRouter.patch("/sellers/:id", async (req, res) => {
   if (b.city !== undefined) data.city = b.city;
   if (b.isMall !== undefined) data.isMall = b.isMall;
   if (b.rating !== undefined) data.rating = b.rating.toFixed(1);
+  if (b.status !== undefined) data.status = b.status;
   try {
-    const updated = await prisma.seller.update({ where: { id: param(req, "id") }, data, include: { _count: { select: { products: true } } } });
+    const updated = await prisma.seller.update({ where: { id: param(req, "id") }, data, include: sellerInclude });
     await bumpFeedVersion();
     res.json(toAdminSeller(updated));
   } catch (e) {

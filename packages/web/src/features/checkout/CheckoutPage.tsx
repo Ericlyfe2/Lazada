@@ -24,8 +24,9 @@ export function CheckoutPage() {
   const [payment, setPayment] = useState("momo");
   const [addr, setAddr] = useState({ name: "", phone: "", line1: "", city: "", region: "" });
   const place = useMutation({
-    mutationFn: () => api<OrderPayload>("/orders", { method: "POST", body: { address: addr, shippingMethod: method } }),
+    mutationFn: () => api<OrderPayload>("/orders", { method: "POST", body: { address: addr, shippingMethod: method, paymentMethod: payment } }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["cart"] }),
+    onError: () => void qc.invalidateQueries({ queryKey: ["cart"] }),
   });
 
   if (ready && !user) return <Navigate to="/login?next=/checkout" replace />;

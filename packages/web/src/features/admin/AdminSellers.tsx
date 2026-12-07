@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from "react";
 import type { AdminSeller } from "@lazaada/shared";
 import { ErrorCard } from "../../components/ui/States";
-import { Table, TextCell, ToggleCell, inputCls } from "./cells";
+import { SelectCell, Table, TextCell, ToggleCell, inputCls } from "./cells";
 import { useAdminList, useAdminMutations } from "./hooks";
+
+const STATUS = ["PENDING", "APPROVED", "SUSPENDED"].map((s) => ({ value: s, label: s.toLowerCase() }));
 
 export function AdminSellers() {
   const list = useAdminList<AdminSeller>("sellers");
@@ -23,10 +25,12 @@ export function AdminSellers() {
       </form>
       {list.isError ? <ErrorCard onRetry={() => void list.refetch()} /> : null}
       {list.data ? (
-        <Table caption="Sellers" head={["Name", "City", "Rating", "LazMall", "Products"]}>
+        <Table caption="Sellers" head={["Name", "Status", "Owner", "City", "Rating", "LazMall", "Products"]}>
           {list.data.items.map((s) => (
             <tr key={s.id}>
               <td><TextCell label={`name of ${s.name}`} value={s.name} onSave={(v) => patch.mutateAsync({ id: s.id, body: { name: v } })} /></td>
+              <td className="w-32"><SelectCell label={`status of ${s.name}`} value={s.status} options={STATUS} onSave={(v) => patch.mutateAsync({ id: s.id, body: { status: v } })} /></td>
+              <td className="t-meta px-2 text-ink-600">{s.ownerEmail ?? "—"}</td>
               <td><TextCell label={`city of ${s.name}`} value={s.city} onSave={(v) => patch.mutateAsync({ id: s.id, body: { city: v } })} /></td>
               <td className="w-20"><TextCell mono label={`rating of ${s.name}`} value={s.rating.toFixed(1)} onSave={(v) => patch.mutateAsync({ id: s.id, body: { rating: Number(v) } })} /></td>
               <td className="px-2"><ToggleCell label={`LazMall for ${s.name}`} checked={s.isMall} onSave={(v) => patch.mutateAsync({ id: s.id, body: { isMall: v } })} /></td>

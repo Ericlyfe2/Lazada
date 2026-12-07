@@ -1,0 +1,110 @@
+import { randomBytes } from "node:crypto";
+import type { Prisma } from "@prisma/client";
+import { EXPONENT, decimalToMinor, minorToDecimalString, type AdminProduct } from "@lazaada/shared";
+import { prisma } from "../../db/prisma.js";
+import { bumpFeedVersion } from "../../db/redis.js";
+import { AppError } from "../../lib/errors.js";
+
+export const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || "item";
+export const suffix = () => randomBytes(2).toString("hex");
+export const dec = (minor: bigint) => minorToDecimalString(minor, EXPONENT.GHS);
+const toMinor = (s: string) => decimalToMinor(s, "GHS");
+
+const withStock = { variants: { select: { id: true, stock: true } } } as const;
+
+function toAdminProduct(p: Prisma.ProductGetPayload<{ include: typeof withStock }>): AdminProduct {
+  return {
+    id: p.id,
+    title: p.title,
+    slug: p.slug,
+    price: dec(p.priceMinor),
+    compareAt: p.compareAtMinor === null ? null : dec(p.compareAtMinor),
+    status: p.status,
+    freeShipping: p.freeShipping,
+    coinEligible: p.coinEligible,
+    soldCount: p.soldCount,
+    categoryId: p.categoryId,
+    sellerId: p.sellerId,
+    stock: p.variants.reduce((n, v) => n + v.stock, 0),
+  };
+}
+
+export async function listAdminProducts(q: string, sellerId?: string): Promise<AdminProduct[]> {
+  const rows = await prisma.product.findMany({
+    where: { ...(q ? { title: { contains: q, mode: "insensitive" } } : {}), ...(sellerId ? { sellerId } : {}) },
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    take: 200,
+    include: withStock,
+  });
+  return rows.map(toAdminProduct);
+}
+
+interface NewProduct {
+  title: string;
+  categoryId: string;
+  sellerId: string;
+  price: string;
+  compareAt?: string | null | undefined;
+  freeShipping: boolean;
+  coinEligible?: boolean | undefined;
+  imageUrl?: string | undefined;
+  stock: number;
+}
+
+export async function createProduct(b: NewProduct): Promise<AdminProduct> {
+  const slug = `${slugify(b.title)}-${suffix()}`;
+  const [category, seller] = await Promise.all([
+    prisma.category.findUnique({ where: { id: b.categoryId }, select: { id: true } }),
+    prisma.seller.findUnique({ where: { id: b.sellerId }, select: { id: true } }),
+  ]);
+  if (!category || !seller) throw new AppError(404, "REFERENCE_NOT_FOUND", "Category or seller not found");
+  const p = await prisma.product.create({
+    data: {
+      title: b.title,
+      slug,
+      categoryId: b.categoryId,
+      sellerId: b.sellerId,
+      priceMinor: toMinor(b.price),
+      compareAtMinor: b.compareAt ? toMinor(b.compareAt) : null,
+      freeShipping: b.freeShipping,
+      coinEligible: b.coinEligible ?? false,
+      images: { create: [{ url: b.imageUrl ?? `https://picsum.photos/seed/${slug}/600/600`, sort: 0 }] },
+      variants: { create: [{ name: "Default", sku: `SKU-${slug}`, stock: b.stock }] },
+    },
+    include: withStock,
+  });
+  await bumpFeedVersion();
+  return toAdminProduct(p);
+}
+
+type ProductPatch = Partial<Omit<NewProduct, "imageUrl">> & { status?: "DRAFT" | "ACTIVE" | "ARCHIVED" | undefined };
+
+/** `ownerSellerId` restricts the change to that seller's products. */
+export async function updateProduct(id: string, b: { [K in keyof ProductPatch]: ProductPatch[K] | undefined }, ownerSellerId?: string): Promise<AdminProduct> {
+  const current = await prisma.product.findFirst({ where: { id, ...(ownerSellerId ? { sellerId: ownerSellerId } : {}) }, include: withStock });
+  if (!current) throw new AppError(404, "PRODUCT_NOT_FOUND", "Product not found");
+  const data: Prisma.ProductUncheckedUpdateInput = {};
+  if (b.title !== undefined) data.title = b.title;
+  if (b.price !== undefined) data.priceMinor = toMinor(b.price);
+  if (b.compareAt !== undefined) data.compareAtMinor = b.compareAt === null ? null : toMinor(b.compareAt);
+  if (b.status !== undefined) data.status = b.status;
+  if (b.freeShipping !== undefined) data.freeShipping = b.freeShipping;
+  if (b.coinEligible !== undefined) data.coinEligible = b.coinEligible;
+  if (b.categoryId !== undefined) data.categoryId = b.categoryId;
+  if (b.sellerId !== undefined) data.sellerId = b.sellerId;
+  if (b.stock !== undefined) {
+    const [only, ...more] = current.variants;
+    if (!only || more.length > 0) throw new AppError(409, "HAS_VARIANTS", "This product has several variants; set their stock one by one");
+    await prisma.productVariant.update({ where: { id: only.id }, data: { stock: b.stock } });
+  }
+  try {
+    const updated = await prisma.product.update({ where: { id }, data, include: withStock });
+    await bumpFeedVersion();
+    return toAdminProduct(updated);
+  } catch (e) {
+    if (typeof e === "object" && e !== null && "code" in e && e.code === "P2003") {
+      throw new AppError(404, "REFERENCE_NOT_FOUND", "Category or seller not found");
+    }
+    throw e;
+  }
+}

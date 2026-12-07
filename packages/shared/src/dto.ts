@@ -116,7 +116,14 @@ export interface OrderPayload {
   /** What is actually charged: always GHS in v1. */
   chargedGhs: Money;
   settlementNote: string;
+  payment: { method: PaymentMethod; status: PaymentStatus; amount: Money } | null;
+  shipments: { seller: string; status: string }[];
+  canCancel: boolean;
 }
+
+export type PaymentMethod = "MOMO" | "COD";
+export type PaymentStatus = "PENDING" | "PAID" | "REFUNDED" | "VOID";
+export type SellerStatus = "PENDING" | "APPROVED" | "SUSPENDED";
 
 export interface MePayload {
   id: string;
@@ -149,7 +156,39 @@ export interface AdminProduct {
   soldCount: number;
   categoryId: string;
   sellerId: string;
+  /** Total across variants. */
+  stock: number;
 }
 export interface AdminCategory { id: string; name: string; slug: string; sort: number; productCount: number }
-export interface AdminSeller { id: string; name: string; slug: string; city: string; isMall: boolean; rating: number; productCount: number }
+export interface AdminSeller { id: string; name: string; slug: string; city: string; isMall: boolean; rating: number; productCount: number; status: SellerStatus; ownerEmail: string | null }
 export interface AdminFxRate { id: string; quote: CurrencyCode; rate: string; source: string; fetchedAt: string }
+
+export interface Shop { id: string; name: string; slug: string; city: string; status: SellerStatus }
+export interface ShipmentView {
+  id: string;
+  orderId: string;
+  status: string;
+  placedAt: string;
+  /** GHS decimal string for this seller's items. */
+  total: string;
+  items: { title: string; qty: number }[];
+  address: { name: string; phone: string; line1: string; city: string; region: string } | null;
+}
+export interface AdminOrder {
+  id: string;
+  email: string;
+  status: string;
+  placedAt: string;
+  total: string;
+  payment: { method: PaymentMethod; status: PaymentStatus; amount: string; reference: string | null } | null;
+  shipments: { id: string; seller: string; status: string }[];
+}
+export interface AdminUser { id: string; email: string; isAdmin: boolean; shop: string | null; orders: number; createdAt: string }
+export interface AdminOverview {
+  orders: Record<string, number>;
+  paidTotal: string;
+  pendingSellers: number;
+  lowStock: number;
+  users: number;
+  products: number;
+}

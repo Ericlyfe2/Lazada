@@ -13,11 +13,14 @@ import {
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../../db/prisma.js";
 import { AppError, param, parse, requireUser } from "../../lib/errors.js";
+import { bumpFeedVersion } from "../../db/redis.js";
+import { cancelOrder } from "./fulfilment.js";
 
 export const ordersRouter = Router();
 
 
-type OrderRow = Prisma.OrderGetPayload<{ include: { items: true } }>;
+const orderInclude = { items: true, payment: true, shipments: { include: { seller: { select: { name: true } } } } } as const;
+type OrderRow = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
 
 /** Renders an order at its FROZEN rate, never today's. */
 function toOrderPayload(o: OrderRow): OrderPayload {
@@ -47,6 +50,9 @@ function toOrderPayload(o: OrderRow): OrderPayload {
     total: toMoneyWith(o.totalMinor, totalDisplay, ctx),
     chargedGhs: charged,
     settlementNote: `${toMoneyWith(o.totalMinor, totalDisplay, ctx).formatted} shown. Charged as ${charged.formatted} at the rate when you ordered.`,
+    payment: o.payment ? { method: o.payment.method, status: o.payment.status, amount: toMoney(o.payment.amountMinor, ctx) } : null,
+    shipments: o.shipments.map((s) => ({ seller: s.seller.name, status: s.status })),
+    canCancel: o.shipments.length > 0 && o.shipments.every((s) => s.status === "PROCESSING"),
   };
 }
 
@@ -55,7 +61,7 @@ ordersRouter.post("/orders", async (req, res) => {
   const body = parse(orderCreateSchema, req.body);
   const cart = await prisma.cart.findFirst({ where: { userId } });
   const items = cart
-    ? await prisma.cartItem.findMany({ where: { cartId: cart.id }, include: { variant: { include: { product: true } } } })
+    ? await prisma.cartItem.findMany({ where: { cartId: cart.id }, include: { variant: { include: { product: { include: { seller: true } } } } } })
     : [];
   if (!cart || items.length === 0) throw new AppError(409, "CART_EMPTY", "Your cart is empty");
 
@@ -66,7 +72,19 @@ ordersRouter.post("/orders", async (req, res) => {
   // Freeze the rate used right now onto the order.
   const frozen = ctx.code === "GHS" ? RATE_SCALE : ctx.rateScaled;
 
+  const gone = items.find((i) => i.variant.product.status !== "ACTIVE" || i.variant.product.seller.status !== "APPROVED");
+  if (gone) throw new AppError(409, "PRODUCT_UNAVAILABLE", `${gone.variant.product.title} is no longer available`);
+
   const order = await prisma.$transaction(async (tx) => {
+    // Emptying the cart first means a double submit cannot order it twice.
+    const taken = await tx.cartItem.deleteMany({ where: { id: { in: items.map((i) => i.id) } } });
+    if (taken.count !== items.length) throw new AppError(409, "CART_CHANGED", "Your cart changed; check it and try again");
+    // Conditional decrement: succeeds only while enough stock is left. Fixed order avoids deadlocks.
+    for (const i of [...items].sort((a, b) => a.variantId.localeCompare(b.variantId))) {
+      const ok = await tx.productVariant.updateMany({ where: { id: i.variantId, stock: { gte: i.qty } }, data: { stock: { decrement: i.qty } } });
+      if (ok.count === 0) throw new AppError(409, "INSUFFICIENT_STOCK", `Not enough stock left for ${i.variant.product.title}`);
+      await tx.product.update({ where: { id: i.variant.productId }, data: { soldCount: { increment: i.qty } } });
+    }
     const address = await tx.address.create({ data: { ...body.address, userId } });
     const created = await tx.order.create({
       data: {
@@ -84,22 +102,33 @@ ordersRouter.post("/orders", async (req, res) => {
             titleSnapshot: i.variant.product.title,
             qty: i.qty,
             unitPriceMinor: i.unitPriceMinor,
+            sellerId: i.variant.product.sellerId,
+            variantId: i.variantId,
           })),
         },
+        shipments: { create: [...new Set(items.map((i) => i.variant.product.sellerId))].map((sellerId) => ({ sellerId })) },
+        payment: { create: { method: body.paymentMethod === "momo" ? "MOMO" : "COD", amountMinor: subtotal + shipping } },
       },
-      include: { items: true },
+      include: orderInclude,
     });
-    await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
     return created;
   });
+  await bumpFeedVersion();
   res.status(201).json(toOrderPayload(order));
+});
+
+ordersRouter.post("/orders/:id/cancel", async (req, res) => {
+  const userId = requireUser(req);
+  await cancelOrder(param(req, "id"), userId);
+  await bumpFeedVersion();
+  res.json(toOrderPayload(await prisma.order.findUniqueOrThrow({ where: { id: param(req, "id") }, include: orderInclude })));
 });
 
 ordersRouter.get("/orders", async (req, res) => {
   const rows = await prisma.order.findMany({
     where: { userId: requireUser(req) },
     orderBy: { placedAt: "desc" },
-    include: { items: true },
+    include: orderInclude,
     take: 50,
   });
   res.json({ orders: rows.map(toOrderPayload) });
@@ -108,7 +137,7 @@ ordersRouter.get("/orders", async (req, res) => {
 ordersRouter.get("/orders/:id", async (req, res) => {
   const row = await prisma.order.findFirst({
     where: { id: param(req, "id"), userId: requireUser(req) },
-    include: { items: true },
+    include: orderInclude,
   });
   if (!row) throw new AppError(404, "ORDER_NOT_FOUND", "Order not found");
   res.json(toOrderPayload(row));

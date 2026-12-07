@@ -1,17 +1,18 @@
 import { Redis } from "ioredis";
 import { env } from "../config/env.js";
 
-export const redis = new Redis(env.REDIS_URL, { maxRetriesPerRequest: 1, lazyConnect: true });
+export const redis = new Redis(env.REDIS_URL ?? "redis://localhost:6379", { maxRetriesPerRequest: 1, lazyConnect: true });
 redis.on("error", () => undefined); // Redis is an optimisation: callers fall back to Postgres.
 let started = false;
 export function startRedis(): void {
-  if (!started) {
+  if (!started && env.REDIS_URL) {
     started = true;
     redis.connect().catch(() => undefined);
   }
 }
 
 export async function cacheGet(key: string): Promise<string | null> {
+  if (!env.REDIS_URL) return null;
   try {
     startRedis();
     return await redis.get(key);
@@ -20,6 +21,7 @@ export async function cacheGet(key: string): Promise<string | null> {
   }
 }
 export async function cacheSet(key: string, value: string, ttlSeconds: number): Promise<void> {
+  if (!env.REDIS_URL) return;
   try {
     startRedis();
     await redis.set(key, value, "EX", ttlSeconds);
@@ -28,6 +30,7 @@ export async function cacheSet(key: string, value: string, ttlSeconds: number): 
   }
 }
 export async function cacheDel(key: string): Promise<void> {
+  if (!env.REDIS_URL) return;
   try {
     startRedis();
     await redis.del(key);
@@ -43,6 +46,7 @@ export async function feedVersion(): Promise<string> {
   return (await cacheGet(FEED_VERSION_KEY)) ?? "0";
 }
 export async function bumpFeedVersion(): Promise<void> {
+  if (!env.REDIS_URL) return;
   try {
     startRedis();
     await redis.incr(FEED_VERSION_KEY);

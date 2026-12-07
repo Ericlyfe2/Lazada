@@ -24,6 +24,24 @@ enum OrderStatus {
   RETURNED
 }
 
+enum SellerStatus {
+  PENDING
+  APPROVED
+  SUSPENDED
+}
+
+enum PaymentMethod {
+  MOMO
+  COD
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  REFUNDED
+  VOID
+}
+
 enum Currency {
   GHS
   USD
@@ -45,6 +63,7 @@ model User {
   reviews         Review[]
   wishlist        WishlistItem[]
   refreshTokens   RefreshToken[]
+  shop            Seller?
 
   @@map("users")
 }
@@ -70,6 +89,11 @@ model Seller {
   rating   Decimal   @default(0) @db.Decimal(2, 1)
   logoUrl  String?   @map("logo_url")
   products Product[]
+  status    SellerStatus @default(APPROVED)
+  ownerId   String?      @unique @map("owner_id")
+  owner     User?        @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  createdAt DateTime     @default(now()) @map("created_at")
+  shipments Shipment[]
 
   @@map("sellers")
 }
@@ -210,6 +234,8 @@ model Order {
   user            User        @relation(fields: [userId], references: [id])
   address         Address?    @relation(fields: [addressId], references: [id])
   items           OrderItem[]
+  shipments       Shipment[]
+  payment         Payment?
 
   @@index([userId, placedAt(sort: Desc)])
   @@map("orders")
@@ -222,11 +248,41 @@ model OrderItem {
   titleSnapshot  String  @map("title_snapshot")
   qty            Int
   unitPriceMinor BigInt  @map("unit_price_minor")
+  sellerId       String? @map("seller_id")
+  variantId      String? @map("variant_id") // to put stock back on cancel
   order          Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product        Product @relation(fields: [productId], references: [id])
 
   @@index([orderId])
   @@map("order_items")
+}
+
+// One per seller in an order: what that seller has to send.
+model Shipment {
+  id        String      @id @default(uuid())
+  orderId   String      @map("order_id")
+  sellerId  String      @map("seller_id")
+  status    OrderStatus @default(PROCESSING)
+  updatedAt DateTime    @default(now()) @updatedAt @map("updated_at")
+  order     Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  seller    Seller      @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, sellerId])
+  @@index([sellerId, status])
+  @@map("shipments")
+}
+
+model Payment {
+  orderId     String        @id @map("order_id")
+  method      PaymentMethod
+  status      PaymentStatus @default(PENDING)
+  amountMinor BigInt        @map("amount_minor")
+  reference   String?
+  paidAt      DateTime?     @map("paid_at")
+  updatedAt   DateTime      @default(now()) @updatedAt @map("updated_at")
+  order       Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("payments")
 }
 
 model Review {

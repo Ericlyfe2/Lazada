@@ -37,7 +37,7 @@ productsRouter.get("/categories", async (_req, res) => {
 
 productsRouter.get("/sellers/:slug", async (req, res) => {
   const seller = await prisma.seller.findUnique({ where: { slug: param(req, "slug") } });
-  if (!seller) throw new AppError(404, "SELLER_NOT_FOUND", "Seller not found");
+  if (seller?.status !== "APPROVED") throw new AppError(404, "SELLER_NOT_FOUND", "Seller not found");
   const page = await listProducts(parse(productsQuerySchema, { ...req.query, seller: seller.slug }), req.currency);
   res.json({
     seller: { ...toSeller(seller), rating: Number(seller.rating.toString()), logoUrl: seller.logoUrl },

@@ -6,6 +6,7 @@ import { env } from "../../config/env.js";
  * Rates are read from the raw response text so no float is ever involved.
  */
 export async function fetchProviderRates(): Promise<Partial<Record<CurrencyCode, bigint>>> {
+  if (!env.FX_PROVIDER_URL) return {};
   const url = new URL(env.FX_PROVIDER_URL);
   url.searchParams.set("base", "GHS");
   url.searchParams.set("symbols", "USD,GBP");

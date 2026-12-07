@@ -61,6 +61,7 @@ export const addressInputSchema = z.object({
 export const orderCreateSchema = z.object({
   address: addressInputSchema,
   shippingMethod: z.enum(["standard", "express"]).default("standard"),
+  paymentMethod: z.enum(["momo", "cod"]).default("cod"),
 });
 export const reviewCreateSchema = z.object({
   productId: z.string().uuid(),

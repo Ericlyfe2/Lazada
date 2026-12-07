@@ -2,6 +2,7 @@ import { z } from "zod";
 import { currencyCodeSchema } from "./index.js";
 
 const decimal = z.string().regex(/^\d{1,9}(\.\d{1,2})?$/, "Enter an amount like 45.50");
+const stock = z.number().int().min(0).max(1_000_000);
 const slug = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Lowercase letters, numbers and dashes");
 
 export const adminProductCreateSchema = z.object({
@@ -13,6 +14,7 @@ export const adminProductCreateSchema = z.object({
   freeShipping: z.boolean().default(false),
   coinEligible: z.boolean().default(false),
   imageUrl: z.string().url().optional(),
+  stock: stock.default(50),
 });
 
 export const adminProductPatchSchema = z.object({
@@ -24,6 +26,7 @@ export const adminProductPatchSchema = z.object({
   coinEligible: z.boolean().optional(),
   categoryId: z.string().uuid().optional(),
   sellerId: z.string().uuid().optional(),
+  stock: stock.optional(),
 });
 
 export const adminCategoryCreateSchema = z.object({
@@ -47,9 +50,22 @@ export const adminSellerPatchSchema = z.object({
   city: z.string().trim().min(2).max(80).optional(),
   isMall: z.boolean().optional(),
   rating: z.number().min(0).max(5).optional(),
+  status: z.enum(["PENDING", "APPROVED", "SUSPENDED"]).optional(),
 });
 
 export const adminFxCreateSchema = z.object({
   quote: currencyCodeSchema.exclude(["GHS"]),
   rate: z.string().regex(/^\d{1,6}(\.\d{1,8})?$/, "Enter a rate like 0.0818"),
 });
+
+export const sellerApplySchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  city: z.string().trim().min(2).max(80),
+});
+/** What a seller may set on their own products: no seller, mall or coin fields. */
+export const sellerProductCreateSchema = adminProductCreateSchema.omit({ sellerId: true, coinEligible: true });
+export const sellerProductPatchSchema = adminProductPatchSchema.omit({ sellerId: true, coinEligible: true });
+
+export const shipmentPatchSchema = z.object({ status: z.enum(["SHIPPED", "DELIVERED", "CANCELLED", "RETURNED"]) });
+export const paymentPatchSchema = z.object({ status: z.enum(["PAID", "REFUNDED"]), reference: z.string().trim().max(80).optional() });
+export const adminUserPatchSchema = z.object({ isAdmin: z.boolean() });

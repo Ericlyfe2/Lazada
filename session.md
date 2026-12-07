@@ -45,9 +45,9 @@ Root: `vercel.json`, `docker-compose.yml`, `.env.example`, `.npmrc` (`node-linke
 
 ## 4. Data model (`api/prisma/schema.prisma`)
 
-User (`authId` = Neon Auth id), RefreshToken (unused since Neon Auth), Seller (`isMall`), Category (tree), Product (status DRAFT/ACTIVE/ARCHIVED),
+User (`authId` = Neon Auth id), RefreshToken (unused since Neon Auth), Seller (`isMall`, `status` PENDING/APPROVED/SUSPENDED, optional `owner`), Category (tree), Product (status DRAFT/ACTIVE/ARCHIVED),
 ProductImage, ProductVariant (price delta, stock), FxRate, Cart (user or guest session), CartItem,
-Address, Order, OrderItem, Review (one per user per product), WishlistItem.
+Address, Order, OrderItem, Shipment (one per seller in an order), Payment (one per order), Review (one per user per product), WishlistItem.
 
 A second migration, `20261206081702_search_index`, adds a full-text GIN index on product titles.
 It must sort after the init migration.
@@ -69,12 +69,21 @@ Request pipeline under `/api/v1`: `optionalAuth` (Neon Auth bearer token) then `
 | Catalogue | `GET /products`, `/products/:slug`, `/categories`, `/sellers/:slug`, `/home`, `/mall` |
 | Account | `POST /auth/session` (after sign-in); `GET /me`; `PATCH /me/preferences` |
 | Cart | `GET /cart`; `POST /cart/items`; `PATCH`/`DELETE /cart/items/:id` |
-| Orders | `POST /orders`; `GET /orders`, `/orders/:id` |
+| Orders | `POST /orders`; `GET /orders`, `/orders/:id`; `POST /orders/:id/cancel` |
+| Seller | `GET /seller/me`; `POST /seller/apply`; `/seller/products`; `/seller/orders` |
 | Wishlist, reviews | `GET /wishlist`; `POST`/`DELETE /wishlist/:productId`; `POST /reviews` |
-| Admin | `/admin/products`, `/categories`, `/sellers`, `/fx-rates` (admin only) |
+| Admin | `/admin/overview`, `/orders`, `/orders/:id/payment`, `/shipments/:id`, `/users`, `/products`, `/categories`, `/sellers`, `/fx-rates` (admin only) |
 | Cron | `GET /internal/fx-refresh`, `/internal/new-arrivals` (needs `Authorization: Bearer $CRON_SECRET`) |
 
 Key behaviour:
+- **Stock:** the cart cannot exceed stock. Placing an order takes stock in one transaction (conditional
+  decrement, so two buyers cannot both get the last item). Cancelling or returning puts it back.
+- **Fulfilment:** each seller moves only their shipment: PROCESSING → SHIPPED → DELIVERED → RETURNED, or
+  PROCESSING → CANCELLED. The order status follows the shipments. Shoppers can cancel while nothing has shipped.
+- **Payments are records only** (Mobile Money or cash on delivery). No money is captured online; an admin
+  marks a payment PAID (with a reference) or REFUNDED. The amount due drops when a seller cancels.
+- **Shops:** a signed-in user applies; an admin approves or suspends. Only approved shops' products are
+  visible or buyable. Sellers manage only their own products and shipments.
 - **Sign-in:** Neon's managed Better Auth (email and password). The web app calls it with `@neon/auth`
   (`web/src/lib/auth.ts`); the API verifies its 15-minute EdDSA JWT against Neon's public keys and
   creates a `users` row on first use. Accounts and passwords live in Neon's `neon_auth` schema.
@@ -92,7 +101,7 @@ Key behaviour:
 ## 6. Web app
 
 Routes: `/`, `/mall`, `/account`, `/messages` (placeholder), `/search`, `/c/:slug`, `/p/:slug`,
-`/cart`, `/checkout`, `/orders`, `/wishlist`, `/login`, `/register`, `/admin/*`. All but Home are lazy loaded.
+`/cart`, `/checkout`, `/orders`, `/wishlist`, `/sell` (seller), `/login`, `/register`, `/admin/*`. All but Home are lazy loaded.
 
 - **Providers:** Query, then Auth, then Currency.
 - **Currency:** every new visit opens in GHS. `?currency=` or the switcher lasts for the tab
@@ -138,11 +147,11 @@ running dev servers before the end-to-end tests, or they are reused with the rea
 - `vercel.json`: one service, `app`, rooted at `packages/api` (Express). The build puts the web app in
   `packages/api/public` and runs `prisma generate`. Daily crons at 06:00 (rates) and 07:00 (new products).
 - Vercel Hobby only allows daily crons.
-- Required variables: `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `NEON_AUTH_BASE_URL` (also read at build time),
-  `FX_PROVIDER_URL`, `FX_PROVIDER_KEY`, `BASE_CURRENCY=GHS`, `SUPPORTED_CURRENCIES=GHS,USD,GBP`,
-  plus `CRON_SECRET` for the crons.
-- State at last check (2026-12-06): the web app loaded on a Vercel URL but had no working database.
-  The owner still needs a hosted Postgres and Redis and the variables above.
+- Required variable: `DATABASE_URL`. Needed to sign in: `NEON_AUTH_BASE_URL` (already set on Vercel,
+  also read at build time). Optional: `REDIS_URL` (cache), `JWT_SECRET` (cart cookie; derived from the
+  database URL if unset), `FX_PROVIDER_URL`/`FX_PROVIDER_KEY` (live rates), `CRON_SECRET` (daily crons).
+- State: the Neon database is migrated and loaded. The owner still needs to add `DATABASE_URL` (Neon's
+  pooled connection string) to the Vercel project.
 
 ## 10. Known issues (found while reading the code, 2026-12-07)
 
@@ -151,7 +160,7 @@ running dev servers before the end-to-end tests, or they are reused with the rea
    tables existed, so fresh databases could not be set up. It has been renamed to run after init.
 2. **CI: fixed 2026-12-07.** `6e60a09` is the first fully green run (migrate, seed, lint, typecheck,
    tests, end-to-end).
-3. **Stock is never reduced** when an order is placed, and quantity is not checked against stock.
+3. **Stock: fixed 2026-12-07** (see Stock and Fulfilment above).
 
 **Smaller**
 - The demo fallback hides real API failures, ignores the selected currency and category, and its
@@ -161,7 +170,8 @@ running dev servers before the end-to-end tests, or they are reused with the rea
   third-party, so some browsers may block it. Production needs the site added as a trusted domain and
   custom email (SMTP). There is no password reset screen.
 - Locally the API reads `packages/api/.env` in preference to the root `.env`; both need the Auth URL.
-- Checkout's payment choice is not saved.
+- No online payment capture, seller payouts, or email notices. Products have one variant in the admin and
+  seller screens. A suspended shop's open orders must be handled by an admin.
 - README is out of date (says the seed makes 120 products); a comment in `jobs/fetchRates.ts` says
   rates go stale after 24h (it is 36h).
 - `esbuild` is still a dev dependency of the API although the bundle step was removed.
@@ -237,3 +247,11 @@ running dev servers before the end-to-end tests, or they are reused with the rea
   silence the React Router warning. A `playwright-cli` sweep (31 page visits, guest and signed in, local
   production build) showed no errors or warnings; lint, typecheck, 46 tests and 4 end-to-end tests passed.
   The live 503s remain until the Vercel variables are set. Installed `@playwright/cli` globally.
+- Neon database set up: migrations applied and seeded. The seed stopped at 940 of 1000 products when the
+  connection dropped, before writing exchange rates; the two current rates (USD, GBP) were added by hand.
+  There is no 30-day rate history.
+- Built the roadmap items (admin operations, seller shops, stock and order integrity, fewer required
+  settings), API tests written first. Migration `20261208000000_marketplace` (additive, backfills existing
+  orders) is applied locally and on Neon. Lint, typecheck, 61 unit and API tests and 5 end-to-end tests
+  pass locally (temporary Postgres and Redis stand-in); a sweep of the new screens showed no errors.
+  Committed and pushed at the owner's request.

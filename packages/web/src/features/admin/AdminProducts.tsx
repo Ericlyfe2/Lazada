@@ -47,12 +47,13 @@ export function AdminProducts() {
       <input aria-label="Filter products" placeholder="Filter by title…" value={q} onChange={(e) => setQ(e.target.value)} className={`${inputCls} w-full bg-surface`} />
       {list.isError ? <ErrorCard onRetry={() => void list.refetch()} /> : null}
       {list.data ? (
-        <Table caption="Products" head={["Title", "Price GH₵", "Compare-at GH₵", "Status", "Category", "Seller", "Free ship", "Coins", "Sold"]}>
+        <Table caption="Products" head={["Title", "Price GH₵", "Compare-at GH₵", "Stock", "Status", "Category", "Seller", "Free ship", "Coins", "Sold"]}>
           {list.data.items.map((p) => (
             <tr key={p.id}>
               <td className="min-w-48"><TextCell label={`title of ${p.title}`} value={p.title} onSave={(v) => save(p.id, { title: v })} /></td>
               <td className="w-28"><TextCell mono label={`price of ${p.title}`} value={p.price} onSave={(v) => save(p.id, { price: v })} /></td>
               <td className="w-28"><TextCell mono label={`compare-at price of ${p.title}`} value={p.compareAt ?? ""} onSave={(v) => save(p.id, { compareAt: v.trim() === "" ? null : v })} /></td>
+              <td className="w-20"><TextCell mono label={`stock of ${p.title}`} value={String(p.stock)} onSave={(v) => save(p.id, { stock: Number(v) })} /></td>
               <td className="w-28"><SelectCell label={`status of ${p.title}`} value={p.status} options={STATUS} onSave={(v) => save(p.id, { status: v })} /></td>
               <td className="w-36"><SelectCell label={`category of ${p.title}`} value={p.categoryId} options={catOpts} onSave={(v) => save(p.id, { categoryId: v })} /></td>
               <td className="w-40"><SelectCell label={`seller of ${p.title}`} value={p.sellerId} options={sellerOpts} onSave={(v) => save(p.id, { sellerId: v })} /></td>

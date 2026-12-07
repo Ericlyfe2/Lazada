@@ -28,6 +28,7 @@ export function CartPage() {
         <span className="relative"><CurrencySwitcher compact /></span>
       </header>
       {cart.isError ? <ErrorCard onRetry={() => void cart.refetch()} message="Couldn't load your cart." /> : null}
+      {setQty.isError ? <p role="alert" className="t-body m-3 text-mall">{setQty.error.message}</p> : null}
       {cart.isPending ? (
         <div className="m-2 space-y-2" aria-hidden="true"><div className="skeleton h-28 rounded-card" /><div className="skeleton h-28 rounded-card" /></div>
       ) : null}
