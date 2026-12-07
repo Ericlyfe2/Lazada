@@ -66,6 +66,10 @@ export const sellerApplySchema = z.object({
 export const sellerProductCreateSchema = adminProductCreateSchema.omit({ sellerId: true, coinEligible: true });
 export const sellerProductPatchSchema = adminProductPatchSchema.omit({ sellerId: true, coinEligible: true });
 
+export const uploadSchema = z.object({
+  contentType: z.enum(["image/jpeg", "image/png", "image/webp"], { message: "Use a JPG, PNG or WebP photo" }),
+  size: z.number().int().positive().max(5 * 1024 * 1024, "The photo must be 5 MB or smaller"),
+});
 export const shipmentPatchSchema = z.object({ status: z.enum(["SHIPPED", "DELIVERED", "CANCELLED", "RETURNED"]) });
 export const paymentPatchSchema = z.object({ status: z.enum(["PAID", "REFUNDED"]), reference: z.string().trim().max(80).optional() });
 export const adminUserPatchSchema = z.object({ isAdmin: z.boolean() });

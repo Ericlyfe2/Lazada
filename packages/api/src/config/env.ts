@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import dotenv from "dotenv";
 import { z } from "zod";
 import { CURRENCY_CODES, type CurrencyCode } from "@lazaada/shared";
 
 const envFile = [resolve(process.cwd(), ".env"), resolve(process.cwd(), "../../.env")].find((p) => existsSync(p));
-if (envFile) process.loadEnvFile(envFile);
+if (envFile) dotenv.config({ path: envFile, quiet: true }); // never overrides variables already set
 
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -25,6 +26,16 @@ const schema = z.object({
     .default("GHS,USD,GBP")
     .transform((s) => s.split(",").map((x) => x.trim()))
     .pipe(z.array(z.enum(CURRENCY_CODES)).min(1)),
+  // Product photo uploads (Neon Object Storage). The S3_ names are for hosts that reserve the AWS_ ones.
+  S3_ENDPOINT: z.string().url().optional(),
+  S3_ACCESS_KEY_ID: z.string().optional(),
+  S3_SECRET_ACCESS_KEY: z.string().optional(),
+  S3_REGION: z.string().optional(),
+  AWS_ENDPOINT_URL_S3: z.string().url().optional(),
+  AWS_ACCESS_KEY_ID: z.string().optional(),
+  AWS_SECRET_ACCESS_KEY: z.string().optional(),
+  AWS_REGION: z.string().optional(),
+  S3_BUCKET: z.string().default("product-images"),
   PORT: z.coerce.number().int().positive().default(4000),
   CORS_ORIGIN: z.string().min(1).default("http://localhost:5173"),
 });

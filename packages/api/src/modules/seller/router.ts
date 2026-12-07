@@ -1,10 +1,11 @@
 import { Router, type Request } from "express";
-import { sellerApplySchema, sellerProductCreateSchema, sellerProductPatchSchema, shipmentPatchSchema, type ShipmentView, type Shop } from "@lazaada/shared";
+import { sellerApplySchema, sellerProductCreateSchema, sellerProductPatchSchema, shipmentPatchSchema, uploadSchema, type ShipmentView, type Shop } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { bumpFeedVersion } from "../../db/redis.js";
 import { AppError, param, parse, requireUser } from "../../lib/errors.js";
 import { createProduct, dec, listAdminProducts, slugify, suffix, updateProduct } from "../catalog/products.js";
 import { setShipmentStatus } from "../orders/fulfilment.js";
+import { presignPhotoUpload } from "../uploads/storage.js";
 
 export const sellerRouter = Router();
 
@@ -29,6 +30,11 @@ sellerRouter.post("/seller/apply", async (req, res) => {
   if (await shopOf(userId)) throw new AppError(409, "SHOP_EXISTS", "You already have a shop or an application");
   const shop = await prisma.seller.create({ data: { ...b, slug: `${slugify(b.name)}-${suffix()}`, ownerId: userId, status: "PENDING" } });
   res.status(201).json({ shop: toShop(shop) });
+});
+
+sellerRouter.post("/seller/uploads", async (req, res) => {
+  const sellerId = await myShopId(req);
+  res.status(201).json(await presignPhotoUpload(sellerId, parse(uploadSchema, req.body)));
 });
 
 sellerRouter.get("/seller/products", async (req, res) => {

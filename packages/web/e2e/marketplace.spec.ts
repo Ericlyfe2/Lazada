@@ -38,6 +38,13 @@ test("a shop is applied for, approved, sells an item and fulfils the order", asy
   await seller.getByLabel("New product title").fill(title);
   await seller.getByLabel("New product price in GH₵").fill("25.00");
   await seller.getByLabel("New product stock").fill("2");
+  const photo = "https://storage.example.test/product-images/e2e.png";
+  await seller.route("**/api/v1/seller/uploads", (r) =>
+    r.fulfill({ status: 201, json: { uploadUrl: `${photo}?sig=1`, publicUrl: photo, headers: { "Content-Type": "image/png" } } }));
+  await seller.route("https://storage.example.test/**", (r) =>
+    r.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "PUT" } }));
+  await seller.getByLabel("Upload a photo").setInputFiles({ name: "item.png", mimeType: "image/png", buffer: Buffer.from("png") });
+  await expect(seller.getByLabel("New product photo link")).toHaveValue(photo);
   await seller.getByRole("button", { name: "Add product" }).click();
   await expect(seller.getByRole("button", { name: `Edit stock of ${title}`, exact: true })).toHaveText("2");
 

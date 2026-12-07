@@ -77,9 +77,21 @@ function MyProducts() {
   const options = cats.data?.categories ?? [];
   const categoryId = form.categoryId || options[0]?.id || "";
   const save = (id: string, body: object) => patch.mutateAsync({ id, body });
+  const upload = useMutation({
+    mutationFn: async (file: File) => {
+      const link = await api<{ uploadUrl: string; publicUrl: string; headers: Record<string, string> }>("/seller/uploads", {
+        method: "POST",
+        body: { contentType: file.type, size: file.size },
+      });
+      const sent = await fetch(link.uploadUrl, { method: "PUT", headers: link.headers, body: file });
+      if (!sent.ok) throw new Error("The photo did not upload. Try again.");
+      return link.publicUrl;
+    },
+    onSuccess: (imageUrl) => setForm((f) => ({ ...f, imageUrl })),
+  });
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    create.mutate({ title: form.title, price: form.price, stock: Number(form.stock), categoryId, ...(form.imageUrl.trim() ? { imageUrl: form.imageUrl.trim() } : {}) }, { onSuccess: () => setForm(empty) });
+    create.mutate({ title: form.title, price: form.price, stock: Number(form.stock), categoryId, ...(form.imageUrl.trim() ? { imageUrl: form.imageUrl.trim() } : {}) }, { onSuccess: () => { setForm(empty); upload.reset(); (e.target as HTMLFormElement).reset(); } });
   };
   return (
     <>
@@ -90,9 +102,15 @@ function MyProducts() {
         <select aria-label="New product category" value={categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} className={`${inputCls} col-span-2`}>
           {options.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
+        <label className="t-body col-span-2">Upload a photo
+          <input type="file" accept="image/jpeg,image/png,image/webp" className="t-meta mt-1 block w-full"
+            onChange={(e) => { const file = e.target.files?.[0]; if (file) upload.mutate(file); }} />
+        </label>
+        {upload.isPending ? <p className="t-meta col-span-2 text-ink-600">Uploading…</p> : null}
+        {upload.isError ? <p role="alert" className="t-meta col-span-2 text-mall">{upload.error.message}</p> : null}
         <input type="url" aria-label="New product photo link" placeholder="Photo link (https://…, optional)" value={form.imageUrl} onChange={(e) => setForm({ ...form, imageUrl: e.target.value })} className={`${inputCls} col-span-2`} />
         {create.isError ? <p role="alert" className="t-meta col-span-2 text-mall">{create.error.message}</p> : null}
-        <button type="submit" disabled={create.isPending || !categoryId} className={`${primary} col-span-2`}>Add product</button>
+        <button type="submit" disabled={create.isPending || upload.isPending || !categoryId} className={`${primary} col-span-2`}>Add product</button>
       </form>
       {list.isError ? <ErrorCard onRetry={() => void list.refetch()} /> : null}
       {list.data?.items.length === 0 ? <p className="t-body p-3 text-center text-ink-600">No products yet. Add your first one above.</p> : null}

@@ -255,3 +255,17 @@ running dev servers before the end-to-end tests, or they are reused with the rea
   orders) is applied locally and on Neon. Lint, typecheck, 61 unit and API tests and 5 end-to-end tests
   pass locally (temporary Postgres and Redis stand-in); a sweep of the new screens showed no errors.
   Committed and pushed at the owner's request.
+- Added product photo uploads (Neon Object Storage): `POST /seller/uploads` returns a 5-minute signed link
+  (JPG, PNG or WebP, up to 5 MB) and the seller screen uploads straight to the `product-images` bucket,
+  declared in `neon.ts`. Installed `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner` and `dotenv`
+  (which now loads `.env`). Variables: `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`,
+  `S3_REGION` (or the `AWS_*` names). Lint, typecheck, 64 tests and 5 end-to-end tests passed. The bucket
+  and storage key were set up afterwards (below).
+- The owner pasted the Neon connection string, password included, into chat; it was not written to any
+  file. Rotating that password is recommended.
+- Created the `product-images` bucket (public read) on Neon branch `main` with the CLI, at the owner's
+  request. No storage key has been created yet.
+- Storage wired locally: the four `S3_*` values were copied from `.env.local` into `packages/api/.env`.
+  A real upload through the app's signing code worked (200, public read matched), a bigger file than
+  signed for was refused (403), and the test object was removed. The key pasted into chat
+  (`lazaada-uploads`) is not used anywhere and should be revoked. Vercel variables are still to be set.
