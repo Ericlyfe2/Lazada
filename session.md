@@ -142,10 +142,10 @@ and web serving, and 4 Playwright end-to-end tests.
 ## 10. Known issues (found while reading the code, 2026-12-07)
 
 **Serious**
-1. **Migration order: fixed 2026-12-07, not yet verified.** The search index migration ran before the
+1. **Migration order: fixed and verified 2026-12-07.** The search index migration ran before the
    tables existed, so fresh databases could not be set up. It has been renamed to run after init.
-2. **CI has never passed** (all 16 runs failed). The latest checked failed on issue 1. The workflow also has no
-   seed step, so the end-to-end tests would likely fail next.
+2. **CI does not pass yet.** As of `669d6a7` migrations and lint succeed, but `pnpm typecheck` fails in
+   `packages/api`, so tests do not run. The workflow also has no seed step for the end-to-end tests.
 3. **Stock is never reduced** when an order is placed, and quantity is not checked against stock.
 
 **Smaller**
@@ -188,3 +188,6 @@ and web serving, and 4 Playwright end-to-end tests.
   made it `CREATE INDEX IF NOT EXISTS`, so databases that applied the old name are not broken. Not tested
   against a database (Docker Desktop was not running).
 - Committed and pushed the migration fix and this file.
+- GitHub Actions run for `669d6a7`: migrate and lint passed (migration fix confirmed), typecheck failed.
+- Added `prisma generate` and `pnpm db:seed` steps to `.github/workflows/ci.yml` to fix CI. Not yet run on
+  GitHub (needs a push).

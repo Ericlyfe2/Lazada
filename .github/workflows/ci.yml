@@ -31,6 +31,8 @@ jobs:
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @lazaada/api prisma migrate deploy
+      - run: pnpm --filter @lazaada/api prisma generate
+      - run: pnpm db:seed # tests and e2e expect the catalogue, rates and demo accounts
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
