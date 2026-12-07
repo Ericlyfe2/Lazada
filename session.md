@@ -195,3 +195,11 @@ and web serving, and 4 Playwright end-to-end tests.
 - Added the Playwright MCP server for this project (`claude mcp add playwright npx @playwright/mcp@latest`,
   local config, outside the repo).
 - Added the same Playwright MCP server to VS Code (`code --add-mcp`, user profile, outside the repo).
+- Decision: the hosted Postgres will be **Supabase** (not Neon). No code change needed. Use the session
+  pooler (port 5432) for migrate and seed, and the transaction pooler (port 6543, with
+  `?pgbouncer=true&connection_limit=1`) as `DATABASE_URL` on Vercel. Turn off Supabase's Data API,
+  because the Prisma tables have no row-level security.
+- Switched back to **Neon** (replaces the Supabase decision above). Created Neon project `lazaada`
+  (`twilight-moon-99846120`, organisation Eric, Postgres 16, aws-us-east-1). Added
+  `scripts/setup-database.ps1`, which asks for the connection string, migrates and seeds. The database
+  is still empty until the owner runs it. Vercel variables are not set. Not committed.
