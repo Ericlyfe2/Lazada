@@ -22,7 +22,9 @@ test("admin adds a product, edits its price inline, sees it in GBP on the storef
   await page.getByLabel("Password").fill(ADMIN.password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Admin" })).toBeVisible();
-  await page.getByRole("link", { name: "Products" }).click();
+  // every section can be clicked without sideways scrolling (a mouse has no way to do that here)
+  for (const name of ["Overview", "Accounts", "FX rates"]) await expect(page.getByRole("navigation", { name: "Admin sections" }).getByRole("link", { name })).toBeInViewport({ ratio: 1 });
+  await page.getByRole("navigation", { name: "Admin sections" }).getByRole("link", { name: "Products" }).click();
 
   await page.getByLabel("New product title").fill(title);
   await page.getByLabel("New product price in GH₵").fill("12.34");

@@ -14,8 +14,8 @@ A mobile-first marketplace modelled on Lazada, named **Lazaada**, aimed at Ghana
 search, add to cart, check out, and view orders and a wishlist. Admins manage products, categories,
 sellers and exchange rates. Prices are stored in Ghana cedis only and can be *displayed* in GHS, USD or GBP.
 
-No online payment is taken. "Mobile Money" and "Cash on delivery" are both pay-on-delivery, and the
-chosen option is not even sent to the API.
+No money is captured online. The chosen method ("Mobile Money" or "Cash on delivery") is sent to the
+API and stored as a `PENDING` payment (`MOMO` or `COD`); an admin later marks it `PAID` or `REFUNDED`.
 
 ## 2. Layout
 
@@ -28,7 +28,9 @@ pnpm monorepo (`pnpm@12.26.0`, Node 22+), three packages:
 | `packages/web` | React 19 + Vite 6 + React Router 7 + TanStack Query v5 + Tailwind v4 |
 
 Root: `vercel.json`, `docker-compose.yml`, `.env.example`, `.npmrc` (`node-linker=hoisted`),
-`.github/workflows/ci.yml`, `eslint.config.js`.
+`.github/workflows/ci.yml`, `eslint.config.js`, `neon.ts`. `neon.ts` declares the Neon services the
+app uses: Neon Auth and the public-read `product-images` bucket. The root `@neon/config` and
+`@neon/env` dependencies exist only for that file.
 
 ## 3. Money rules (the most important invariant)
 
@@ -49,8 +51,10 @@ User (`authId` = Neon Auth id), RefreshToken (unused since Neon Auth), Seller (`
 ProductImage, ProductVariant (price delta, stock), FxRate, Cart (user or guest session), CartItem,
 Address, Order, OrderItem, Shipment (one per seller in an order), Payment (one per order), Review (one per user per product), WishlistItem.
 
-A second migration, `20261206081702_search_index`, adds a full-text GIN index on product titles.
-It must sort after the init migration.
+Four migrations, in order: `20261206081701_init` (tables), `20261206081702_search_index` (full-text GIN
+index on product titles; must run after init), `20261207000000_neon_auth` (adds `authId`, makes the old
+password nullable), and `20261208000000_marketplace` (seller status/owner, shipments, payment records,
+`orderItem.sellerId`/`variantId`, with a backfill).
 
 ## 5. API
 
@@ -70,7 +74,7 @@ Request pipeline under `/api/v1`: `optionalAuth` (Neon Auth bearer token) then `
 | Account | `POST /auth/session` (after sign-in); `GET /me`; `PATCH /me/preferences` |
 | Cart | `GET /cart`; `POST /cart/items`; `PATCH`/`DELETE /cart/items/:id` |
 | Orders | `POST /orders`; `GET /orders`, `/orders/:id`; `POST /orders/:id/cancel` |
-| Seller | `GET /seller/me`; `POST /seller/apply`; `/seller/products`; `/seller/orders` |
+| Seller | `GET /seller/me`; `POST /seller/apply`; `POST /seller/uploads`; `/seller/products`; `/seller/orders` |
 | Wishlist, reviews | `GET /wishlist`; `POST`/`DELETE /wishlist/:productId`; `POST /reviews` |
 | Admin | `/admin/overview`, `/orders`, `/orders/:id/payment`, `/shipments/:id`, `/users`, `/products`, `/categories`, `/sellers`, `/fx-rates` (admin only) |
 | Cron | `GET /internal/fx-refresh`, `/internal/new-arrivals` (needs `Authorization: Bearer $CRON_SECRET`) |
@@ -84,17 +88,21 @@ Key behaviour:
   marks a payment PAID (with a reference) or REFUNDED. The amount due drops when a seller cancels.
 - **Shops:** a signed-in user applies; an admin approves or suspends. Only approved shops' products are
   visible or buyable. Sellers manage only their own products and shipments.
+- **Photos:** an approved seller asks `POST /seller/uploads` for a five-minute signed PUT link, then the
+  browser uploads straight to Neon Object Storage; the API only stores the resulting public URL. JPG, PNG
+  or WebP, up to 5 MB. With no `S3_*`/`AWS_*` credentials the route answers `503 STORAGE_DISABLED`.
 - **Sign-in:** Neon's managed Better Auth (email and password). The web app calls it with `@neon/auth`
   (`web/src/lib/auth.ts`); the API verifies its 15-minute EdDSA JWT against Neon's public keys and
   creates a `users` row on first use. Accounts and passwords live in Neon's `neon_auth` schema.
 - An older account with the same email is only linked if Neon reports the email as verified.
 - Without `NEON_AUTH_BASE_URL` the shop works but sign-in answers 503.
-- **Admins:** sign up in the app, then run `pnpm make-admin <email>` against that database.
+- **Admins:** sign up in the app, then run `pnpm make-admin <email>` against that database. An admin
+  cannot change their own role (`409 OWN_ROLE`); payment status moves only PENDING → PAID → REFUNDED.
 - **Guest cart:** signed `sid` cookie; merged into the user's cart at sign-in.
 - **Every sign-in resets the saved display currency to GHS.**
 - **Feed cache:** Redis `feed:<version>:<sha1(query)>`, 60s. Only base-currency data is cached.
   Admin and review writes bump the version. Redis failures are ignored and Postgres is used.
-- **Pagination:** cursor based; sorts are sold, price_asc, price_desc, newest.
+- **Pagination:** cursor based; sorts are relevance, sold, price_asc, price_desc, newest.
 - **Errors:** `{ error: { code, message, details? } }`.
 - **Web serving:** the API also serves the built web app (`lib/web.ts`) with an SPA fallback.
 
@@ -102,6 +110,10 @@ Key behaviour:
 
 Routes: `/`, `/mall`, `/account`, `/messages` (placeholder), `/search`, `/c/:slug`, `/p/:slug`,
 `/cart`, `/checkout`, `/orders`, `/wishlist`, `/sell` (seller), `/login`, `/register`, `/admin/*`. All but Home are lazy loaded.
+
+Admin screens: overview, orders, users, products, categories, sellers and FX rates. The seller screen
+(Products and Orders tabs) edits its own products inline, moves its own shipments, and can upload a
+product photo through the signed link.
 
 - **Providers:** Query, then Auth, then Currency.
 - **Currency:** every new visit opens in GHS. `?currency=` or the switcher lasts for the tab
@@ -116,8 +128,9 @@ Routes: `/`, `/mall`, `/account`, `/messages` (placeholder), `/search`, `/c/:slu
 ## 7. Seed and daily products
 
 - `db/catalog.ts` generates deterministic dummy products (8 categories, 12 sellers, picsum images).
-- `pnpm db:seed` **wipes the database**, then creates 1000 products and 30 days of rates. It makes
-  no accounts.
+- Every generated product gets two variants (`Default` and `Premium`; the second costs 10% more).
+- `pnpm db:seed` **wipes the database**, then creates 1000 products, 31 days of FX history plus two
+  fresh rates. It makes no accounts (so it also removes any admins already made with `make-admin`).
 - The `new-arrivals` cron adds 48 products a day and does nothing if run twice.
 
 ## 8. Run and verify locally
@@ -136,10 +149,15 @@ pnpm lint; pnpm typecheck; pnpm test
 pnpm --filter @lazaada/web test:e2e
 ```
 
-Tests: money unit tests (shared), API tests for storefront, auth and orders, admin, feed cache, cron
-and web serving, and 4 Playwright end-to-end tests.
+Tests: money unit tests (shared), API tests for storefront, auth and orders, admin, marketplace, uploads,
+feed cache, cron, environment config and web serving, and 5 Playwright end-to-end tests (two admin,
+checkout, currency, marketplace).
 Tests and CI use `scripts/fake-neon-auth.mjs`, an in-memory stand-in, never the real Neon Auth. Stop any
 running dev servers before the end-to-end tests, or they are reused with the real Auth URL.
+
+`pnpm build` (the root workspace build) currently fails for the API: `packages/api/package.json` runs
+`tsc -p tsconfig.build.json`, but that file does not exist. Neither CI nor Vercel runs this script
+(Vercel builds the web app and runs `prisma generate` directly), so production is unaffected.
 
 ## 9. Deployment
 
@@ -147,11 +165,13 @@ running dev servers before the end-to-end tests, or they are reused with the rea
 - `vercel.json`: one service, `app`, rooted at `packages/api` (Express). The build puts the web app in
   `packages/api/public` and runs `prisma generate`. Daily crons at 06:00 (rates) and 07:00 (new products).
 - Vercel Hobby only allows daily crons.
-- Required variable: `DATABASE_URL`. Needed to sign in: `NEON_AUTH_BASE_URL` (already set on Vercel,
-  also read at build time). Optional: `REDIS_URL` (cache), `JWT_SECRET` (cart cookie; derived from the
-  database URL if unset), `FX_PROVIDER_URL`/`FX_PROVIDER_KEY` (live rates), `CRON_SECRET` (daily crons).
-- State: the Neon database is migrated and loaded. The owner still needs to add `DATABASE_URL` (Neon's
-  pooled connection string) to the Vercel project.
+- Required variable: `DATABASE_URL`. Needed to sign in: `NEON_AUTH_BASE_URL` (also read at build time).
+  Optional: `REDIS_URL` (cache), `JWT_SECRET` (cart cookie; derived from the database URL if unset),
+  `FX_PROVIDER_URL`/`FX_PROVIDER_KEY` (live rates), `CRON_SECRET` (daily crons), and the `S3_*`/`AWS_*`
+  storage credentials (product photo uploads).
+- State: the Neon database is migrated and loaded, `DATABASE_URL` and the `S3_*` values are set on
+  Vercel, and the live site serves the API and web app (checked 2026-12-07). Sign-up, checkout and a
+  real photo upload have not been tried on the live site yet.
 
 ## 10. Known issues (found while reading the code, 2026-12-07)
 
@@ -170,13 +190,24 @@ running dev servers before the end-to-end tests, or they are reused with the rea
   third-party, so some browsers may block it. Production needs the site added as a trusted domain and
   custom email (SMTP). There is no password reset screen.
 - Locally the API reads `packages/api/.env` in preference to the root `.env`; both need the Auth URL.
-- No online payment capture, seller payouts, or email notices. Products have one variant in the admin and
-  seller screens. A suspended shop's open orders must be handled by an admin.
+- No online payment capture, seller payouts, or email notices. The admin and seller forms only handle
+  one variant per product; there is no per-variant stock editor. A suspended shop's open orders must be
+  handled by an admin.
 - README is out of date (says the seed makes 120 products); a comment in `jobs/fetchRates.ts` says
   rates go stale after 24h (it is 36h).
 - `esbuild` is still a dev dependency of the API although the bundle step was removed.
 - The demo fallback, banners and extra product grids pass CI, but have not been looked at in a browser.
 - The `.npmrc` fix for Vercel's missing `@prisma/client` has not been confirmed against a log.
+- **`pnpm build` is broken for the API** (confirmed 2026-12-07): the script points at a missing
+  `tsconfig.build.json` (`error TS5058`). A stale `packages/api/dist/server.cjs` is left over from the
+  removed esbuild bundle step and is not produced by any current script.
+- **Seeded products cannot have their stock edited in the UI.** The seed gives every product two
+  variants, while `updateProduct` only accepts a stock change on a single-variant product and otherwise
+  answers `409 HAS_VARIANTS`. There is no screen to edit each variant separately.
+- `middleware/rateLimit.ts` exists but is never mounted. Sign-in rate limiting is Neon Auth's job.
+- The CI seed step comment says "demo accounts"; the seed creates no accounts.
+- `recordRate` has a redundant `rateScaled === RATE_SCALE * 0n` clause (always `0n`); the `<= 0n`
+  check already covers it.
 
 ---
 
@@ -268,4 +299,35 @@ running dev servers before the end-to-end tests, or they are reused with the rea
 - Storage wired locally: the four `S3_*` values were copied from `.env.local` into `packages/api/.env`.
   A real upload through the app's signing code worked (200, public read matched), a bigger file than
   signed for was refused (403), and the test object was removed. The key pasted into chat
-  (`lazaada-uploads`) is not used anywhere and should be revoked. Vercel variables are still to be set.
+  (`lazaada-uploads`) is not used anywhere and should be revoked. Vercel variables were still to be set
+  at that point (done later; see the live site check below).
+
+## 2026-12-07 (live site check)
+
+- Live site working: the owner added `DATABASE_URL` and the `S3_*` settings in Vercel and redeployed.
+  `/health`, products, categories, rates and home return 200; a guest browser sweep showed no console
+  errors and add-to-cart worked. Sign-up, ordering and photo upload have not been tried on the live site.
+- Made the owner's live account (the only one) an admin in the Neon database.
+
+## 2026-12-07 (full re-read and file update)
+
+- Re-read the project end to end: root scripts and configs, `prisma/schema.prisma` and all four
+  migrations, every API module/middleware/job, the shared money/DTO/schema package, the web app shell,
+  providers, routes, library code and seller/admin screens, the seed and catalogue generator, the test
+  suites, CI, Vercel, Docker and `neon.ts`.
+- Checked git: the tree was clean on `main` at `0fea503` ("Add product photo uploads to Neon Object
+  Storage") before this file was edited. This file was already current through that commit.
+- Found and documented two new issues without changing code:
+  - `pnpm --filter @lazaada/api build` fails with `error TS5058` because `tsconfig.build.json` is missing.
+    Vercel and CI never run it, so the live build is unaffected.
+  - Seeded products have two variants, but the admin/seller stock editor only works on single-variant
+    products, so editing stock on a seeded product returns `409 HAS_VARIANTS`.
+- Updated Part 1 with the Neon services declaration, the photo-upload route and flow, the admin/seller
+  screens, the seed's two variants and 31-day rate history, the build warning, and the new known issues.
+- Corrected stale statements found in the re-read: payment method is sent and stored (`MOMO`/`COD`),
+  all four migrations are now listed, the `relevance` sort is included, the suite has 5 end-to-end
+  tests, and deployment state now reflects `DATABASE_URL`/`S3_*` being set on Vercel with a working
+  live site.
+- No application code was changed in this session; only this file.
+- Verified `pnpm typecheck` passes for all three packages after the re-read (no code was changed).
+- Fixed admin tabs being cut off (Accounts, FX rates could not be reached with a mouse): they now wrap.

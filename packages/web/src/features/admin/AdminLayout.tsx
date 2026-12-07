@@ -13,7 +13,7 @@ export function AdminLayout() {
     <div className="pb-4">
       <header className="sticky top-0 z-30 bg-surface md:top-14">
         <h1 className="t-display px-3 pt-3">Admin</h1>
-        <nav aria-label="Admin sections" className="no-scrollbar flex gap-5 overflow-x-auto px-3">
+        <nav aria-label="Admin sections" className="flex flex-wrap gap-x-5 px-3">
           {TABS.map(([to, label]) => (
             <NavLink key={to} to={`/admin/${to}`} className={({ isActive }) => `t-body shrink-0 border-b-2 py-2.5 ${isActive ? "border-pink font-semibold text-pink" : "border-transparent text-ink-600"}`}>{label}</NavLink>
           ))}
