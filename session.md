@@ -229,3 +229,5 @@ running dev servers before the end-to-end tests, or they are reused with the rea
   before, so the live site still lacks the database, Redis and secret settings. The JWKS URL needs no
   variable (the API derives it). Added `https://lazada-gules.vercel.app` as a trusted domain in Neon Auth and
   pushed the Neon Auth commit `bc41e31`.
+- CI passed for `af7952e` and Vercel deployed it. The live pages load; `/health` returns 503 listing the
+  seven missing variables.
