@@ -123,6 +123,18 @@ describe("facebook sign-in", () => {
     expect(String(out.headers["set-cookie"])).toContain("lz_session=;");
   });
 
+  it("does not join a password account by email, which nobody had to prove they own", async () => {
+    await prisma.user.update({ where: { email }, data: { facebookId: null, authId: `squatter-${Date.now()}` } });
+    const start = await request(app).post("/api/v1/auth/facebook/start").send({}).expect(200);
+    const state = new URL(start.body.url as string).searchParams.get("state") ?? "";
+    const res = await request(app)
+      .get(`/api/v1/auth/facebook/callback?code=code-4&state=${state}`)
+      .set("Cookie", cookieOf(start, "lz_fb_state"))
+      .expect(303);
+    expect(res.headers.location).toBe("http://localhost:5173/login?oauth=failed");
+    expect((await prisma.user.findUniqueOrThrow({ where: { email } })).facebookId).toBeNull();
+  });
+
   it("ignores a forged session cookie", async () => {
     await request(app).get("/api/v1/me").set("Cookie", "lz_session=not.a.real.token").expect(401);
   });

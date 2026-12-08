@@ -736,3 +736,12 @@ Managed Better Auth does not support Facebook, so Facebook was built in this API
 - Fix: that wording is recognised, a code is sent and the user goes straight to `/verify-email`. Fake auth server now refuses unverified sign-in the same way; new test in `auth.spec.ts` failed first.
 - Lint, typecheck pass; e2e 13 passed, 1 failed (known `admin.spec.ts` search failure). Branch `fix-verify-email-prompt`.
 - The user asked to remove email verification, then chose to keep it and ship this fix.
+
+### 2026-12-08 — verification fix merged and deployed
+- PR #6 merged as dbd6d84; Vercel deployment succeeded, `/login` 200. GitHub `test` runs were still pending at last read. Not tried with a real unverified account on the live site. These notes are not committed yet.
+
+### 2026-12-08 — removing email verification (user's request): code ready, not shipped
+- Branch `remove-email-verification` (the user then said to ship it): unverified sign-ups get a shop account; Facebook no longer joins an email/password account by email.
+- 78/78 API tests and typecheck pass; marketplace and auth e2e pass; `admin.spec.ts` first test fails locally (known).
+- The permission check first blocked a combined commit/push/merge command.
+- Order when approved: merge and deploy the code first, then set Neon `require_email_verification` and the verification emails to false.

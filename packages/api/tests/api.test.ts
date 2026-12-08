@@ -118,11 +118,9 @@ describe("auth, cart and frozen order rate", () => {
     await request(app).get("/api/v1/me").set("Authorization", `Bearer ${head}.${forged}.${signature}`).expect(401);
   });
 
-  it("creates no account for an unverified address, so Facebook cannot later join it", async () => {
-    const squatted = `squat-${Date.now()}@open.test`;
-    const res = await request(app).get("/api/v1/me").set("Authorization", `Bearer ${await signUp(squatted)}`).expect(403);
-    expect(res.body.error.code).toBe("EMAIL_NOT_VERIFIED");
-    expect(await prisma.user.count({ where: { email: squatted } })).toBe(0);
+  it("gives an unverified address a shop account, since verification is switched off", async () => {
+    const fresh = `fresh-${Date.now()}@open.test`;
+    await request(app).get("/api/v1/me").set("Authorization", `Bearer ${await signUp(fresh)}`).expect(200);
   });
 
   it("does not hand an older account to an unverified sign-up with the same email", async () => {
