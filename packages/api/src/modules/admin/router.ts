@@ -132,6 +132,7 @@ adminRouter.patch("/sellers/:id", requirePermission("shops:manage"), async (req,
   if (b.city !== undefined) data.city = b.city;
   if (b.isMall !== undefined) data.isMall = b.isMall;
   if (b.rating !== undefined) data.rating = b.rating.toFixed(1);
+  let decidedFrom: SellerStatus | undefined;
   if (b.status !== undefined) {
     const current = await prisma.seller.findUnique({ where: { id: param(req, "id") }, select: { status: true } });
     if (current && current.status !== b.status) {
@@ -139,15 +140,21 @@ adminRouter.patch("/sellers/:id", requirePermission("shops:manage"), async (req,
         throw new AppError(409, "STATUS_NOT_ALLOWED", `A ${current.status.toLowerCase()} shop cannot become ${b.status.toLowerCase()}`);
       }
       if (b.status === "REJECTED" && !b.reason) throw new AppError(400, "VALIDATION_ERROR", "Say why the shop is rejected");
+      decidedFrom = current.status;
       data.status = b.status;
       data.statusReason = b.status === "APPROVED" ? null : (b.reason ?? null);
     }
   }
   try {
-    const updated = await prisma.seller.update({ where: { id: param(req, "id") }, data, include: sellerInclude });
+    // a status change applies only to the status it was decided on, so two admins cannot both decide
+    const where = { id: param(req, "id"), ...(decidedFrom ? { status: decidedFrom } : {}) };
+    const updated = await prisma.seller.update({ where, data, include: sellerInclude });
     await bumpFeedVersion();
     res.json(toAdminSeller(updated));
   } catch (e) {
+    if (decidedFrom && typeof e === "object" && e !== null && "code" in e && e.code === "P2025") {
+      throw new AppError(409, "STATUS_NOT_ALLOWED", "This shop was just updated; reload and try again");
+    }
     notFoundOn(e, "SELLER_NOT_FOUND", "Seller not found");
   }
 });

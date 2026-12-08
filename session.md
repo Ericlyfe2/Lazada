@@ -948,3 +948,14 @@ Branch `overview-figures`, on top of the three unpushed commits on `refund-recor
   5 web); 14/15 browser tests (known `admin.spec.ts` failure). The new screens were not viewed in a browser.
 - Before merging: apply `20261217000000_admin_roles` to live Neon.
 - Owner approved shipping without the audit report, which stays on the local machine only.
+
+### 2026-12-08 — enterprise admin document: audit and first fix (not shipped)
+- [PR #14](https://github.com/Ericlyfe2/Lazada/pull/14) is open and not merged: the owner stopped the check
+  watch. Its migration is already on live Neon.
+- Gap report and staged plan: `docs/lazaada-admin-gap-report-2026-12-08.md` (local only).
+- Branch `shop-decision-race` (on top of PR #14): two admins deciding on one shop at once could both
+  succeed. A status change now applies only to the status it was decided on (409 otherwise).
+- New test failed before and passes after. Lint, typecheck, 141 unit/API tests pass. Browser tests not rerun.
+  Not committed.
+- Owner approved: PR #14 merged (`0ffb6d7`). Production deploy succeeded, `/health` returns 200, and the one
+  live admin is `SUPER_ADMIN`. The new admin screens were not opened on the live site.
