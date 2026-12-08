@@ -42,9 +42,11 @@ export function startFakeNeonAuth(port = FAKE_PORT) {
     if (path === "/.well-known/jwks.json") return send(200, { keys: [{ ...publicKey.export({ format: "jwk" }), kid: "test", alg: "EdDSA" }] });
     if (path === "/sign-up/email") {
       if (users.has(body.email)) return send(422, { code: "USER_ALREADY_EXISTS", message: "User already exists" });
-      // Addresses ending in @unverified.test behave like a project with "require verification" on.
+      // As in the real project, a session normally means a verified address. @unverified.test must verify
+      // first; @open.test behaves like a project with "require verification" switched off.
       const requiresVerification = String(body.email).endsWith("@unverified.test");
-      const u = { id: randomUUID(), email: body.email, name: body.name, password: body.password, emailVerified: false, createdAt: new Date().toISOString() };
+      const emailVerified = !requiresVerification && !String(body.email).endsWith("@open.test");
+      const u = { id: randomUUID(), email: body.email, name: body.name, password: body.password, emailVerified, createdAt: new Date().toISOString() };
       users.set(u.email, u);
       if (requiresVerification) return send(200, { user: pub(u), token: null });
       return signIn(u);

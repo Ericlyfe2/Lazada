@@ -25,6 +25,9 @@ export async function userIdFor(authId: string, email: string, emailVerified: bo
     await prisma.user.update({ where: { id: sameEmail.id }, data: { authId } });
     return sameEmail.id;
   }
+  // Facebook sign-in joins accounts by email, so a row for an unproven address would let whoever
+  // registered it share the real owner's account.
+  if (!emailVerified) throw new AppError(403, "EMAIL_NOT_VERIFIED", "Verify your email before signing in.");
   try {
     const profile = splitName(name);
     const created = await prisma.user.create({ data: { authId, email, ...profile }, select: { id: true, firstName: true, lastName: true } });
