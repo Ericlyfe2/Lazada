@@ -863,3 +863,6 @@ Branch `fix-commission-input`.
 - New tests failed before and pass after. Lint, typecheck, no schema drift, 113 unit/API tests pass;
   14/15 browser tests (known `admin.spec.ts` failure).
 - Owner approved shipping; migration `20261216000000_refunds` applied to live Neon before merging.
+- Shipped as [PR #13](https://github.com/Ericlyfe2/Lazada/pull/13) (merge `4441295`). Vercel deploy succeeded,
+  live `/health` returns 200. The refund screens were not exercised on the live site (needs an admin sign-in).
+  Merged without waiting for GitHub checks.
