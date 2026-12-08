@@ -65,7 +65,7 @@ seller in an order, with its frozen commission), Payment (one per order, `verifi
 (append-only history), Payout, CommissionRate, Review (one per user per product), WishlistItem.
 `Seller.commissionBps` is a shop's own rate (empty means the platform rate).
 
-Eight migrations, in order:
+Nine migrations, in order:
 
 1. `20261206081701_init` — tables.
 2. `20261206081702_search_index` — full-text GIN index on product titles; must run after init.
@@ -77,8 +77,9 @@ Eight migrations, in order:
 
 7. `20261212000000_payouts` — payouts and per-shipment commission.
 8. `20261213000000_finance` — shop rates, payment history, `payments.verified`, platform rate history.
+9. `20261214000000_admin_actions` — admin activity log.
 
-All eight are committed and applied to the Neon database. Nothing runs migrations on deploy: apply them
+All nine are applied to the Neon database. Nothing runs migrations on deploy: apply them
 with `prisma migrate deploy` (using `DATABASE_URL_UNPOOLED`) before merging code that needs them.
 
 ## 5. API
@@ -127,6 +128,8 @@ Key behaviour:
   shop row is locked so nothing is paid twice). A return or refund after payout is deducted from the next
   one, so a balance can be negative. Payouts accept hand-recorded (unverified) payments.
 - **Finance:** `GET /admin/finance` totals what was collected, verified, earned, owed, paid and to refund.
+- **Admin activity:** every admin change is logged before it runs, with the sender, the data sent and the
+  result (`GET /admin/activity`, latest 200). `make-admin` is not logged; old values are not stored.
 - **Reviews:** only after the product was delivered to that user (`403 NOT_PURCHASED`).
 - **Shops:** a signed-in user applies; an admin approves or suspends. Only approved shops' products are
   visible or buyable. Sellers manage only their own products and shipments.
@@ -817,3 +820,13 @@ Branch `fix-commission-input`.
 - Branch `remove-demo-products`: removed the demo-product cron and the demo catalogue fallback. New
   outage test failed before and passes after; lint and typecheck pass; 14/15 browser tests (known
   `admin.spec.ts` failure).
+
+### 2026-12-08 — demo product removal shipped
+- PR #10 merged as f7ac858; Vercel deployment succeeded, `/health` 200, live product list empty.
+- GitHub checks were not waited for. These notes are not committed yet.
+
+### 2026-12-08 — admin activity log built (not shipped)
+- Branch `admin-audit-log`: `admin_actions` table, `middleware/audit.ts`, `GET /admin/activity`, Activity tab.
+- New API test failed before the change and passes after. Lint, typecheck, no schema drift, 102 unit/API
+  tests pass; 14/15 browser tests (known `admin.spec.ts` failure).
+- Migration `20261214000000_admin_actions` applied to live Neon, then shipped.

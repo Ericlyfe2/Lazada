@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { OrderStatus, type Prisma } from "@prisma/client";
-import { adminUserPatchSchema, paymentPatchSchema, payoutCreateSchema, commissionSchema, shopCommissionSchema, shipmentPatchSchema, type AdminOrder, type AdminOverview, type AdminUser } from "@lazaada/shared";
+import { adminUserPatchSchema, paymentPatchSchema, payoutCreateSchema, commissionSchema, shopCommissionSchema, shipmentPatchSchema, type AdminActivityEntry, type AdminOrder, type AdminOverview, type AdminUser } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { bumpFeedVersion } from "../../db/redis.js";
 import { AppError, param, parse, requireUser } from "../../lib/errors.js";
@@ -104,6 +104,15 @@ operationsRouter.patch("/users/:id", async (req, res) => {
   if (id === requireUser(req)) throw new AppError(409, "OWN_ROLE", "You cannot change your own role");
   if (!(await prisma.user.findUnique({ where: { id }, select: { id: true } }))) throw new AppError(404, "USER_NOT_FOUND", "User not found");
   res.json(toAdminUser(await prisma.user.update({ where: { id }, data: { isAdmin }, include: userInclude })));
+});
+
+operationsRouter.get("/activity", async (_req, res) => {
+  const rows = await prisma.adminAction.findMany({ orderBy: { createdAt: "desc" }, take: 200 });
+  const admins = await prisma.user.findMany({ where: { id: { in: rows.map((r) => r.actorId) } }, select: { id: true, email: true } });
+  const items: AdminActivityEntry[] = rows.map((r) => ({
+    id: r.id, admin: admins.find((a) => a.id === r.actorId)?.email ?? r.actorId, action: r.action, changes: r.changes, status: r.status, at: r.createdAt.toISOString(),
+  }));
+  res.json({ items });
 });
 
 operationsRouter.get("/payouts", async (_req, res) => {

@@ -1,0 +1,27 @@
+import { useQuery } from "@tanstack/react-query";
+import type { AdminActivityEntry } from "@lazaada/shared";
+import { api } from "../../lib/api";
+import { ErrorCard } from "../../components/ui/States";
+import { Table } from "./cells";
+
+const outcome = (status: number | null) => (status === null ? "Not confirmed" : status < 400 ? "Done" : "Refused");
+
+export function AdminActivity() {
+  const list = useQuery({ queryKey: ["admin", "activity"], queryFn: () => api<{ items: AdminActivityEntry[] }>("/admin/activity"), staleTime: 0 });
+  if (list.isError) return <ErrorCard onRetry={() => void list.refetch()} />;
+  if (!list.data) return <div className="skeleton h-32 rounded-card" aria-hidden="true" />;
+  if (list.data.items.length === 0) return <p className="t-body p-3 text-center text-ink-600">No admin changes recorded yet.</p>;
+  return (
+    <Table caption="Latest admin changes" head={["When", "Admin", "Action", "Sent", "Result"]}>
+      {list.data.items.map((e) => (
+        <tr key={e.id}>
+          <td className="px-2">{new Date(e.at).toLocaleString()}</td>
+          <td className="px-2">{e.admin}</td>
+          <td className="px-2">{e.action}</td>
+          <td className="px-2 break-all text-ink-600">{e.changes ? JSON.stringify(e.changes) : ""}</td>
+          <td className="px-2">{outcome(e.status)}</td>
+        </tr>
+      ))}
+    </Table>
+  );
+}

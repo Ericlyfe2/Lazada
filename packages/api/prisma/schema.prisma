@@ -373,3 +373,16 @@ model CommissionRate {
 
   @@map("commission_rates")
 }
+
+// Every change an admin asks for, written before it runs. Nothing edits or removes these.
+model AdminAction {
+  id        String   @id @default(uuid())
+  actorId   String   @map("actor_id")
+  action    String // method and path, e.g. "PATCH /sellers/<id>"
+  changes   Json? // what was sent
+  status    Int? // HTTP result; null if it was never confirmed
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("admin_actions")
+}

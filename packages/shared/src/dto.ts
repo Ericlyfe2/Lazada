@@ -186,6 +186,7 @@ export interface AdminOrder {
   payment: { method: PaymentMethod; status: PaymentStatus; amount: string; reference: string | null; verified: boolean } | null;
   shipments: { id: string; seller: string; status: string }[];
 }
+export interface AdminActivityEntry { id: string; admin: string; action: string; changes: unknown; status: number | null; at: string }
 export interface AdminUser { id: string; email: string; isAdmin: boolean; shop: string | null; orders: number; createdAt: string }
 export interface AdminOverview {
   orders: Record<string, number>;
