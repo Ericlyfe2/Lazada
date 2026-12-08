@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { OrderStatus, type Prisma } from "@prisma/client";
-import { adminUserPatchSchema, paymentPatchSchema, payoutCreateSchema, refundCreateSchema, commissionSchema, shopCommissionSchema, shipmentPatchSchema, type AdminActivityEntry, type AdminOrder, type AdminOverview, type AdminUser } from "@lazaada/shared";
+import { can, decimalToMinor, type AdminRole, adminUserPatchSchema, paymentPatchSchema, payoutCreateSchema, refundCreateSchema, commissionSchema, shopCommissionSchema, shipmentPatchSchema, type AdminActivityEntry, type AdminOrder, type AdminOverview, type AdminUser } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { bumpFeedVersion } from "../../db/redis.js";
 import { AppError, param, parse, requireUser } from "../../lib/errors.js";
@@ -14,19 +14,43 @@ import { recordRefund, refundDue, refundedOn } from "../payouts/refunds.js";
 export const operationsRouter = Router();
 const LOW_STOCK = 5;
 
+async function activity(take: number): Promise<AdminActivityEntry[]> {
+  const rows = await prisma.adminAction.findMany({ orderBy: { createdAt: "desc" }, take });
+  const admins = await prisma.user.findMany({ where: { id: { in: rows.map((r) => r.actorId) } }, select: { id: true, email: true } });
+  return rows.map((r) => ({
+    id: r.id, admin: admins.find((a) => a.id === r.actorId)?.email ?? r.actorId, action: r.action, changes: r.changes, status: r.status, at: r.createdAt.toISOString(),
+  }));
+}
+
+/** The same totals as the Finance tab, so the two never disagree. */
+async function overviewMoney(): Promise<NonNullable<AdminOverview["money"]>> {
+  const { totals: t } = await finance();
+  return {
+    collected: t.collected, verified: t.collectedVerified, commission: t.commissionEarned,
+    sales: dec(decimalToMinor(t.commissionEarned, "GHS") + decimalToMinor(t.sellerShare, "GHS")),
+    owedToShops: t.outstanding, toRefund: t.toRefund, refunded: t.refunded,
+  };
+}
+
 operationsRouter.get("/overview", requirePermission("overview:view"), async (_req, res) => {
-  const [byStatus, paid, pendingSellers, lowStock, users, products] = await Promise.all([
+  // requirePermission has just read the role into res.locals
+  const role = res.locals["adminRole"] as AdminRole;
+  const [byStatus, money, recent, pendingSellers, approvedShops, lowStock, users, products] = await Promise.all([
     prisma.order.groupBy({ by: ["status"], _count: true }),
-    prisma.payment.aggregate({ where: { status: "PAID" }, _sum: { amountMinor: true } }),
+    can(role, "finance:view") ? overviewMoney() : null,
+    can(role, "activity:view") ? activity(5) : null,
     prisma.seller.count({ where: { status: "PENDING" } }),
+    prisma.seller.count({ where: { status: "APPROVED" } }),
     prisma.productVariant.count({ where: { stock: { lte: LOW_STOCK }, product: { status: "ACTIVE" } } }),
     prisma.user.count(),
     prisma.product.count({ where: { status: "ACTIVE" } }),
   ]);
   const body: AdminOverview = {
     orders: Object.fromEntries(byStatus.map((r) => [r.status, r._count])),
-    paidTotal: dec(paid._sum.amountMinor ?? 0n),
+    money,
+    activity: recent,
     pendingSellers,
+    approvedShops,
     lowStock,
     users,
     products,
@@ -112,7 +136,8 @@ operationsRouter.patch("/users/:id", requirePermission("admins:manage"), async (
   const target = await prisma.user.findUnique({ where: { id }, select: { isAdmin: true, adminRole: true } });
   if (!target) throw new AppError(404, "USER_NOT_FOUND", "User not found");
   const isAdmin = b.isAdmin ?? target.isAdmin;
-  const role = b.role !== undefined ? b.role : target.adminRole;
+  // turning access off drops the old role with it
+  const role = b.role !== undefined ? b.role : isAdmin ? target.adminRole : null;
   if (isAdmin && !role) throw new AppError(400, "VALIDATION_ERROR", "Choose a role for an admin");
   if (!isAdmin && role) throw new AppError(400, "VALIDATION_ERROR", "Turn admin access off instead of keeping a role");
   // Only a super admin reaches this point, and nobody may change their own role, so at least one
@@ -133,12 +158,7 @@ operationsRouter.post("/orders/:id/refunds", requirePermission("payments:manage"
 });
 
 operationsRouter.get("/activity", requirePermission("activity:view"), async (_req, res) => {
-  const rows = await prisma.adminAction.findMany({ orderBy: { createdAt: "desc" }, take: 200 });
-  const admins = await prisma.user.findMany({ where: { id: { in: rows.map((r) => r.actorId) } }, select: { id: true, email: true } });
-  const items: AdminActivityEntry[] = rows.map((r) => ({
-    id: r.id, admin: admins.find((a) => a.id === r.actorId)?.email ?? r.actorId, action: r.action, changes: r.changes, status: r.status, at: r.createdAt.toISOString(),
-  }));
-  res.json({ items });
+  res.json({ items: await activity(200) });
 });
 
 operationsRouter.get("/payouts", requirePermission("payouts:view"), async (_req, res) => {

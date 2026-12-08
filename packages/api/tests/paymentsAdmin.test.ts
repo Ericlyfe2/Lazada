@@ -61,7 +61,7 @@ describe("admin payments", () => {
     const res = await list().expect(200);
     expect(res.body.total).toBe(1);
     expect(res.body.items[0]).toMatchObject({
-      orderId, customer: emails[2], method: "MOMO", status: "PAID", amount: "40.00", reference, verified: false,
+      orderId, customer: emails[2], method: "COD", status: "PAID", amount: "55.00", reference, verified: false,
     });
     expect(res.body.items[0].paidAt).not.toBeNull();
   });
@@ -75,8 +75,8 @@ describe("admin payments", () => {
   it("filters by status and method, and finds the customer by email", async () => {
     expect((await list("status=PAID").expect(200)).body.total).toBe(1);
     expect((await list("status=PENDING").expect(200)).body.total).toBe(0);
-    expect((await list("method=MOMO").expect(200)).body.total).toBe(1);
-    expect((await list("method=COD").expect(200)).body.total).toBe(0);
+    expect((await list("method=COD").expect(200)).body.total).toBe(1);
+    expect((await list("method=MOMO").expect(200)).body.total).toBe(0);
     expect((await admin("get", `/admin/payments?q=${encodeURIComponent(emails[2]!)}`).expect(200)).body.total).toBe(1);
   });
 
@@ -105,5 +105,24 @@ describe("admin payments", () => {
 
   it("404s for an order with no payment", async () => {
     await admin("get", "/admin/payments/00000000-0000-0000-0000-000000000000").expect(404);
+  });
+});
+
+describe("admin overview", () => {
+  it("shows money and recent changes to roles allowed to see them", async () => {
+    const { body } = await admin("get", "/admin/overview").expect(200);
+    for (const key of ["collected", "verified", "sales", "commission", "owedToShops", "toRefund", "refunded"]) {
+      expect(body.money[key], key).toMatch(/^\d+\.\d{2}$/);
+    }
+    expect(Number(body.money.collected)).toBeGreaterThanOrEqual(55);
+    expect(body.approvedShops).toBeGreaterThan(0);
+    expect(body.activity.length).toBeGreaterThan(0);
+    expect(body.activity.length).toBeLessThanOrEqual(5);
+  });
+
+  it("withholds money and activity from other staff", async () => {
+    const { body } = await support("get", "/admin/overview").expect(200);
+    expect(body).toMatchObject({ money: null, activity: null });
+    expect(body).not.toHaveProperty("paidTotal");
   });
 });

@@ -932,3 +932,19 @@ Continuing on `refund-records`. Closes the audit's "no payment list" gap. No sch
   5/5 pass. **Not run:** the API suite and Playwright (no Postgres/Docker on this machine; `.env.local`
   is production), so the new endpoint is type-checked but not exercised against a database.
 - Still unapplied: migration `20261217000000_admin_roles` from the previous entry.
+
+### 2026-12-08 — roles and payments verified, overview figures built (not shipped)
+
+Branch `overview-figures`, on top of the three unpushed commits on `refund-records`.
+
+- First database run of the roles and payments work: 4 API tests failed.
+  - Bug, fixed: staff access could not be removed (the old role was carried over and refused with 400).
+  - Test error, fixed: `paymentsAdmin.test.ts` expected Mobile Money and GH₵ 40.00; that order is cash on
+    delivery, GH₵ 55.00 with delivery.
+- Overview: sales, payments recorded, provider verified, commission, owed to shops, to refund, refunded,
+  approved shops and the five latest admin changes. Money needs `finance:view` and changes need
+  `activity:view`; before this, every staff role saw the payment total. Figures come from `finance()`.
+- New tests failed before and pass after. Lint, typecheck, 140 unit/API tests pass (116 API, 19 shared,
+  5 web); 14/15 browser tests (known `admin.spec.ts` failure). The new screens were not viewed in a browser.
+- Before merging: apply `20261217000000_admin_roles` to live Neon.
+- Owner approved shipping without the audit report, which stays on the local machine only.

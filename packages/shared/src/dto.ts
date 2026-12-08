@@ -221,8 +221,12 @@ export interface AdminPaymentDetail { payment: AdminPayment; events: AdminPaymen
 export interface AdminUser { id: string; email: string; isAdmin: boolean; adminRole: AdminRole | null; shop: string | null; orders: number; createdAt: string }
 export interface AdminOverview {
   orders: Record<string, number>;
-  paidTotal: string;
   pendingSellers: number;
+  approvedShops: number;
+  /** Null for roles without finance:view. GHS decimal strings. */
+  money: { collected: string; verified: string; sales: string; commission: string; owedToShops: string; toRefund: string; refunded: string } | null;
+  /** Latest admin changes. Null for roles without activity:view. */
+  activity: AdminActivityEntry[] | null;
   lowStock: number;
   users: number;
   products: number;

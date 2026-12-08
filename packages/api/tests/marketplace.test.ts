@@ -176,7 +176,7 @@ describe("admin operations", () => {
     const res = await admin("get", "/admin/overview").expect(200);
     expect(res.body.orders.DELIVERED).toBeGreaterThan(0);
     expect(res.body).toMatchObject({ pendingSellers: expect.any(Number), lowStock: expect.any(Number), users: expect.any(Number) });
-    expect(res.body.paidTotal).toMatch(/^\d+\.\d{2}$/);
+    expect(res.body.money.collected).toMatch(/^\d+\.\d{2}$/);
   });
 
   it("manages admins but not your own role", async () => {
