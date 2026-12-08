@@ -1,5 +1,5 @@
 import { Router } from "express";
-import type { Prisma } from "@prisma/client";
+import type { Prisma, SellerStatus } from "@prisma/client";
 import {
   adminCategoryCreateSchema,
   adminCategoryPatchSchema,
@@ -92,10 +92,17 @@ adminRouter.delete("/categories/:id", async (req, res) => {
 });
 
 // ---------- sellers ----------
+const NEXT_STATUS: Record<SellerStatus, SellerStatus[]> = {
+  PENDING: ["APPROVED", "REJECTED"],
+  APPROVED: ["SUSPENDED"],
+  SUSPENDED: ["APPROVED"],
+  REJECTED: ["APPROVED"],
+};
 const sellerInclude = { _count: { select: { products: true } }, owner: { select: { email: true } } } as const;
 const toAdminSeller = (s: Prisma.SellerGetPayload<{ include: typeof sellerInclude }>): AdminSeller => ({
   id: s.id, name: s.name, slug: s.slug, city: s.city, isMall: s.isMall, rating: Number(s.rating.toString()), productCount: s._count.products,
-  status: s.status, ownerEmail: s.owner?.email ?? null,
+  status: s.status, ownerEmail: s.owner?.email ?? null, statusReason: s.statusReason, contactName: s.contactName, phone: s.phone,
+  description: s.description, category: s.category, address: s.address, returnPolicy: s.returnPolicy, createdAt: s.createdAt.toISOString(),
 });
 
 adminRouter.get("/sellers", async (_req, res) => {
@@ -106,8 +113,11 @@ adminRouter.get("/sellers", async (_req, res) => {
 
 adminRouter.post("/sellers", async (req, res) => {
   const b = parse(adminSellerCreateSchema, req.body);
+  const owner = await prisma.user.findUnique({ where: { email: b.ownerEmail }, select: { id: true, shop: { select: { id: true } } } });
+  if (!owner) throw new AppError(404, "USER_NOT_FOUND", "No account uses that email");
+  if (owner.shop) throw new AppError(409, "SHOP_EXISTS", "That account already has a shop or an application");
   const s = await prisma.seller.create({
-    data: { name: b.name, city: b.city, isMall: b.isMall, slug: `${slugify(b.name)}-${suffix()}` },
+    data: { ownerId: owner.id, name: b.name, city: b.city, isMall: b.isMall, slug: `${slugify(b.name)}-${suffix()}` },
     include: sellerInclude,
   });
   res.status(201).json(toAdminSeller(s));
@@ -120,7 +130,17 @@ adminRouter.patch("/sellers/:id", async (req, res) => {
   if (b.city !== undefined) data.city = b.city;
   if (b.isMall !== undefined) data.isMall = b.isMall;
   if (b.rating !== undefined) data.rating = b.rating.toFixed(1);
-  if (b.status !== undefined) data.status = b.status;
+  if (b.status !== undefined) {
+    const current = await prisma.seller.findUnique({ where: { id: param(req, "id") }, select: { status: true } });
+    if (current && current.status !== b.status) {
+      if (!NEXT_STATUS[current.status].includes(b.status)) {
+        throw new AppError(409, "STATUS_NOT_ALLOWED", `A ${current.status.toLowerCase()} shop cannot become ${b.status.toLowerCase()}`);
+      }
+      if (b.status === "REJECTED" && !b.reason) throw new AppError(400, "VALIDATION_ERROR", "Say why the shop is rejected");
+      data.status = b.status;
+      data.statusReason = b.status === "APPROVED" ? null : (b.reason ?? null);
+    }
+  }
   try {
     const updated = await prisma.seller.update({ where: { id: param(req, "id") }, data, include: sellerInclude });
     await bumpFeedVersion();

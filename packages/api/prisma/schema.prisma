@@ -28,6 +28,7 @@ enum SellerStatus {
   PENDING
   APPROVED
   SUSPENDED
+  REJECTED
 }
 
 enum PaymentMethod {
@@ -101,6 +102,14 @@ model Seller {
   shipments Shipment[]
   payouts   Payout[]
   commissionBps Int? @map("commission_bps") // null: the platform rate
+  // what the applicant told us
+  contactName  String? @map("contact_name")
+  phone        String?
+  description  String?
+  category     String?
+  address      String?
+  returnPolicy String? @map("return_policy")
+  statusReason String? @map("status_reason") // why it was rejected or suspended
 
   @@map("sellers")
 }

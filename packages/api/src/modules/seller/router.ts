@@ -10,13 +10,13 @@ import { presignPhotoUpload } from "../uploads/storage.js";
 
 export const sellerRouter = Router();
 
-const toShop = (s: Shop): Shop => ({ id: s.id, name: s.name, slug: s.slug, city: s.city, status: s.status });
+const toShop = (s: Shop): Shop => ({ id: s.id, name: s.name, slug: s.slug, city: s.city, status: s.status, statusReason: s.statusReason });
 const shopOf = (userId: string) => prisma.seller.findUnique({ where: { ownerId: userId } });
 
 /** The signed-in user's approved shop. Every route below acts on this and nothing else. */
-async function myShopId(req: Request): Promise<string> {
+async function myShopId(req: Request, also?: "SUSPENDED"): Promise<string> {
   const shop = await shopOf(requireUser(req));
-  if (shop?.status !== "APPROVED") throw new AppError(403, "SHOP_NOT_APPROVED", "You need an approved shop for this");
+  if (!shop || (shop.status !== "APPROVED" && shop.status !== also)) throw new AppError(403, "SHOP_NOT_APPROVED", "You need an approved shop for this");
   return shop.id;
 }
 
@@ -28,8 +28,17 @@ sellerRouter.get("/seller/me", async (req, res) => {
 sellerRouter.post("/seller/apply", async (req, res) => {
   const userId = requireUser(req);
   const b = parse(sellerApplySchema, req.body);
-  if (await shopOf(userId)) throw new AppError(409, "SHOP_EXISTS", "You already have a shop or an application");
-  const shop = await prisma.seller.create({ data: { ...b, slug: `${slugify(b.name)}-${suffix()}`, ownerId: userId, status: "PENDING" } });
+  const existing = await shopOf(userId);
+  if (existing && existing.status !== "REJECTED") throw new AppError(409, "SHOP_EXISTS", "You already have a shop or an application");
+  const data = {
+    name: b.name, city: b.city, contactName: b.contactName, phone: b.phone, description: b.description,
+    category: b.category || null, address: b.address || null, returnPolicy: b.returnPolicy || null,
+    status: "PENDING" as const, statusReason: null,
+  };
+  // a rejected applicant answers on the same shop record
+  const shop = existing
+    ? await prisma.seller.update({ where: { id: existing.id }, data })
+    : await prisma.seller.create({ data: { ...data, slug: `${slugify(b.name)}-${suffix()}`, ownerId: userId } });
   res.status(201).json({ shop: toShop(shop) });
 });
 
@@ -39,7 +48,7 @@ sellerRouter.post("/seller/uploads", async (req, res) => {
 });
 
 sellerRouter.get("/seller/products", async (req, res) => {
-  const sellerId = await myShopId(req);
+  const sellerId = await myShopId(req, "SUSPENDED");
   const q = typeof req.query["q"] === "string" ? req.query["q"].trim() : "";
   res.json({ items: await listAdminProducts(q, sellerId) });
 });
@@ -76,11 +85,11 @@ async function shipments(sellerId: string, id?: string): Promise<ShipmentView[]>
 }
 
 sellerRouter.get("/seller/orders", async (req, res) => {
-  res.json({ items: await shipments(await myShopId(req)) });
+  res.json({ items: await shipments(await myShopId(req, "SUSPENDED")) });
 });
 
 sellerRouter.patch("/seller/orders/:id", async (req, res) => {
-  const sellerId = await myShopId(req);
+  const sellerId = await myShopId(req, "SUSPENDED");
   const { status } = parse(shipmentPatchSchema, req.body);
   await setShipmentStatus(param(req, "id"), status, sellerId);
   await bumpFeedVersion();
@@ -88,5 +97,5 @@ sellerRouter.patch("/seller/orders/:id", async (req, res) => {
 });
 
 sellerRouter.get("/seller/earnings", async (req, res) => {
-  res.json(await earnings(await myShopId(req)));
+  res.json(await earnings(await myShopId(req, "SUSPENDED")));
 });

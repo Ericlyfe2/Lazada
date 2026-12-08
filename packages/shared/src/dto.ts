@@ -123,7 +123,7 @@ export interface OrderPayload {
 
 export type PaymentMethod = "MOMO" | "COD";
 export type PaymentStatus = "PENDING" | "PAID" | "REFUNDED" | "VOID";
-export type SellerStatus = "PENDING" | "APPROVED" | "SUSPENDED";
+export type SellerStatus = "PENDING" | "APPROVED" | "SUSPENDED" | "REJECTED";
 
 export interface MePayload {
   id: string;
@@ -163,10 +163,10 @@ export interface AdminProduct {
   stock: number;
 }
 export interface AdminCategory { id: string; name: string; slug: string; sort: number; productCount: number }
-export interface AdminSeller { id: string; name: string; slug: string; city: string; isMall: boolean; rating: number; productCount: number; status: SellerStatus; ownerEmail: string | null }
+export interface AdminSeller { id: string; name: string; slug: string; city: string; isMall: boolean; rating: number; productCount: number; status: SellerStatus; ownerEmail: string | null; statusReason: string | null; contactName: string | null; phone: string | null; description: string | null; category: string | null; address: string | null; returnPolicy: string | null; createdAt: string }
 export interface AdminFxRate { id: string; quote: CurrencyCode; rate: string; source: string; fetchedAt: string }
 
-export interface Shop { id: string; name: string; slug: string; city: string; status: SellerStatus }
+export interface Shop { id: string; name: string; slug: string; city: string; status: SellerStatus; statusReason: string | null }
 export interface ShipmentView {
   id: string;
   orderId: string;

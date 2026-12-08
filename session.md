@@ -65,7 +65,7 @@ seller in an order, with its frozen commission), Payment (one per order, `verifi
 (append-only history), Payout, CommissionRate, Review (one per user per product), WishlistItem.
 `Seller.commissionBps` is a shop's own rate (empty means the platform rate).
 
-Nine migrations, in order:
+Ten migrations, in order:
 
 1. `20261206081701_init` — tables.
 2. `20261206081702_search_index` — full-text GIN index on product titles; must run after init.
@@ -78,8 +78,9 @@ Nine migrations, in order:
 7. `20261212000000_payouts` — payouts and per-shipment commission.
 8. `20261213000000_finance` — shop rates, payment history, `payments.verified`, platform rate history.
 9. `20261214000000_admin_actions` — admin activity log.
+10. `20261215000000_shop_onboarding` — application details, `REJECTED`, status reason.
 
-All nine are applied to the Neon database. Nothing runs migrations on deploy: apply them
+All ten are applied to the Neon database. Nothing runs migrations on deploy: apply them
 with `prisma migrate deploy` (using `DATABASE_URL_UNPOOLED`) before merging code that needs them.
 
 ## 5. API
@@ -131,7 +132,10 @@ Key behaviour:
 - **Admin activity:** every admin change is logged before it runs, with the sender, the data sent and the
   result (`GET /admin/activity`, latest 200). `make-admin` is not logged; old values are not stored.
 - **Reviews:** only after the product was delivered to that user (`403 NOT_PURCHASED`).
-- **Shops:** a signed-in user applies; an admin approves or suspends. Only approved shops' products are
+- **Shops:** a signed-in user applies (name, city, contact name, phone, description; optional category,
+  address, return policy). An admin approves, rejects (reason required; the owner may apply again) or
+  suspends. A suspended shop can finish open orders and see earnings but cannot add or edit products.
+  Admin-created shops need an existing account without a shop. Only approved shops' products are
   visible or buyable. Sellers manage only their own products and shipments.
 - **Photos:** an approved seller asks `POST /seller/uploads` for a five-minute signed PUT link, then the
   browser uploads straight to Neon Object Storage; the API only stores the resulting public URL. JPG, PNG
@@ -830,3 +834,16 @@ Branch `fix-commission-input`.
 - New API test failed before the change and passes after. Lint, typecheck, no schema drift, 102 unit/API
   tests pass; 14/15 browser tests (known `admin.spec.ts` failure).
 - Migration `20261214000000_admin_actions` applied to live Neon, then shipped.
+
+### 2026-12-08 — admin activity log shipped
+- PR #11 merged as 0b7093a; Vercel deployment succeeded, `/health` 200, `/api/v1/admin/activity` 401 signed out.
+- GitHub checks were not waited for. The Activity tab was not tried signed in on the live site. These notes
+  are not committed yet.
+
+### 2026-12-08 — shop onboarding built (not shipped)
+- Branch `shop-onboarding`: application details, rejection with reason, fixed status moves, suspension keeps
+  orders and earnings, no new ownerless shops.
+- Six new API tests failed before and pass after. Lint, typecheck, no schema drift, 108 unit/API tests pass;
+  14/15 browser tests (known `admin.spec.ts` failure), including reject and re-apply.
+- Not built: logo and banner, verification documents, seller notifications. The 12 old ownerless shops remain.
+- Migration `20261215000000_shop_onboarding` applied to live Neon, then shipped.

@@ -41,6 +41,7 @@ export const adminCategoryPatchSchema = z.object({
 });
 
 export const adminSellerCreateSchema = z.object({
+  ownerEmail: z.string().trim().toLowerCase().email("Enter the owner's account email"),
   name: z.string().trim().min(2).max(120),
   city: z.string().trim().min(2).max(80),
   isMall: z.boolean().default(false),
@@ -50,7 +51,8 @@ export const adminSellerPatchSchema = z.object({
   city: z.string().trim().min(2).max(80).optional(),
   isMall: z.boolean().optional(),
   rating: z.number().min(0).max(5).optional(),
-  status: z.enum(["PENDING", "APPROVED", "SUSPENDED"]).optional(),
+  status: z.enum(["PENDING", "APPROVED", "SUSPENDED", "REJECTED"]).optional(),
+  reason: z.string().trim().max(300).optional(),
 });
 
 export const adminFxCreateSchema = z.object({
@@ -58,10 +60,18 @@ export const adminFxCreateSchema = z.object({
   rate: z.string().regex(/^\d{1,6}(\.\d{1,8})?$/, "Enter a rate like 0.0818"),
 });
 
+const optionalText = (max: number) => z.string().trim().max(max).optional();
 export const sellerApplySchema = z.object({
   name: z.string().trim().min(2).max(120),
   city: z.string().trim().min(2).max(80),
+  contactName: z.string().trim().min(2, "Enter your full name").max(120),
+  phone: z.string().trim().regex(/^\+?[0-9 ()-]{6,30}$/, "Enter a valid phone number"),
+  description: z.string().trim().min(2, "Say what the shop sells").max(500),
+  category: optionalText(80),
+  address: optionalText(200),
+  returnPolicy: optionalText(1000),
 });
+export type SellerApplication = z.infer<typeof sellerApplySchema>;
 /** What a seller may set on their own products: no seller, mall or coin fields. */
 export const sellerProductCreateSchema = adminProductCreateSchema.omit({ sellerId: true, coinEligible: true });
 export const sellerProductPatchSchema = adminProductPatchSchema.omit({ sellerId: true, coinEligible: true });
