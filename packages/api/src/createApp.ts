@@ -23,6 +23,9 @@ import { sellerRouter } from "./modules/seller/router.js";
 export function createApp(): Express {
   const app = express();
   app.disable("x-powered-by");
+  // On Vercel the socket address is the platform's proxy; it overwrites X-Forwarded-For with the
+  // visitor's address, which the rate limits count by. Elsewhere a client could forge that header.
+  if (process.env["VERCEL"]) app.set("trust proxy", true);
   if (envProblems.length > 0) {
     // Misconfigured deployment: say which variables are missing instead of crashing every request.
     const body = { error: { code: "CONFIG_MISSING", message: "Server is missing environment variables", missing: envProblems } };

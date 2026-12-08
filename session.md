@@ -297,9 +297,8 @@ Auth URL. Playwright's expect timeout is 15s.
 
 4. **Facebook account linking: fixed 2026-12-08.** The API no longer creates a shop
    account for an unverified email, so Facebook cannot join an account someone else registered.
-5. **Rate limits are probably shared by everyone on Vercel.** The limiter keys on `req.ip` and the app
-   never sets `trust proxy`, so behind a proxy all visitors can look like one address. It is also held in
-   memory, per instance.
+5. **Rate limits shared by everyone on Vercel: fixed 2026-12-08**. The app now trusts
+   Vercel's forwarded address. Counts are still held in memory, separately in each instance.
 6. **Anyone signed in can review any product**, with no purchase check. A review for a product id that
    does not exist would give a 500. The web app has no form to write a review.
 7. **Old cart prices are honoured.** A price change after an item is added does not reach that cart.
@@ -654,3 +653,27 @@ Managed Better Auth does not support Facebook, so Facebook was built in this API
 - One live shop account has an unverified Neon email: the owner's admin account. It keeps working in the
   API; Neon will ask for verification at its next email sign-in.
 - Committed on branch `fix-facebook-account-linking`; not pushed or merged.
+
+## 2026-12-08 (PR #2 and its Vercel check)
+
+- Pushed `fix-facebook-account-linking` and opened https://github.com/Ericlyfe2/Lazada/pull/2.
+- A failing Vercel check came from a first preview deployment marked "Canceled from the Vercel Dashboard",
+  not from a build error. A second deployment of the same commit (`1cdc3bf`) succeeded.
+- Vercel CI and both GitHub Actions runs (including end-to-end tests) passed. No code changed.
+- This entry is not committed yet.
+
+## 2026-12-08 (PR #2 merged)
+
+- Merged PR #2 into `main` as `138ee3c` at the owner's request; local `main` updated.
+- On `138ee3c`: GitHub Actions, Vercel CI and the Vercel deployment succeeded; the live `/health` returns 200.
+  Sign-in itself was not tried on the live site.
+- These last two entries were committed with the rate limit fix.
+
+## 2026-12-08 (rate limit fix)
+
+- Cause: the limiter keys on `req.ip`, which on Vercel was the platform proxy, so all visitors shared one
+  count. `createApp.ts` now sets `trust proxy` when running on Vercel only.
+- New `tests/rateLimit.test.ts` (2 tests; the Vercel one failed before the fix).
+- Local Postgres and Redis: 68/68 API tests, lint and typecheck passed. End-to-end tests not run, and not
+  verified on a live deployment.
+- Committed on branch `fix-rate-limit-client-ip`; not pushed or merged.
