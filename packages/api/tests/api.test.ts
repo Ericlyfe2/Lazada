@@ -9,7 +9,7 @@ import { signUp } from "./signUp.js";
 
 const app = createApp();
 const email = `test-${Date.now()}@lazaada.test`;
-const legacy = `legacy-${Date.now()}@lazaada.test`;
+const legacy = `legacy-${Date.now()}@open.test`;
 
 async function cleanup() {
   await prisma.fxRate.deleteMany({ where: { source: "test" } });
@@ -116,6 +116,13 @@ describe("auth, cart and frozen order rate", () => {
   it("rejects a forged token", async () => {    const [head, , signature] = token.split(".");
     const forged = Buffer.from(JSON.stringify({ sub: "someone", email })).toString("base64url");
     await request(app).get("/api/v1/me").set("Authorization", `Bearer ${head}.${forged}.${signature}`).expect(401);
+  });
+
+  it("creates no account for an unverified address, so Facebook cannot later join it", async () => {
+    const squatted = `squat-${Date.now()}@open.test`;
+    const res = await request(app).get("/api/v1/me").set("Authorization", `Bearer ${await signUp(squatted)}`).expect(403);
+    expect(res.body.error.code).toBe("EMAIL_NOT_VERIFIED");
+    expect(await prisma.user.count({ where: { email: squatted } })).toBe(0);
   });
 
   it("does not hand an older account to an unverified sign-up with the same email", async () => {

@@ -2,7 +2,7 @@
 
 This file is the running record of the project. Part 1 explains how it works. Part 2 logs what has
 been done. **Every piece of work done from now on gets a new entry in the log, and Part 1 is updated
-when behaviour changes.** Last updated: 2026-12-08 (full re-read, auth session-expiry handling, docs).
+when behaviour changes.** Last updated: 2026-12-08 (code review pass; new known issues 4 to 8 and others).
 
 ---
 
@@ -32,6 +32,10 @@ Root: `vercel.json`, `docker-compose.yml`, `.env.example`, `.npmrc` (`node-linke
 app uses: Neon Auth and the public-read `product-images` bucket. The root `@neon/config` and
 `@neon/env` dependencies exist only for that file.
 
+Also at the root: `turbo.json` (only `typecheck` is tagged `ci`, for Vercel CI), `scripts/` (the fake Neon
+Auth server and `setup-database.ps1`), and `.agents/skills/setup` with `skills-lock.json` (the installed
+Vercel CI setup skill).
+
 No scratch files should be committed. `cookies.txt` and `test-out-currency.txt` were present earlier as
 local debug artifacts and were deleted during the 2026-12-08 verification pass.
 
@@ -57,7 +61,7 @@ Category (tree), Product (status DRAFT/ACTIVE/ARCHIVED), ProductImage, ProductVa
 stock), FxRate, Cart (user or guest session), CartItem, Address, Order, OrderItem, Shipment (one per
 seller in an order), Payment (one per order), Review (one per user per product), WishlistItem.
 
-Five migrations, in order:
+Six migrations, in order:
 
 1. `20261206081701_init` — tables.
 2. `20261206081702_search_index` — full-text GIN index on product titles; must run after init.
@@ -144,6 +148,13 @@ Key behaviour:
   Admin and review writes bump the version. Redis failures are ignored and Postgres is used. The client
   now disables the offline queue and uses 2s connect/command timeouts, so a missing Redis adds no latency.
 - **Pagination:** cursor based; sorts are relevance, sold, price_asc, price_desc, newest.
+- **Prices and fees:** a cart line keeps the unit price from when it was added, and the order uses that
+  price. Standard shipping is GH₵15 (free if every item ships free), express GH₵35. "Coins" shown on
+  eligible items are 2% of the price and are display only.
+- **Home and Mall:** the flash sale is the top discounted products with a countdown that rolls every 3
+  hours. Trending searches, the GH₵50 voucher, the Mall trust bar and tabs are fixed values.
+- **Search:** Postgres full-text OR `ILIKE` on the title, capped at 2000 matching ids. `relevance` sorts
+  the same as `sold`.
 - **Errors:** `{ error: { code, message, details? } }`.
 - **Web serving:** the API also serves the built web app (`lib/web.ts`) with an SPA fallback.
 
@@ -192,6 +203,12 @@ product photo through the signed link.
   phone; email is read-only), and the existing quick links and orders rails.
 - **Toasts:** a small `ToastProvider`/`useToast` in `components/ui/Toast.tsx` (no third-party
   dependency); used by the profile save.
+- **Shopper screens:** product page (image carousel, variants, add to cart, buy now, wishlist, reviews
+  list), cart grouped by seller, one-page checkout, orders with status tabs and cancel. "Recently viewed"
+  is kept in `localStorage`.
+- **Placeholders (not working features):** Messages, image search, Claim Coins and the voucher claim,
+  voucher codes in the cart, and the Account page's Coins/Vouchers/Wallet, games, channels, finance and
+  "My Reviews" tiles.
 - **Currency:** every new visit opens in GHS. `?currency=` or the switcher lasts for the tab
   (`sessionStorage`). Signing in switches back to GHS.
 - **Early fetch:** a script in `index.html` starts the Home requests before the JS bundle loads.
@@ -259,9 +276,9 @@ Auth URL. Playwright's expect timeout is 15s.
 - State: the Neon database is migrated and loaded, `DATABASE_URL` and the `S3_*` values are set on
   Vercel, and the live site serves the API and web app (checked 2026-12-07). Sign-up, checkout and a
   real photo upload have not been tried on the live site yet.
-- Auth/profile/Facebook work is committed and pushed on `main` at `0986b2b`; the 2026-12-08
-  verification fixes, session-expiry handling and docs edits above it are still uncommitted. The
-  `auth_profile` and `facebook_auth` migrations are applied to Neon.
+- All auth, verification and CI work is committed and pushed on `main` (latest `63178f8`). GitHub
+  Actions and Vercel CI passed on `e8b9654`. The `auth_profile` and `facebook_auth` migrations are
+  applied to Neon.
   Google sign-in still needs the provider configured in Neon Auth (a Google client id/secret);
   Facebook sign-in needs a Meta app id and secret plus its redirect URI registered. Until then the UI
   hides the Facebook button and the Google button fails at the redirect.
@@ -275,6 +292,20 @@ Auth URL. Playwright's expect timeout is 15s.
 2. **CI: fixed 2026-12-07.** `6e60a09` is the first fully green run (migrate, seed, lint, typecheck,
    tests, end-to-end).
 3. **Stock: fixed 2026-12-07** (see Stock and Fulfilment above).
+
+**Open, found by reading the code on 2026-12-08 (not reproduced or tested)**
+
+4. **Facebook account linking: fixed 2026-12-08.** The API no longer creates a shop
+   account for an unverified email, so Facebook cannot join an account someone else registered.
+5. **Rate limits are probably shared by everyone on Vercel.** The limiter keys on `req.ip` and the app
+   never sets `trust proxy`, so behind a proxy all visitors can look like one address. It is also held in
+   memory, per instance.
+6. **Anyone signed in can review any product**, with no purchase check. A review for a product id that
+   does not exist would give a 500. The web app has no form to write a review.
+7. **Old cart prices are honoured.** A price change after an item is added does not reach that cart.
+8. Smaller: merging a guest cart at sign-in does not re-check stock (checkout still refuses to oversell);
+   `updateProduct` changes stock outside the same transaction as the other fields; search results beyond
+   2000 matches are dropped before filtering and sorting.
 
 **Current work**
 
@@ -596,3 +627,30 @@ Managed Better Auth does not support Facebook, so Facebook was built in this API
 - Verified: a delayed-proxy probe showed the old code's `cacheSet` then `cacheGet` returned `null`, while the new code returned the stored value. `tests/cache.test.ts` passed 4/4 against Neon + local Redis. `turbo run typecheck` 3/3 and `pnpm lint` passed.
 - Note: the full API suite against the remote Neon DB hit two unrelated 30 s timeouts (`cron.test.ts`, `marketplace.test.ts`) from network latency; CI runs those against a local Postgres.
 - Pushed the fix to `main` as `e8b9654`; GitHub Actions run `48041641563` passed (lint, typecheck, test, e2e) and Vercel CI run `7rhlO6JKDqLyesS6bOGlGj5I` succeeded on the same commit.
+
+## 2026-12-08 (project read and code review pass)
+
+- Owner asked to read and understand the project and keep it all in `session.md`. The file already
+  existed, so it was checked against the code and updated rather than rewritten.
+- Read: root config, CI, README, Prisma schema, the API source, shared money/currency/request schemas, and
+  the web routing, providers, main libraries and shopper and seller screens.
+- Not re-read this time: admin and auth screens, shared UI components, `demo.ts`, shared DTO types, tests,
+  scripts and migration SQL. Those parts of Part 1 rest on earlier reads.
+- Added known issues 4 to 8, behaviour notes for pricing, Home/Mall, search and shopper screens, and the
+  list of placeholder features. Fixed the migration count (six) and the stale "still uncommitted" note.
+- Only `session.md` changed. No tests were run. Committed later with the linking fix.
+
+## 2026-12-08 (Facebook account-linking risk: checked and fixed)
+
+- Checked the live Neon Auth settings (read only): email verification is required on sign-up and sign-in,
+  so known issue 4 could not be exploited as configured. It depended entirely on that setting.
+- Fix: `modules/auth/users.ts` no longer creates a shop account for an unverified email
+  (`403 EMAIL_NOT_VERIFIED`). Accounts already linked by `authId` are unaffected. No migration.
+- Test added in `api.test.ts` (failed before the fix, passes after). The fake Neon Auth now marks sessions
+  as verified like the real project; `@open.test` addresses act as if verification were off.
+- Local Docker Postgres and Redis: 66/66 API tests, lint and typecheck passed. Playwright 12/13:
+  `e2e/admin.spec.ts` first test fails in the full run (new product missing from search) but passes alone.
+  It fails the same way without this change; cause not investigated.
+- One live shop account has an unverified Neon email: the owner's admin account. It keeps working in the
+  API; Neon will ask for verification at its next email sign-in.
+- Committed on branch `fix-facebook-account-linking`; not pushed or merged.
