@@ -80,9 +80,9 @@ test("a shop is applied for, approved, sells an item and fulfils the order", asy
   await seller.getByRole("button", { name: "Mark delivered" }).click();
   await expect(seller.getByRole("button", { name: "Mark delivered" })).toHaveCount(0);
   await admin.getByRole("link", { name: "Orders", exact: true }).click();
-  admin.once("dialog", (d) => void d.accept("MOMO-IN-1"));
+  admin.once("dialog", (d) => void d.accept(`MOMO-IN-${stamp}`));
   await admin.getByRole("listitem").filter({ hasText: email("shopper") }).getByRole("button", { name: "Mark paid" }).click();
-  await expect(admin.getByText("MOMO-IN-1")).toBeVisible();
+  await expect(admin.getByText(`MOMO-IN-${stamp}`)).toBeVisible();
 
   await admin.getByRole("link", { name: "Payouts" }).click();
   const owed = admin.getByRole("row").filter({ hasText: shop });

@@ -131,6 +131,9 @@ facebookRouter.get("/auth/facebook/callback", async (req: Request, res: Response
     let user = linked;
     if (!user) {
       const sameEmail = await prisma.user.findUnique({ where: { email } });
+      // Email verification is off, so a password account's address is unproven: whoever registered it
+      // must not end up sharing an account with the address's real owner.
+      if (sameEmail?.authId) return backToLogin(res, "failed");
       if (sameEmail) {
         // The address came from Facebook over a secret-authenticated channel, so linking is safe.
         user = await prisma.user.update({
@@ -148,6 +151,7 @@ facebookRouter.get("/auth/facebook/callback", async (req: Request, res: Response
         } catch {
           // Two callbacks at once, or a Neon account was created in between.
           user = await prisma.user.findFirst({ where: { OR: [{ facebookId }, { email }] } });
+          if (user?.authId && user.facebookId !== facebookId) user = null;
           if (user && !user.facebookId) user = await prisma.user.update({ where: { id: user.id }, data: { facebookId } });
         }
       }
