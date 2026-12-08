@@ -16,6 +16,7 @@ import {
 } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { AppError, param, parse } from "../../lib/errors.js";
+import { requirePermission } from "../../middleware/admin.js";
 import { recordRate } from "../currency/service.js";
 import { bumpFeedVersion } from "../../db/redis.js";
 import { createProduct, listAdminProducts, slugify, suffix, updateProduct } from "../catalog/products.js";
@@ -33,27 +34,27 @@ function notFoundOn(err: unknown, code: string, message: string): never {
 }
 
 // ---------- products ----------
-adminRouter.get("/products", async (req, res) => {
+adminRouter.get("/products", requirePermission("products:view"), async (req, res) => {
   const q = typeof req.query["q"] === "string" ? req.query["q"].trim() : "";
   res.json({ items: await listAdminProducts(q) });
 });
 
-adminRouter.post("/products", async (req, res) => {
+adminRouter.post("/products", requirePermission("products:manage"), async (req, res) => {
   res.status(201).json(await createProduct(parse(adminProductCreateSchema, req.body)));
 });
 
-adminRouter.patch("/products/:id", async (req, res) => {
+adminRouter.patch("/products/:id", requirePermission("products:manage"), async (req, res) => {
   res.json(await updateProduct(param(req, "id"), parse(adminProductPatchSchema, req.body)));
 });
 
 // ---------- categories ----------
-adminRouter.get("/categories", async (_req, res) => {
+adminRouter.get("/categories", requirePermission("products:view"), async (_req, res) => {
   const rows = await prisma.category.findMany({ orderBy: [{ sort: "asc" }, { name: "asc" }], include: { _count: { select: { products: true } } } });
   const items: AdminCategory[] = rows.map((c) => ({ id: c.id, name: c.name, slug: c.slug, sort: c.sort, productCount: c._count.products }));
   res.json({ items });
 });
 
-adminRouter.post("/categories", async (req, res) => {
+adminRouter.post("/categories", requirePermission("products:manage"), async (req, res) => {
   const b = parse(adminCategoryCreateSchema, req.body);
   const slug = b.slug ?? slugify(b.name);
   if (await prisma.category.findUnique({ where: { slug } })) throw new AppError(409, "SLUG_TAKEN", "That slug is already used");
@@ -62,7 +63,7 @@ adminRouter.post("/categories", async (req, res) => {
   res.status(201).json(item);
 });
 
-adminRouter.patch("/categories/:id", async (req, res) => {
+adminRouter.patch("/categories/:id", requirePermission("products:manage"), async (req, res) => {
   const b = parse(adminCategoryPatchSchema, req.body);
   const data: Prisma.CategoryUpdateInput = {};
   if (b.name !== undefined) data.name = b.name;
@@ -79,7 +80,7 @@ adminRouter.patch("/categories/:id", async (req, res) => {
   }
 });
 
-adminRouter.delete("/categories/:id", async (req, res) => {
+adminRouter.delete("/categories/:id", requirePermission("products:manage"), async (req, res) => {
   const id = param(req, "id");
   const c = await prisma.category.findUnique({ where: { id }, include: { _count: { select: { products: true, children: true } } } });
   if (!c) throw new AppError(404, "CATEGORY_NOT_FOUND", "Category not found");
@@ -105,13 +106,13 @@ const toAdminSeller = (s: Prisma.SellerGetPayload<{ include: typeof sellerInclud
   description: s.description, category: s.category, address: s.address, returnPolicy: s.returnPolicy, createdAt: s.createdAt.toISOString(),
 });
 
-adminRouter.get("/sellers", async (_req, res) => {
+adminRouter.get("/sellers", requirePermission("shops:view"), async (_req, res) => {
   // enum order puts PENDING first: shops waiting for a decision
   const rows = await prisma.seller.findMany({ orderBy: [{ status: "asc" }, { name: "asc" }], include: sellerInclude });
   res.json({ items: rows.map(toAdminSeller) });
 });
 
-adminRouter.post("/sellers", async (req, res) => {
+adminRouter.post("/sellers", requirePermission("shops:manage"), async (req, res) => {
   const b = parse(adminSellerCreateSchema, req.body);
   const owner = await prisma.user.findUnique({ where: { email: b.ownerEmail }, select: { id: true, shop: { select: { id: true } } } });
   if (!owner) throw new AppError(404, "USER_NOT_FOUND", "No account uses that email");
@@ -123,7 +124,7 @@ adminRouter.post("/sellers", async (req, res) => {
   res.status(201).json(toAdminSeller(s));
 });
 
-adminRouter.patch("/sellers/:id", async (req, res) => {
+adminRouter.patch("/sellers/:id", requirePermission("shops:manage"), async (req, res) => {
   const b = parse(adminSellerPatchSchema, req.body);
   const data: Prisma.SellerUpdateInput = {};
   if (b.name !== undefined) data.name = b.name;
@@ -151,7 +152,7 @@ adminRouter.patch("/sellers/:id", async (req, res) => {
 });
 
 // ---------- FX rates: append-only ledger ----------
-adminRouter.get("/fx-rates", async (_req, res) => {
+adminRouter.get("/fx-rates", requirePermission("finance:view"), async (_req, res) => {
   const rows = await prisma.fxRate.findMany({ orderBy: { fetchedAt: "desc" }, take: 100 });
   const items: AdminFxRate[] = rows.map((r) => ({
     id: r.id.toString(), quote: r.quote, rate: formatRate(r.rateScaled), source: r.source, fetchedAt: r.fetchedAt.toISOString(),
@@ -159,7 +160,7 @@ adminRouter.get("/fx-rates", async (_req, res) => {
   res.json({ items });
 });
 
-adminRouter.post("/fx-rates", async (req, res) => {
+adminRouter.post("/fx-rates", requirePermission("settings:manage"), async (req, res) => {
   const b = parse(adminFxCreateSchema, req.body);
   const scaled = parseScaledRate(b.rate);
   if (scaled <= 0n) throw new AppError(400, "VALIDATION_ERROR", "Rate must be greater than zero");

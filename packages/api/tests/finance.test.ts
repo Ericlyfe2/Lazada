@@ -21,7 +21,7 @@ let categoryId = "";
 beforeAll(async () => {
   [admin, seller, buyer] = (await Promise.all(emails.map(signUp))).map(as) as [typeof admin, typeof admin, typeof admin];
   for (const who of [admin, seller, buyer]) await who("get", "/me").expect(200);
-  await prisma.user.update({ where: { email: emails[0]! }, data: { isAdmin: true } });
+  await prisma.user.update({ where: { email: emails[0]! }, data: { isAdmin: true, adminRole: "SUPER_ADMIN" } });
   categoryId = (await prisma.category.findFirstOrThrow()).id;
   sellerId = (await seller("post", "/seller/apply").send({ contactName: "Test Owner", phone: "0240000000", description: "Test goods", name: `Fin ${stamp}`, city: "Accra" }).expect(201)).body.shop.id;
   await admin("patch", `/admin/sellers/${sellerId}`).send({ status: "APPROVED" }).expect(200);

@@ -23,7 +23,7 @@ const product = { a: "", b: "" };
 beforeAll(async () => {
   [admin, shopA, shopB, buyer] = (await Promise.all(emails.map(signUp))).map(as) as [typeof admin, typeof admin, typeof admin, typeof admin];
   for (const who of [admin, shopA, shopB, buyer]) await who("get", "/me").expect(200);
-  await prisma.user.update({ where: { email: emails[0]! }, data: { isAdmin: true } });
+  await prisma.user.update({ where: { email: emails[0]! }, data: { isAdmin: true, adminRole: "SUPER_ADMIN" } });
   const categoryId = (await prisma.category.findFirstOrThrow()).id;
   for (const [key, who] of [["a", shopA], ["b", shopB]] as const) {
     shop[key] = (await who("post", "/seller/apply").send({ contactName: "Test Owner", phone: "0240000000", description: "Test goods", name: `Pay ${key} ${stamp}`, city: "Accra" }).expect(201)).body.shop.id;

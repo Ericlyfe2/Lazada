@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { preferencesSchema, isCurrencyCode, profileSchema, type MePayload } from "@lazaada/shared";
+import { preferencesSchema, isCurrencyCode, profileSchema, type AdminRole, type MePayload } from "@lazaada/shared";
 import { env, facebookConfigured } from "../../config/env.js";
 import { prisma } from "../../db/prisma.js";
 import { AppError, parse, requireUser } from "../../lib/errors.js";
@@ -19,6 +19,7 @@ type MeRow = {
   phone: string | null;
   displayCurrency: "GHS" | "USD" | "GBP";
   isAdmin: boolean;
+  adminRole: string | null;
 };
 
 function me(u: MeRow): MePayload {
@@ -30,6 +31,7 @@ function me(u: MeRow): MePayload {
     phone: u.phone,
     displayCurrency: u.displayCurrency,
     isAdmin: u.isAdmin,
+    adminRole: (u.adminRole as AdminRole | null) ?? null,
   };
 }
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { currencyCodeSchema } from "./index.js";
+import { ADMIN_ROLES } from "../permissions.js";
 
 const decimal = z.string().regex(/^\d{1,9}(\.\d{1,2})?$/, "Enter an amount like 45.50");
 const stock = z.number().int().min(0).max(1_000_000);
@@ -92,4 +93,12 @@ export const payoutCreateSchema = z.object({
   amount: z.string().regex(/^\d+\.\d{2}$/),
   reference: z.string().trim().min(1, "Enter the transfer reference").max(80),
 });
-export const adminUserPatchSchema = z.object({ isAdmin: z.boolean() });
+/** Changing staff access: either turn it off, or give a role. A role without access is refused. */
+export const adminUserPatchSchema = z
+  .object({
+    isAdmin: z.boolean().optional(),
+    role: z.enum(ADMIN_ROLES).nullable().optional(),
+  })
+  .refine((v) => v.isAdmin !== undefined || v.role !== undefined, { message: "Send isAdmin or role" })
+  .refine((v) => v.isAdmin !== true || v.role !== undefined, { message: "Choose a role for an admin", path: ["role"] })
+  .refine((v) => v.isAdmin !== false || v.role === undefined, { message: "Turn access off instead of setting a role", path: ["isAdmin"] });

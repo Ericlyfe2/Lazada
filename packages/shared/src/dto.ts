@@ -1,5 +1,6 @@
 import type { Money } from "./money.js";
 import type { CurrencyCode } from "./currency.js";
+import type { AdminRole } from "./permissions.js";
 
 export interface SellerMini {
   id: string;
@@ -133,6 +134,8 @@ export interface MePayload {
   phone: string | null;
   displayCurrency: CurrencyCode;
   isAdmin: boolean;
+  /** Which staff role the account holds; null for customers and sellers. */
+  adminRole: AdminRole | null;
 }
 
 export type ShippingMethod = "standard" | "express";
@@ -189,7 +192,7 @@ export interface AdminOrder {
   shipments: { id: string; seller: string; status: string }[];
 }
 export interface AdminActivityEntry { id: string; admin: string; action: string; changes: unknown; status: number | null; at: string }
-export interface AdminUser { id: string; email: string; isAdmin: boolean; shop: string | null; orders: number; createdAt: string }
+export interface AdminUser { id: string; email: string; isAdmin: boolean; adminRole: AdminRole | null; shop: string | null; orders: number; createdAt: string }
 export interface AdminOverview {
   orders: Record<string, number>;
   paidTotal: string;

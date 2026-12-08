@@ -4,6 +4,7 @@ import { adminUserPatchSchema, paymentPatchSchema, payoutCreateSchema, refundCre
 import { prisma } from "../../db/prisma.js";
 import { bumpFeedVersion } from "../../db/redis.js";
 import { AppError, param, parse, requireUser } from "../../lib/errors.js";
+import { requirePermission } from "../../middleware/admin.js";
 import { dec } from "../catalog/products.js";
 import { setShipmentStatus } from "../orders/fulfilment.js";
 import { listPayouts, owedByShop, recordPayout } from "../payouts/service.js";
@@ -13,7 +14,7 @@ import { recordRefund, refundDue, refundedOn } from "../payouts/refunds.js";
 export const operationsRouter = Router();
 const LOW_STOCK = 5;
 
-operationsRouter.get("/overview", async (_req, res) => {
+operationsRouter.get("/overview", requirePermission("overview:view"), async (_req, res) => {
   const [byStatus, paid, pendingSellers, lowStock, users, products] = await Promise.all([
     prisma.order.groupBy({ by: ["status"], _count: true }),
     prisma.payment.aggregate({ where: { status: "PAID" }, _sum: { amountMinor: true } }),
@@ -47,13 +48,13 @@ const toAdminOrder = (o: Prisma.OrderGetPayload<{ include: typeof orderInclude }
 });
 const loadOrder = async (id: string) => toAdminOrder(await prisma.order.findUniqueOrThrow({ where: { id }, include: orderInclude }));
 
-operationsRouter.get("/orders", async (req, res) => {
+operationsRouter.get("/orders", requirePermission("orders:view"), async (req, res) => {
   const status = Object.values(OrderStatus).find((s) => s === req.query["status"]);
   const rows = await prisma.order.findMany({ where: status ? { status } : {}, orderBy: { placedAt: "desc" }, take: 100, include: orderInclude });
   res.json({ items: rows.map(toAdminOrder) });
 });
 
-operationsRouter.patch("/shipments/:id", async (req, res) => {
+operationsRouter.patch("/shipments/:id", requirePermission("orders:manage"), async (req, res) => {
   const { status } = parse(shipmentPatchSchema, req.body);
   const orderId = await setShipmentStatus(param(req, "id"), status);
   await bumpFeedVersion();
@@ -61,7 +62,7 @@ operationsRouter.patch("/shipments/:id", async (req, res) => {
 });
 
 // Records what an admin says happened. It never marks a payment verified: only a provider can.
-operationsRouter.patch("/orders/:id/payment", async (req, res) => {
+operationsRouter.patch("/orders/:id/payment", requirePermission("payments:manage"), async (req, res) => {
   const { status, reference } = parse(paymentPatchSchema, req.body);
   const orderId = param(req, "id");
   if (status === "REFUNDED") {
@@ -89,10 +90,10 @@ operationsRouter.patch("/orders/:id/payment", async (req, res) => {
 
 const userInclude = { shop: { select: { name: true } }, _count: { select: { orders: true } } } as const;
 const toAdminUser = (u: Prisma.UserGetPayload<{ include: typeof userInclude }>): AdminUser => ({
-  id: u.id, email: u.email, isAdmin: u.isAdmin, shop: u.shop?.name ?? null, orders: u._count.orders, createdAt: u.createdAt.toISOString(),
+  id: u.id, email: u.email, isAdmin: u.isAdmin, adminRole: u.adminRole, shop: u.shop?.name ?? null, orders: u._count.orders, createdAt: u.createdAt.toISOString(),
 });
 
-operationsRouter.get("/users", async (req, res) => {
+operationsRouter.get("/users", requirePermission("customers:view"), async (req, res) => {
   const q = typeof req.query["q"] === "string" ? req.query["q"].trim() : "";
   const rows = await prisma.user.findMany({
     where: q ? { email: { contains: q, mode: "insensitive" } } : {},
@@ -103,23 +104,35 @@ operationsRouter.get("/users", async (req, res) => {
   res.json({ items: rows.map(toAdminUser) });
 });
 
-operationsRouter.patch("/users/:id", async (req, res) => {
-  const { isAdmin } = parse(adminUserPatchSchema, req.body);
+operationsRouter.patch("/users/:id", requirePermission("admins:manage"), async (req, res) => {
+  const b = parse(adminUserPatchSchema, req.body);
   const id = param(req, "id");
   // keeps at least the acting admin, so the shop cannot lock itself out
   if (id === requireUser(req)) throw new AppError(409, "OWN_ROLE", "You cannot change your own role");
-  if (!(await prisma.user.findUnique({ where: { id }, select: { id: true } }))) throw new AppError(404, "USER_NOT_FOUND", "User not found");
-  res.json(toAdminUser(await prisma.user.update({ where: { id }, data: { isAdmin }, include: userInclude })));
+  const target = await prisma.user.findUnique({ where: { id }, select: { isAdmin: true, adminRole: true } });
+  if (!target) throw new AppError(404, "USER_NOT_FOUND", "User not found");
+  const isAdmin = b.isAdmin ?? target.isAdmin;
+  const role = b.role !== undefined ? b.role : target.adminRole;
+  if (isAdmin && !role) throw new AppError(400, "VALIDATION_ERROR", "Choose a role for an admin");
+  if (!isAdmin && role) throw new AppError(400, "VALIDATION_ERROR", "Turn admin access off instead of keeping a role");
+  // Only a super admin reaches this point, and nobody may change their own role, so at least one
+  // super admin always remains to grant roles.
+  const updated = await prisma.user.update({
+    where: { id },
+    data: { isAdmin, adminRole: isAdmin ? role : null },
+    include: userInclude,
+  });
+  res.json(toAdminUser(updated));
 });
 
-operationsRouter.post("/orders/:id/refunds", async (req, res) => {
+operationsRouter.post("/orders/:id/refunds", requirePermission("payments:manage"), async (req, res) => {
   const b = parse(refundCreateSchema, req.body);
   const orderId = param(req, "id");
   await recordRefund(orderId, b.reference, requireUser(req), b.amount);
   res.status(201).json(await loadOrder(orderId));
 });
 
-operationsRouter.get("/activity", async (_req, res) => {
+operationsRouter.get("/activity", requirePermission("activity:view"), async (_req, res) => {
   const rows = await prisma.adminAction.findMany({ orderBy: { createdAt: "desc" }, take: 200 });
   const admins = await prisma.user.findMany({ where: { id: { in: rows.map((r) => r.actorId) } }, select: { id: true, email: true } });
   const items: AdminActivityEntry[] = rows.map((r) => ({
@@ -128,27 +141,27 @@ operationsRouter.get("/activity", async (_req, res) => {
   res.json({ items });
 });
 
-operationsRouter.get("/payouts", async (_req, res) => {
+operationsRouter.get("/payouts", requirePermission("payouts:view"), async (_req, res) => {
   const [items, history] = await Promise.all([owedByShop(), listPayouts()]);
   res.json({ items, history });
 });
 
-operationsRouter.post("/payouts", async (req, res) => {
+operationsRouter.post("/payouts", requirePermission("payouts:manage"), async (req, res) => {
   const b = parse(payoutCreateSchema, req.body);
   res.status(201).json(await recordPayout(b.sellerId, b.amount, b.reference, requireUser(req)));
 });
 
-operationsRouter.get("/finance", async (_req, res) => {
+operationsRouter.get("/finance", requirePermission("finance:view"), async (_req, res) => {
   res.json(await finance());
 });
 
-operationsRouter.put("/commission", async (req, res) => {
+operationsRouter.put("/commission", requirePermission("finance:manage"), async (req, res) => {
   const { percent } = parse(commissionSchema, req.body);
   await prisma.commissionRate.create({ data: { bps: Math.round(percent * 100), setBy: requireUser(req) } });
   res.json({ percent });
 });
 
-operationsRouter.put("/commission/sellers/:id", async (req, res) => {
+operationsRouter.put("/commission/sellers/:id", requirePermission("finance:manage"), async (req, res) => {
   const { percent } = parse(shopCommissionSchema, req.body);
   const changed = await prisma.seller.updateMany({ where: { id: param(req, "id") }, data: { commissionBps: percent === null ? null : Math.round(percent * 100) } });
   if (changed.count === 0) throw new AppError(404, "SELLER_NOT_FOUND", "Shop not found");

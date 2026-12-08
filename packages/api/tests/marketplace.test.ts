@@ -30,7 +30,7 @@ beforeAll(async () => {
   const [a, sa, sb, b, b2] = await Promise.all(emails.map(signUp));
   [admin, shopA, shopB, buyer, buyer2] = [as(a!), as(sa!), as(sb!), as(b!), as(b2!)];
   for (const who of [admin, shopA, shopB, buyer, buyer2]) await who("get", "/me").expect(200);
-  await prisma.user.update({ where: { email: emails[0]! }, data: { isAdmin: true } });
+  await prisma.user.update({ where: { email: emails[0]! }, data: { isAdmin: true, adminRole: "SUPER_ADMIN" } });
   categoryId = (await prisma.category.findFirstOrThrow()).id;
 });
 
@@ -182,7 +182,7 @@ describe("admin operations", () => {
   it("manages admins but not your own role", async () => {
     const users = await admin("get", `/admin/users?q=mk-buyer-${stamp}`).expect(200);
     expect(users.body.items).toHaveLength(1);
-    await admin("patch", `/admin/users/${users.body.items[0].id}`).send({ isAdmin: true }).expect(200);
+    await admin("patch", `/admin/users/${users.body.items[0].id}`).send({ isAdmin: true, role: "SUPPORT_AGENT" }).expect(200);
     await admin("patch", `/admin/users/${users.body.items[0].id}`).send({ isAdmin: false }).expect(200);
     const me = (await admin("get", "/me")).body.id;
     await admin("patch", `/admin/users/${me}`).send({ isAdmin: false }).expect(409);

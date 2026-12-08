@@ -49,6 +49,17 @@ enum Currency {
   GBP
 }
 
+// Staff access. `users.is_admin` stays the gate; a staff account must also hold one of these.
+enum AdminRole {
+  SUPER_ADMIN
+  SHOP_MANAGER
+  PRODUCT_MANAGER
+  ORDER_MANAGER
+  FINANCE_MANAGER
+  SUPPORT_AGENT
+  MARKETING_MANAGER
+}
+
 model User {
   id              String         @id @default(uuid())
   email           String         @unique
@@ -61,6 +72,7 @@ model User {
   displayCurrency Currency       @default(GHS) @map("display_currency")
   locale          String         @default("en-GH")
   isAdmin         Boolean        @default(false) @map("is_admin")
+  adminRole       AdminRole?     @map("admin_role")
   createdAt       DateTime       @default(now()) @map("created_at")
   lastLoginAt     DateTime?      @map("last_login_at")
   carts           Cart[]
