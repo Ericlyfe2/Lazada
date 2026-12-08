@@ -14,14 +14,19 @@ export function AdminOrders() {
   const [status, setStatus] = useState("");
   const list = useAdminList<AdminOrder>("orders", status ? `?status=${status}` : "");
   const change = useMutation({
-    mutationFn: (v: { path: string; body: object }) => api(`/admin/${v.path}`, { method: "PATCH", body: v.body }),
+    mutationFn: (v: { path: string; body: object; method?: "POST" }) => api(`/admin/${v.path}`, { method: v.method ?? "PATCH", body: v.body }),
     onSettled: () => qc.invalidateQueries({ queryKey: ["admin"] }),
   });
 
-  const markPaid = (id: string) => {
-    const reference = window.prompt("Payment reference (Mobile Money transaction id or receipt number)");
-    if (reference === null) return;
-    change.mutate({ path: `orders/${id}/payment`, body: { status: "PAID", ...(reference.trim() ? { reference } : {}) } });
+  /** Asks for the transaction reference; nothing is recorded without one. */
+  const askReference = (question: string) => window.prompt(`${question}\nEnter the Mobile Money transaction id or receipt number.`)?.trim();
+  const setPayment = (id: string, status: "PAID" | "REFUNDED", question: string) => {
+    const reference = askReference(question);
+    if (reference) change.mutate({ path: `orders/${id}/payment`, body: { status, reference } });
+  };
+  const refundDropped = (o: AdminOrder) => {
+    const reference = askReference(`Send GH₵ ${o.refundDue} back to the customer first.`);
+    if (reference) change.mutate({ method: "POST", path: `orders/${o.id}/refunds`, body: { amount: o.refundDue, reference } });
   };
 
   return (
@@ -43,10 +48,12 @@ export function AdminOrders() {
             {o.payment ? (
               <p className="t-meta mt-1 flex flex-wrap items-center gap-2">
                 <span>{o.payment.method === "MOMO" ? "Mobile Money" : "Cash"} · {o.payment.status.toLowerCase()}{o.payment.status === "PAID" && !o.payment.verified ? " (recorded by hand, not verified)" : ""} · GH₵ {o.payment.amount}{o.payment.reference ? ` · ${o.payment.reference}` : ""}</span>
-                {o.payment.status === "PENDING" ? <button type="button" onClick={() => markPaid(o.id)} className="font-semibold text-pink underline">Mark paid</button> : null}
+                {o.payment.status === "PENDING" ? <button type="button" onClick={() => setPayment(o.id, "PAID", "Record the payment received.")} className="font-semibold text-pink underline">Mark paid</button> : null}
+                {o.refunded !== "0.00" ? <span>refunded GH₵ {o.refunded}</span> : null}
+                {o.refundDue !== "0.00" ? <button type="button" onClick={() => refundDropped(o)} className="font-semibold text-pink underline">Record refund of GH₵ {o.refundDue}</button> : null}
                 {o.payment.status === "PAID" ? (
-                  <button type="button" onClick={() => window.confirm(`Record a refund of GH₵ ${o.payment!.amount}?`) && change.mutate({ path: `orders/${o.id}/payment`, body: { status: "REFUNDED" } })}
-                    className="font-semibold text-pink underline">Mark refunded</button>
+                  <button type="button" onClick={() => setPayment(o.id, "REFUNDED", "Refund the whole order: send back everything not yet returned.")}
+                    className="font-semibold text-pink underline">Refund whole order</button>
                 ) : null}
               </p>
             ) : null}

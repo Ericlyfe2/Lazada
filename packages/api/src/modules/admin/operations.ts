@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { OrderStatus, type Prisma } from "@prisma/client";
-import { adminUserPatchSchema, paymentPatchSchema, payoutCreateSchema, commissionSchema, shopCommissionSchema, shipmentPatchSchema, type AdminActivityEntry, type AdminOrder, type AdminOverview, type AdminUser } from "@lazaada/shared";
+import { adminUserPatchSchema, paymentPatchSchema, payoutCreateSchema, refundCreateSchema, commissionSchema, shopCommissionSchema, shipmentPatchSchema, type AdminActivityEntry, type AdminOrder, type AdminOverview, type AdminUser } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { bumpFeedVersion } from "../../db/redis.js";
 import { AppError, param, parse, requireUser } from "../../lib/errors.js";
@@ -8,6 +8,7 @@ import { dec } from "../catalog/products.js";
 import { setShipmentStatus } from "../orders/fulfilment.js";
 import { listPayouts, owedByShop, recordPayout } from "../payouts/service.js";
 import { finance } from "../payouts/finance.js";
+import { recordRefund, refundDue, refundedOn } from "../payouts/refunds.js";
 
 export const operationsRouter = Router();
 const LOW_STOCK = 5;
@@ -32,13 +33,15 @@ operationsRouter.get("/overview", async (_req, res) => {
   res.json(body);
 });
 
-const orderInclude = { user: { select: { email: true } }, payment: true, shipments: { include: { seller: { select: { name: true } } } } } as const;
+const orderInclude = { user: { select: { email: true } }, payment: true, items: true, refunds: true, shipments: { include: { seller: { select: { name: true } } } } } as const;
 const toAdminOrder = (o: Prisma.OrderGetPayload<{ include: typeof orderInclude }>): AdminOrder => ({
   id: o.id,
   email: o.user.email,
   status: o.status,
   placedAt: o.placedAt.toISOString(),
   total: dec(o.totalMinor),
+  refundDue: dec(refundDue(o)),
+  refunded: dec(refundedOn(o)),
   payment: o.payment ? { method: o.payment.method, status: o.payment.status, amount: dec(o.payment.amountMinor), reference: o.payment.reference, verified: o.payment.verified } : null,
   shipments: o.shipments.map((s) => ({ id: s.id, seller: s.seller.name, status: s.status })),
 });
@@ -61,16 +64,19 @@ operationsRouter.patch("/shipments/:id", async (req, res) => {
 operationsRouter.patch("/orders/:id/payment", async (req, res) => {
   const { status, reference } = parse(paymentPatchSchema, req.body);
   const orderId = param(req, "id");
-  const from = status === "PAID" ? "PENDING" : "PAID";
+  if (status === "REFUNDED") {
+    await recordRefund(orderId, reference, requireUser(req));
+    return void res.json(await loadOrder(orderId));
+  }
   try {
     await prisma.$transaction(async (tx) => {
       const changed = await tx.payment.updateMany({
-        where: { orderId, status: from },
-        data: { status, ...(reference ? { reference } : {}), ...(status === "PAID" ? { paidAt: new Date() } : {}) },
+        where: { orderId, status: "PENDING" },
+        data: { status, reference, paidAt: new Date() },
       });
-      if (changed.count === 0) throw new AppError(409, "STATUS_NOT_ALLOWED", `Only a ${from.toLowerCase()} payment can be marked ${status.toLowerCase()}`);
+      if (changed.count === 0) throw new AppError(409, "STATUS_NOT_ALLOWED", "Only a pending payment can be marked paid");
       const { amountMinor } = await tx.payment.findUniqueOrThrow({ where: { orderId } });
-      await tx.paymentEvent.create({ data: { orderId, status, source: "MANUAL", amountMinor, reference: reference || null, recordedBy: requireUser(req) } });
+      await tx.paymentEvent.create({ data: { orderId, status, source: "MANUAL", amountMinor, reference, recordedBy: requireUser(req) } });
     });
   } catch (e) {
     if (typeof e === "object" && e !== null && "code" in e && e.code === "P2002") {
@@ -104,6 +110,13 @@ operationsRouter.patch("/users/:id", async (req, res) => {
   if (id === requireUser(req)) throw new AppError(409, "OWN_ROLE", "You cannot change your own role");
   if (!(await prisma.user.findUnique({ where: { id }, select: { id: true } }))) throw new AppError(404, "USER_NOT_FOUND", "User not found");
   res.json(toAdminUser(await prisma.user.update({ where: { id }, data: { isAdmin }, include: userInclude })));
+});
+
+operationsRouter.post("/orders/:id/refunds", async (req, res) => {
+  const b = parse(refundCreateSchema, req.body);
+  const orderId = param(req, "id");
+  await recordRefund(orderId, b.reference, requireUser(req), b.amount);
+  res.status(201).json(await loadOrder(orderId));
 });
 
 operationsRouter.get("/activity", async (_req, res) => {

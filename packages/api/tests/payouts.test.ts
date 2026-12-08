@@ -48,7 +48,7 @@ async function delivered(qty: number, paid = true) {
   const orderId: string = (await buyer("post", "/orders").send({ address }).expect(201)).body.id;
   const shipment = await prisma.shipment.findFirstOrThrow({ where: { orderId, sellerId: shop.a } });
   for (const status of ["SHIPPED", "DELIVERED"]) await shopA("patch", `/seller/orders/${shipment.id}`).send({ status }).expect(200);
-  if (paid) await admin("patch", `/admin/orders/${orderId}/payment`).send({ status: "PAID" }).expect(200);
+  if (paid) await admin("patch", `/admin/orders/${orderId}/payment`).send({ status: "PAID", reference: `PO-${orderId}` }).expect(200);
   return { orderId, shipmentId: shipment.id };
 }
 const earnings = async (who: ReturnType<typeof as>) => (await who("get", "/seller/earnings").expect(200)).body;
@@ -95,7 +95,7 @@ describe("commission and payouts", () => {
 
   it("never pays out a refunded order", async () => {
     const { orderId } = await delivered(1);
-    await admin("patch", `/admin/orders/${orderId}/payment`).send({ status: "REFUNDED" }).expect(200);
+    await admin("patch", `/admin/orders/${orderId}/payment`).send({ status: "REFUNDED", reference: `PO-BACK-${orderId}` }).expect(200);
     expect(await earnings(shopA)).toMatchObject({ due: "0.00", owed: "0.00" });
   });
 });

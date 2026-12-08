@@ -183,6 +183,8 @@ export interface AdminOrder {
   status: string;
   placedAt: string;
   total: string;
+  refundDue: string;
+  refunded: string;
   payment: { method: PaymentMethod; status: PaymentStatus; amount: string; reference: string | null; verified: boolean } | null;
   shipments: { id: string; seller: string; status: string }[];
 }
@@ -229,7 +231,7 @@ export interface Finance {
   commissionPercent: number;
   totals: {
     collected: string; collectedVerified: string; commissionEarned: string; deliveryFees: string;
-    sellerShare: string; paidOut: string; outstanding: string; toRefund: string;
+    sellerShare: string; paidOut: string; outstanding: string; toRefund: string; refunded: string;
   };
   shops: { sellerId: string; seller: string; ownPercent: number | null; outstanding: string; waiting: string; paidOut: string }[];
   /** Delivered and paid for. */

@@ -253,6 +253,7 @@ model Order {
   shipments       Shipment[]
   payment         Payment?
   paymentEvents   PaymentEvent[]
+  refunds         Refund[]
 
   @@index([userId, placedAt(sort: Desc)])
   @@map("orders")
@@ -394,4 +395,18 @@ model AdminAction {
 
   @@index([createdAt])
   @@map("admin_actions")
+}
+
+// Money given back to a customer. Rows are only ever added.
+model Refund {
+  id          String   @id @default(uuid())
+  orderId     String   @map("order_id")
+  amountMinor BigInt   @map("amount_minor")
+  reference   String   @unique
+  recordedBy  String   @map("recorded_by") // admin user id
+  createdAt   DateTime @default(now()) @map("created_at")
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("refunds")
 }

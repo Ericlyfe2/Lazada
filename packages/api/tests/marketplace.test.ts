@@ -163,9 +163,9 @@ describe("admin operations", () => {
   it("lists orders, records payment and updates shipments", async () => {
     const list = await admin("get", "/admin/orders?status=SHIPPED").expect(200);
     const row = list.body.items.find((o: { email: string }) => o.email === emails[3]);
-    await admin("patch", `/admin/orders/${row.id}/payment`).send({ status: "REFUNDED" }).expect(409); // not paid yet
-    const paid = await admin("patch", `/admin/orders/${row.id}/payment`).send({ status: "PAID", reference: "MOMO-123" }).expect(200);
-    expect(paid.body.payment).toMatchObject({ status: "PAID", reference: "MOMO-123" });
+    await admin("patch", `/admin/orders/${row.id}/payment`).send({ status: "REFUNDED", reference: "MOMO-0" }).expect(409); // not paid yet
+    const paid = await admin("patch", `/admin/orders/${row.id}/payment`).send({ status: "PAID", reference: `MOMO-${stamp}` }).expect(200);
+    expect(paid.body.payment).toMatchObject({ status: "PAID", reference: `MOMO-${stamp}` });
     const shipped = row.shipments.find((s: { status: string }) => s.status === "SHIPPED");
     const done = await admin("patch", `/admin/shipments/${shipped.id}`).send({ status: "DELIVERED" }).expect(200);
     expect(done.body.status).toBe("DELIVERED");
