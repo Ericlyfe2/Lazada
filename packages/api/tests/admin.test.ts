@@ -25,7 +25,9 @@ beforeAll(async () => {
   const cat = await request(app).post("/api/v1/admin/categories").set(auth(adminToken)).send({ name: `Test Cat ${stamp}` }).expect(201);
   categoryId = cat.body.id;
   created.categories.push(categoryId);
-  const seller = await request(app).post("/api/v1/admin/sellers").set(auth(adminToken)).send({ name: `Test Seller ${stamp}`, city: "Accra", isMall: true }).expect(201);
+  const ownerEmail = `owner-${stamp}@lazaada.test`;
+  await request(app).get("/api/v1/me").set(auth(await signUp(ownerEmail))).expect(200);
+  const seller = await request(app).post("/api/v1/admin/sellers").set(auth(adminToken)).send({ name: `Test Seller ${stamp}`, city: "Accra", isMall: true, ownerEmail }).expect(201);
   sellerId = seller.body.id;
   created.sellers.push(sellerId);
 });

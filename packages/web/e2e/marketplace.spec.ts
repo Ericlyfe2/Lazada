@@ -27,6 +27,9 @@ test("a shop is applied for, approved, sells an item and fulfils the order", asy
   await seller.getByRole("link", { name: "Sell on Lazaada" }).click();
   await seller.getByLabel("Shop name").fill(shop);
   await seller.getByLabel("City").fill("Accra");
+  await seller.getByLabel("Your full name").fill("Ama Mensah");
+  await seller.getByLabel("Contact phone").fill("0240000000");
+  await seller.getByLabel("What you sell").fill("Bags");
   await seller.getByRole("button", { name: "Apply" }).click();
   await expect(seller.getByText("waiting for approval")).toBeVisible();
 
@@ -35,6 +38,20 @@ test("a shop is applied for, approved, sells an item and fulfils the order", asy
   await admin.goto("/admin");
   await expect(admin.getByText("Shops waiting")).toBeVisible();
   await admin.getByRole("link", { name: "Sellers" }).click();
+  // rejected with a reason, corrected, then approved
+  admin.once("dialog", (d) => void d.accept("Phone does not answer"));
+  await admin.getByLabel(`status of ${shop}`).selectOption("REJECTED");
+  await expect(admin.getByLabel(`status of ${shop}`)).toHaveValue("REJECTED");
+  await seller.reload();
+  await expect(seller.getByRole("status")).toContainText("Phone does not answer");
+  await seller.getByLabel("Shop name").fill(shop);
+  await seller.getByLabel("City").fill("Accra");
+  await seller.getByLabel("Your full name").fill("Ama Mensah");
+  await seller.getByLabel("Contact phone").fill("0201111111");
+  await seller.getByLabel("What you sell").fill("Bags");
+  await seller.getByRole("button", { name: "Apply" }).click();
+  await expect(seller.getByText("waiting for approval")).toBeVisible();
+  await admin.reload();
   await admin.getByLabel(`status of ${shop}`).selectOption("APPROVED");
   await expect(admin.getByLabel(`status of ${shop}`)).toHaveValue("APPROVED");
 

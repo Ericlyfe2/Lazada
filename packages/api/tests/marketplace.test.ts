@@ -48,13 +48,13 @@ afterAll(async () => {
 describe("seller onboarding and permissions", () => {
   it("a shopper applies for a shop, which starts as pending and cannot sell yet", async () => {
     expect((await shopA("get", "/seller/me").expect(200)).body.shop).toBeNull();
-    const res = await shopA("post", "/seller/apply").send({ name: `Shop A ${stamp}`, city: "Accra" }).expect(201);
+    const res = await shopA("post", "/seller/apply").send({ contactName: "Test Owner", phone: "0240000000", description: "Test goods", name: `Shop A ${stamp}`, city: "Accra" }).expect(201);
     shop.a = res.body.shop.id;
     expect(res.body.shop.status).toBe("PENDING");
-    await shopA("post", "/seller/apply").send({ name: "Again", city: "Accra" }).expect(409);
+    await shopA("post", "/seller/apply").send({ contactName: "Test Owner", phone: "0240000000", description: "Test goods", name: "Again", city: "Accra" }).expect(409);
     const blocked = await shopA("get", "/seller/products").expect(403);
     expect(blocked.body.error.code).toBe("SHOP_NOT_APPROVED");
-    shop.b = (await shopB("post", "/seller/apply").send({ name: `Shop B ${stamp}`, city: "Kumasi" }).expect(201)).body.shop.id;
+    shop.b = (await shopB("post", "/seller/apply").send({ contactName: "Test Owner", phone: "0240000000", description: "Test goods", name: `Shop B ${stamp}`, city: "Kumasi" }).expect(201)).body.shop.id;
   });
 
   it("only an admin approves shops", async () => {

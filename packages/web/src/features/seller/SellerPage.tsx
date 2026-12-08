@@ -24,7 +24,7 @@ export function SellerPage() {
     <div className="pb-4">
       <header className="bg-surface px-3 pt-3">
         <h1 className="t-display pb-2">{shop ? shop.name : "Sell on Lazaada"}</h1>
-        {shop?.status === "APPROVED" ? (
+        {shop?.status === "APPROVED" || shop?.status === "SUSPENDED" ? (
           <div role="tablist" aria-label="Shop sections" className="flex gap-5">
             {(["Products", "Orders", "Earnings"] as const).map((t) => (
               <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
@@ -34,18 +34,24 @@ export function SellerPage() {
         ) : null}
       </header>
       <div className="space-y-3 p-2">
-        {!shop ? <ApplyForm /> : null}
+        {shop?.status === "REJECTED" ? <p role="status" className="t-body rounded-card bg-surface p-3">Your application was rejected: {shop.statusReason} Correct it and apply again.</p> : null}
+        {!shop || shop.status === "REJECTED" ? <ApplyForm /> : null}
         {shop?.status === "PENDING" ? <EmptyState title="Your shop is waiting for approval." action={{ label: "Keep shopping", to: "/" }} /> : null}
-        {shop?.status === "SUSPENDED" ? <EmptyState title="Your shop is suspended. Contact support." action={{ label: "Contact support", to: "/messages" }} /> : null}
-        {shop?.status === "APPROVED" ? (tab === "Products" ? <MyProducts /> : tab === "Orders" ? <MyOrders /> : <MyEarnings />) : null}
+        {shop?.status === "SUSPENDED" ? <p role="status" className="t-body rounded-card bg-surface p-3">Your shop is suspended{shop.statusReason ? `: ${shop.statusReason}` : "."} You can still finish open orders and see your earnings.</p> : null}
+        {shop?.status === "APPROVED" || shop?.status === "SUSPENDED" ? (tab === "Products" ? <MyProducts /> : tab === "Orders" ? <MyOrders /> : <MyEarnings />) : null}
       </div>
     </div>
   );
 }
 
+const FIELDS = [
+  ["name", "Shop name", true], ["city", "City", true], ["contactName", "Your full name", true], ["phone", "Contact phone", true],
+  ["description", "What you sell", true], ["category", "Business category", false], ["address", "Business address", false], ["returnPolicy", "Return policy", false],
+] as const;
+
 function ApplyForm() {
   const qc = useQueryClient();
-  const [form, setForm] = useState({ name: "", city: "" });
+  const [form, setForm] = useState({ name: "", city: "", contactName: "", phone: "", description: "", category: "", address: "", returnPolicy: "" });
   const apply = useMutation({
     mutationFn: () => api("/seller/apply", { method: "POST", body: form }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["seller"] }),
@@ -57,8 +63,11 @@ function ApplyForm() {
   return (
     <form onSubmit={submit} className="space-y-2 rounded-card bg-surface p-3">
       <p className="t-body text-ink-600">Open your own shop. We check each application before it goes live.</p>
-      <label className="t-body block">Shop name<input required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={`${inputCls} mt-1 block w-full`} /></label>
-      <label className="t-body block">City<input required minLength={2} value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className={`${inputCls} mt-1 block w-full`} /></label>
+      {FIELDS.map(([key, label, required]) => (
+        <label key={key} className="t-body block">{label}{required ? "" : " (optional)"}
+          <input required={required} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} className={`${inputCls} mt-1 block w-full`} />
+        </label>
+      ))}
       {apply.isError ? <p role="alert" className="t-meta text-mall">{apply.error.message}</p> : null}
       <button type="submit" disabled={apply.isPending} className={primary}>Apply</button>
     </form>
