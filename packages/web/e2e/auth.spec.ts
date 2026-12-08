@@ -71,6 +71,21 @@ test("an account that needs verification receives a code and can then sign in", 
   await expect(page.getByRole("heading", { name: "Ama Mensah" })).toBeVisible();
 });
 
+test("signing in to an unverified account leads to the code screen", async ({ page }) => {
+  const email = `signin-${Date.now()}@unverified.test`;
+  await register(page, email);
+  await expect(page).toHaveURL(/verify-email/);
+
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/verify-email/);
+  await page.getByLabel("Verification code").fill("123456");
+  await page.getByRole("button", { name: "Verify email" }).click();
+  await expect(page).toHaveURL(/account/);
+});
+
 test("a shopper can request a reset code, set a new password, and use it", async ({ page }) => {
   const email = `reset-${Date.now()}@lazaada.test`;
   await register(page, email);

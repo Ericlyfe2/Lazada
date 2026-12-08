@@ -80,6 +80,8 @@ export function startFakeNeonAuth(port = FAKE_PORT) {
     if (path === "/sign-in/email") {
       const u = users.get(body.email);
       if (!u || u.password !== body.password) return send(401, { code: "INVALID_EMAIL_OR_PASSWORD", message: "Invalid email or password" });
+      // the live project's wording
+      if (u.email.endsWith("@unverified.test") && !u.emailVerified) return send(403, { message: "Email verification required" });
       return signIn(u);
     }
     if (path === "/sign-out") {

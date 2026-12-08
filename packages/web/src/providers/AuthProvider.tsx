@@ -186,7 +186,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (error) throw error;
       } catch (err) {
         const raw = err as { code?: string; message?: string };
-        if (/not.?verified|email_not_verified/i.test(`${raw.code ?? ""} ${raw.message ?? ""}`)) {
+        // The live project says "Email verification required", not "not verified".
+        if (/not.?verified|not.?confirmed|verification.?required/i.test(`${raw.code ?? ""} ${raw.message ?? ""}`)) {
           throw new NeedsVerificationError(email);
         }
         throw new Error(authMessage(err, "Sign-in failed."));

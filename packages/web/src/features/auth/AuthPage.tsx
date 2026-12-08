@@ -21,7 +21,7 @@ const OAUTH_MESSAGES: Record<string, string> = {
 };
 
 export function AuthPage({ mode }: { mode: "login" | "register" }) {
-  const { login, register, social } = useAuth();
+  const { login, register, social, resendVerification } = useAuth();
   const navigate = useNavigate();
   const [sp] = useSearchParams();
   const next = safeNext(sp.get("next"));
@@ -32,7 +32,6 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const [terms, setTerms] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
-  const [verifyFor, setVerifyFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [socialBusy, setSocialBusy] = useState<"google" | "facebook" | null>(null);
   // Ask the API which providers this deployment can really complete, so no button is decorative.
@@ -80,7 +79,6 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
     const found = validate();
     setErrors(found);
     setFormError(null);
-    setVerifyFor(null);
     if (Object.keys(found).length > 0) return;
 
     setBusy(true);
@@ -104,8 +102,9 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
       }
     } catch (err) {
       if (err instanceof NeedsVerificationError) {
-        setVerifyFor(err.email);
-        setFormError(err.message);
+        // Send a code and go straight to where it is entered. If sending fails, that screen can resend.
+        const sent = await resendVerification(err.email).then(() => "&sent=1", () => "");
+        void navigate(`/verify-email?email=${encodeURIComponent(err.email)}${sent}`);
       } else {
         setFormError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
       }
@@ -144,15 +143,6 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
         {formError ? (
           <FormAlert>
             {formError}
-            {verifyFor ? (
-              <>
-                {" "}
-                <Link to={`/verify-email?email=${encodeURIComponent(verifyFor)}`} className="font-semibold underline">
-                  Enter your verification code
-                </Link>
-                .
-              </>
-            ) : null}
           </FormAlert>
         ) : null}
 

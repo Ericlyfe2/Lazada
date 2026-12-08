@@ -713,3 +713,26 @@ Managed Better Auth does not support Facebook, so Facebook was built in this API
 - 77/77 API tests, lint, typecheck pass on local Docker. E2E: 12 passed including the extended payout flow; 1 failed (`admin.spec.ts` first test, the known search failure).
 - **Before merging:** migration `20261212000000_payouts` must be applied to the live Neon database (`prisma migrate deploy`); no deploy step found that does it, and new code needs the new columns.
 - Committed on branch `seller-payouts`; not pushed or merged.
+
+### 2026-12-08 — PR for commission and payouts
+- Pushed `seller-payouts` and opened a pull request against `main`. Not merged: the live database needs migration `20261212000000_payouts` first. This note is not committed yet.
+
+### 2026-12-08 — payouts migration applied to the live database
+- At the user's request, ran `prisma migrate deploy` on live Neon (`neondb`): only `20261212000000_payouts` was pending. Schema matches; 8 shipments all have commission; `/health` 200.
+- Follow-up: until PR #5 is deployed, new orders get `commission_minor = 0`. After deploy, rerun the migration's backfill UPDATE for shipments with `commission_minor = 0 AND payout_id IS NULL`.
+
+### 2026-12-08 — PR #5 merged and deployed
+- Merged as a0ae71b with all checks passing; Vercel production deployment succeeded.
+- Live: `/health` 200, `/api/v1/seller/earnings` 401 when signed out. No signed-in or order test on the live site.
+- Zero-commission follow-up: none to fix (8 shipments, 0 with zero commission).
+-
+
+### 2026-12-08 — investigated 403 on email sign-in
+- Neon Auth answers 403 in two cases here: `EMAIL_NOT_VERIFIED` (the owner's admin account is unverified and sign-in requires verification) or `INVALID_ORIGIN` (site address not in Neon's trusted origins, e.g. a branch preview URL; reproduced).
+- Live site and localhost origins are accepted. No code or auth settings changed; waiting for the on-screen message to tell which case it is.
+
+### 2026-12-08 — sign-in gave no way to enter the verification code
+- Cause: the live Neon Auth says "Email verification required"; the web app only recognised "not verified", so no code link appeared.
+- Fix: that wording is recognised, a code is sent and the user goes straight to `/verify-email`. Fake auth server now refuses unverified sign-in the same way; new test in `auth.spec.ts` failed first.
+- Lint, typecheck pass; e2e 13 passed, 1 failed (known `admin.spec.ts` search failure). Branch `fix-verify-email-prompt`.
+- The user asked to remove email verification, then chose to keep it and ship this fix.
