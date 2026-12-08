@@ -2,7 +2,7 @@
 
 This file is the running record of the project. Part 1 explains how it works. Part 2 logs what has
 been done. **Every piece of work done from now on gets a new entry in the log, and Part 1 is updated
-when behaviour changes.** Last updated: 2026-12-08 (code review pass; new known issues 4 to 8 and others).
+when behaviour changes.** Last updated: 2026-12-08 (Part 1 brought up to date with `main` at `3b9e409`).
 
 ---
 
@@ -11,11 +11,14 @@ when behaviour changes.** Last updated: 2026-12-08 (code review pass; new known 
 ## 1. What it is
 
 A mobile-first marketplace modelled on Lazada, named **Lazaada**, aimed at Ghana. Shoppers browse,
-search, add to cart, check out, and view orders and a wishlist. Admins manage products, categories,
-sellers and exchange rates. Prices are stored in Ghana cedis only and can be *displayed* in GHS, USD or GBP.
+search, add to cart, check out, and view orders and a wishlist. Shop owners apply to sell, list products
+and fulfil their own orders. Admins approve shops and manage products, categories, exchange rates,
+commission, payments and payouts. Prices are stored in Ghana cedis only and can be *displayed* in GHS,
+USD or GBP.
 
-No money is captured online. The chosen method ("Mobile Money" or "Cash on delivery") is sent to the
-API and stored as a `PENDING` payment (`MOMO` or `COD`); an admin later marks it `PAID` or `REFUNDED`.
+No money is captured or sent by the app. The chosen method ("Mobile Money" or "Cash on delivery") is
+stored as a `PENDING` payment (`MOMO` or `COD`). Lazaada collects from the customer, an admin records
+that by hand, and an admin later records the transfer made to each shop (see Money flow).
 
 ## 2. Layout
 
@@ -47,7 +50,6 @@ local debug artifacts and were deleted during the 2026-12-08 verification pass.
 - `convertCart` converts the total once and spreads the rounding remainder over the largest lines, so
   lines always add up to the total.
 - The API formats every amount and returns a `Money` object; the web app prints `formatted`.
-  (Exception: the demo catalogue formats its own GHS strings.)
 - An order freezes `displayCurrency` and `fxRateScaled` when placed and is always shown at that rate.
 - `fx_rates` is an append-only ledger. Rate lookup: Redis, then newest row, otherwise fall back to
   showing GHS rather than guessing. A rate older than 36 hours is flagged stale.
@@ -59,9 +61,11 @@ User (`authId` = Neon Auth id; `facebookId` = server-verified Facebook user id; 
 PENDING/APPROVED/SUSPENDED, optional `owner`),
 Category (tree), Product (status DRAFT/ACTIVE/ARCHIVED), ProductImage, ProductVariant (price delta,
 stock), FxRate, Cart (user or guest session), CartItem, Address, Order, OrderItem, Shipment (one per
-seller in an order), Payment (one per order), Review (one per user per product), WishlistItem.
+seller in an order, with its frozen commission), Payment (one per order, `verified` flag), PaymentEvent
+(append-only history), Payout, CommissionRate, Review (one per user per product), WishlistItem.
+`Seller.commissionBps` is a shop's own rate (empty means the platform rate).
 
-Six migrations, in order:
+Eight migrations, in order:
 
 1. `20261206081701_init` — tables.
 2. `20261206081702_search_index` — full-text GIN index on product titles; must run after init.
@@ -71,7 +75,11 @@ Six migrations, in order:
 5. `20261210000000_auth_profile` — adds `users.first_name`, `last_name`, `phone`, `last_login_at`.
 6. `20261211000000_facebook_auth` — adds `users.facebook_id` with a unique index.
 
-All six are committed and applied to the Neon database (verified with `prisma migrate status` on 2026-12-08).
+7. `20261212000000_payouts` — payouts and per-shipment commission.
+8. `20261213000000_finance` — shop rates, payment history, `payments.verified`, platform rate history.
+
+All eight are committed and applied to the Neon database. Nothing runs migrations on deploy: apply them
+with `prisma migrate deploy` (using `DATABASE_URL_UNPOOLED`) before merging code that needs them.
 
 ## 5. API
 
@@ -86,8 +94,9 @@ Request pipeline under `/api/v1`: `optionalAuth` (Neon Auth bearer token) then `
 
 `optionalAuth` reads `sub`, `email`, `emailVerified`, `banned` and `name` from the Neon JWT. On the
 first request for an account it creates the `users` row; the JWT's single display `name` is split on
-the first space into `firstName`/`lastName` (`modules/auth/users.ts`). An older account with the same
-email is only linked when Neon reports the email as verified.
+the first space into `firstName`/`lastName` (`modules/auth/users.ts`). A verified email is not required.
+An older account with the same email (no `authId`) is only linked when Neon reports it as verified;
+otherwise `409 ACCOUNT_LINK_REQUIRED`.
 
 | Area | Routes |
 |---|---|
@@ -97,9 +106,9 @@ email is only linked when Neon reports the email as verified.
 | Facebook | `POST /auth/facebook/start` (returns the authorize URL); `GET /auth/facebook/callback` |
 | Cart | `GET /cart`; `POST /cart/items`; `PATCH`/`DELETE /cart/items/:id` |
 | Orders | `POST /orders`; `GET /orders`, `/orders/:id`; `POST /orders/:id/cancel` |
-| Seller | `GET /seller/me`; `POST /seller/apply`; `POST /seller/uploads`; `/seller/products`; `/seller/orders` |
+| Seller | `GET /seller/me`; `POST /seller/apply`; `POST /seller/uploads`; `/seller/products`; `/seller/orders`; `GET /seller/earnings` |
 | Wishlist, reviews | `GET /wishlist`; `POST`/`DELETE /wishlist/:productId`; `POST /reviews` |
-| Admin | `/admin/overview`, `/orders`, `/orders/:id/payment`, `/shipments/:id`, `/users`, `/products`, `/categories`, `/sellers`, `/fx-rates` (admin only) |
+| Admin | `/admin/overview`, `/orders`, `/orders/:id/payment`, `/shipments/:id`, `/users`, `/products`, `/categories`, `/sellers`, `/fx-rates`, `/payouts`, `/finance`, `/commission[/sellers/:id]` (admin only) |
 | Cron | `GET /internal/fx-refresh`, `/internal/new-arrivals` (needs `Authorization: Bearer $CRON_SECRET`) |
 
 Key behaviour:
@@ -107,8 +116,18 @@ Key behaviour:
   decrement, so two buyers cannot both get the last item). Cancelling or returning puts it back.
 - **Fulfilment:** each seller moves only their shipment: PROCESSING → SHIPPED → DELIVERED → RETURNED, or
   PROCESSING → CANCELLED. The order status follows the shipments. Shoppers can cancel while nothing has shipped.
-- **Payments are records only** (Mobile Money or cash on delivery). No money is captured online; an admin
-  marks a payment PAID (with a reference) or REFUNDED. The amount due drops when a seller cancels.
+- **Payments are records only** (Mobile Money or cash on delivery). An admin marks a payment PAID (with a
+  reference) or REFUNDED. Each change adds a `payment_events` row. `payments.verified` stays false for
+  anything recorded by hand; only a payment provider may set it, and none is integrated. One transfer
+  reference cannot pay two orders (`409 REFERENCE_USED`). The amount due drops when a seller cancels.
+- **Money flow:** commission defaults to 10% of a shop's item total (delivery fees stay with Lazaada). An
+  admin sets the platform rate or a shop's own rate (0 to 50%), frozen on each shipment when the order is
+  placed. A shipment is due to the shop once it is DELIVERED and the order is PAID. The admin sends the
+  money outside the app and records it (`POST /admin/payouts`; the amount must equal what is owed, and the
+  shop row is locked so nothing is paid twice). A return or refund after payout is deducted from the next
+  one, so a balance can be negative. Payouts accept hand-recorded (unverified) payments.
+- **Finance:** `GET /admin/finance` totals what was collected, verified, earned, owed, paid and to refund.
+- **Reviews:** only after the product was delivered to that user (`403 NOT_PURCHASED`).
 - **Shops:** a signed-in user applies; an admin approves or suspends. Only approved shops' products are
   visible or buyable. Sellers manage only their own products and shipments.
 - **Photos:** an approved seller asks `POST /seller/uploads` for a five-minute signed PUT link, then the
@@ -125,7 +144,7 @@ Key behaviour:
     returns the Facebook authorize URL. The callback checks the state, exchanges the code with the app
     secret, validates the token with `debug_token` (valid, issued to this app, same user id), then reads
     `id,name,email` with an `appsecret_proof`. Only then does it match by `facebookId`, then by verified
-    email, then create the row. It sets a 30-day HS256 `lz_session` cookie (httpOnly, SameSite=Lax,
+    email, then create the row. It refuses to join by email an account that has an email/password or Google sign-in. It sets a 30-day HS256 `lz_session` cookie (httpOnly, SameSite=Lax,
     Secure in production, keyed from `JWT_SECRET`) and redirects to the web app's `/auth/callback`.
     No Facebook access token is stored, and nothing from the browser is trusted.
   - `GET /auth/providers` reports `{ google, facebook }` from the environment so the UI never shows a
@@ -139,6 +158,7 @@ Key behaviour:
 - **Rate limits:** `middleware/rateLimit.ts` (in-memory fixed window, skipped when `NODE_ENV=test`) is now
   mounted on the auth routes: `/auth/session` 30/min, `/me` 180/min, `/me/preferences` 60/min,
   `/auth/profile` 30/min.
+- On Vercel the app trusts the forwarded visitor address, so limits apply per visitor, per instance.
 - Without `NEON_AUTH_BASE_URL` the shop works but sign-in answers 503.
 - **Admins:** sign up in the app, then run `pnpm make-admin <email>` against that database. An admin
   cannot change their own role (`409 OWN_ROLE`); payment status moves only PENDING → PAID → REFUNDED.
@@ -148,8 +168,8 @@ Key behaviour:
   Admin and review writes bump the version. Redis failures are ignored and Postgres is used. The client
   now disables the offline queue and uses 2s connect/command timeouts, so a missing Redis adds no latency.
 - **Pagination:** cursor based; sorts are relevance, sold, price_asc, price_desc, newest.
-- **Prices and fees:** a cart line keeps the unit price from when it was added, and the order uses that
-  price. Standard shipping is GH₵15 (free if every item ships free), express GH₵35. "Coins" shown on
+- **Prices and fees:** the cart is repriced to the current price, and an order placed with an old price is
+  refused (`409 PRICE_CHANGED`). Standard shipping is GH₵15 (free if every item ships free), express GH₵35. "Coins" shown on
   eligible items are 2% of the price and are display only.
 - **Home and Mall:** the flash sale is the top discounted products with a countdown that rolls every 3
   hours. Trending searches, the GH₵50 voucher, the Mall trust bar and tabs are fixed values.
@@ -165,8 +185,8 @@ Routes: `/`, `/mall`, `/account`, `/messages` (placeholder), `/search`, `/c/:slu
 `/forgot-password`, `/reset-password`, `/verify-email`, `/auth/callback`, `/terms`, `/privacy`,
 `/admin/*`. All but Home are lazy loaded.
 
-Admin screens: overview, orders, users, products, categories, sellers and FX rates. The seller screen
-(Products and Orders tabs) edits its own products inline, moves its own shipments, and can upload a
+Admin screens: overview, orders, users, products, categories, sellers, payouts, finance and FX rates. The seller screen
+(Products, Orders and Earnings tabs) edits its own products inline, moves its own shipments, and can upload a
 product photo through the signed link.
 
 - **Providers:** Query, then Toast, then Auth, then Currency.
@@ -215,8 +235,7 @@ product photo through the signed link.
 - **Visuals:** `HeroFx` animated backdrops, `ScrollReveal` (below-the-fold fade-in), both respect
   reduced motion. `PromoBanners` and `BrandStrip` on Home and Mall are hard-coded content.
 - **MoreProducts:** product grid at the foot of Cart, Account, Wishlist, Orders and Product pages.
-- **Demo fallback (`lib/demo.ts`):** when the API fails, Home and product feeds (not text searches)
-  show made-up GHS products instead of an error.
+- **API failures** show an error; there is no demo catalogue.
 
 ## 7. Seed and daily products
 
@@ -224,7 +243,7 @@ product photo through the signed link.
 - Every generated product gets two variants (`Default` and `Premium`; the second costs 10% more).
 - `pnpm db:seed` **wipes the database**, then creates 1000 products, 31 days of FX history plus two
   fresh rates. It makes no accounts (so it also removes any admins already made with `make-admin`).
-- The `new-arrivals` cron adds 48 products a day and does nothing if run twice.
+- `/internal/new-arrivals` adds 48 demo products; it is no longer scheduled.
 
 ## 8. Run and verify locally
 
@@ -242,14 +261,11 @@ pnpm lint; pnpm typecheck; pnpm test
 pnpm --filter @lazaada/web test:e2e
 ```
 
-Tests: 65 API tests across nine files (storefront/api, admin, Facebook, cron, env, cache, marketplace,
-uploads, web serving), 10 money unit tests (shared), 5 password-policy unit tests (web), and 13
-Playwright tests across five files (auth, admin, checkout, currency, marketplace). Facebook
-(`facebook.test.ts`) covers the unconfigured provider, start URL + state cookie, mismatched state,
-cancelled authorization, account creation and session acceptance, no duplicate on repeat, logout
-clearing the cookie, and a forged cookie rejected — against a stand-in Graph server. The auth file has
-8 tests: register/sign out/sign in, duplicate email, wrong password, email verification, password
-reset, guest redirect with `next`, off-site `next` rejection, and form validation.
+Tests: 85 API tests across twelve files, 10 money unit tests (shared), 5 password-policy unit tests
+(web), and 14 Playwright tests across five files (auth, admin, checkout, currency, marketplace). The
+marketplace end-to-end test follows one shop from application to payout. The first test in
+`admin.spec.ts` fails locally (a new product is missing from search) but passed in CI; not investigated.
+Run tests against the Docker database only: `.env.local` points at the live database.
 Tests and CI use `scripts/fake-neon-auth.mjs`, an in-memory stand-in, never the real Neon Auth. It now
 also supports verification OTP, password-reset OTP and `update-user`. Addresses ending
 `@unverified.test` require verification; the stand-in accepts the code `123456` for both verify and
@@ -264,7 +280,7 @@ Auth URL. Playwright's expect timeout is 15s.
 
 - GitHub: https://github.com/Ericlyfe2/Lazada (branch `main`). Vercel redeploys on push.
 - `vercel.json`: one service, `app`, rooted at `packages/api` (Express). The build puts the web app in
-  `packages/api/public` and runs `prisma generate`. Daily crons at 06:00 (rates) and 07:00 (new products).
+  `packages/api/public` and runs `prisma generate`. One daily cron at 06:00 (rates).
 - Vercel Hobby only allows daily crons.
 - Required variable: `DATABASE_URL`. Needed to sign in: `NEON_AUTH_BASE_URL` (also read at build time),
   and `VITE_NEON_AUTH_URL` for the web build. Facebook Login needs `FACEBOOK_APP_ID` and
@@ -276,9 +292,8 @@ Auth URL. Playwright's expect timeout is 15s.
 - State: the Neon database is migrated and loaded, `DATABASE_URL` and the `S3_*` values are set on
   Vercel, and the live site serves the API and web app (checked 2026-12-07). Sign-up, checkout and a
   real photo upload have not been tried on the live site yet.
-- All auth, verification and CI work is committed and pushed on `main` (latest `63178f8`). GitHub
-  Actions and Vercel CI passed on `e8b9654`. The `auth_profile` and `facebook_auth` migrations are
-  applied to Neon.
+- `main` is at `3b9e409` (PR #9), deployed and healthy on 2026-12-08. Neon Auth no longer requires or
+  sends email verification.
   Google sign-in still needs the provider configured in Neon Auth (a Google client id/secret);
   Facebook sign-in needs a Meta app id and secret plus its redirect URI registered. Until then the UI
   hides the Facebook button and the Google button fails at the redirect.
@@ -295,16 +310,19 @@ Auth URL. Playwright's expect timeout is 15s.
 
 **Open, found by reading the code on 2026-12-08 (not reproduced or tested)**
 
-4. **Facebook account linking: fixed 2026-12-08.** The API no longer creates a shop
-   account for an unverified email, so Facebook cannot join an account someone else registered.
-5. **Rate limits shared by everyone on Vercel: fixed 2026-12-08**. The app now trusts
-   Vercel's forwarded address. Counts are still held in memory, separately in each instance.
-6. **Anyone signed in can review any product**, with no purchase check. A review for a product id that
-   does not exist would give a 500. The web app has no form to write a review.
-7. **Old cart prices are honoured.** A price change after an item is added does not reach that cart.
-8. Smaller: merging a guest cart at sign-in does not re-check stock (checkout still refuses to oversell);
-   `updateProduct` changes stock outside the same transaction as the other fields; search results beyond
-   2000 matches are dropped before filtering and sorting.
+4. **Facebook account linking: fixed.** Facebook does not join an account that has its own sign-in.
+5. **Rate limits shared by everyone on Vercel: fixed.** Counts are still held in memory in each instance.
+6. **Reviews without a purchase: fixed.**
+7. **Old cart prices honoured: fixed.**
+8. Guest cart stock check and split stock edit: **fixed.** Still open: search results beyond 2000 matches
+   are dropped before filtering and sorting.
+
+**Open on the marketplace side**
+
+- No payment provider, so no payment is ever verified and no money moves through the app.
+- Only a whole-order refund can be recorded, not a partial one.
+- Checkout has not been load-tested. Signed-in finance screens have not been tried on the live site.
+- Email addresses are not verified, so someone can register with an address they do not own.
 
 **Current work**
 
@@ -331,20 +349,17 @@ Auth URL. Playwright's expect timeout is 15s.
 
 **Smaller**
 
-- The demo fallback hides real API failures, ignores the selected currency and category, and its
-  products cannot be opened or added to the cart.
-- Mall, Product, Cart and Orders have no demo fallback of their own and still show errors without an API.
 - Neon Auth: the browser flow has not been tried on screen against real Neon with this new UI. Its
   session cookie is third-party, so some browsers may block it. Production needs the site added as a
   trusted domain and custom email (SMTP) for verification and reset codes to be delivered.
 - Locally the API reads `packages/api/.env` in preference to the root `.env`; both need the Auth URL.
-- No online payment capture, seller payouts, or email notices. The admin and seller forms only handle
+- No online payment capture or email notices. The admin and seller forms only handle
   one variant per product; there is no per-variant stock editor. A suspended shop's open orders must be
   handled by an admin.
 - A comment in `jobs/fetchRates.ts` says rates go stale after 24h; the real window is 36h
   (`modules/currency/service.ts`). The README now documents the auth screens and the 1000-product seed.
 - `esbuild` is still a dev dependency of the API although the bundle step was removed.
-- The demo fallback, banners and extra product grids pass CI, but have not been looked at in a browser.
+- The banners and extra product grids pass CI, but have not been looked at in a browser.
 - The `.npmrc` (`node-linker=hoisted`) fix for Vercel's missing `@prisma/client` is confirmed by the
   green CI run and the working live deploy.
 - **`pnpm build` is broken for the API** (confirmed 2026-12-07): the script points at a missing
@@ -356,7 +371,7 @@ Auth URL. Playwright's expect timeout is 15s.
 - The CI seed step comment says "demo accounts"; the seed creates no accounts.
 - `recordRate` has a redundant `rateScaled === RATE_SCALE * 0n` clause (always `0n`); the `<= 0n`
   check already covers it.
-- Password reset and verification use 6-digit OTP codes delivered by Neon Auth email. Without SMTP
+- Password reset uses 6-digit OTP codes delivered by Neon Auth email. Without SMTP
   configured in Neon, these screens will submit codes that never arrive.
 
 ---
@@ -772,3 +787,33 @@ Branch `fix-commission-input`.
 - Fix (`AdminFinance.tsx`): accepts "12.5", "12,5" and "12.5%"; other input is refused before the request with "Enter a rate between 0 and 50, with up to two decimals."
 - Browser check added to `e2e/marketplace.spec.ts`; it failed before the fix and passes after. Lint and typecheck pass. Other tests were not rerun.
 - Not committed or shipped.
+
+### 2026-12-08 — commission input fix shipped
+- PR #9 merged as 3b9e409; Vercel production deployment succeeded, `/health` 200. No migration needed.
+- GitHub checks were still pending at merge. The signed-in Finance tab was not tried on the live site. These notes are not committed yet.
+
+### 2026-12-08 — project re-read, explanation brought up to date
+- The user asked again for this file. Part 1 described the project before payouts, finance, the review
+  and price rules and the removal of email verification; those parts are corrected.
+- Checked against the file list, the payout, finance and admin operation code, the two newest
+  migrations and the test counts. Other sections were reread but not rechecked line by line against code.
+- No code changed. Not committed.
+
+### 2026-12-08 — code audit against the owner's roadmap
+- Report: `docs/lazaada-audit-2026-12-08.md` (what works, what is missing, suggested order).
+- Local: lint, typecheck, 100 unit/API tests pass; 13/14 browser tests (known `admin.spec.ts` failure).
+- Live database, read only: 16 test admin accounts, 944 buyable demo products with no owner, daily cron
+  adds more demo products.
+- No product code or live data changed; the temporary probe test was deleted. Not committed.
+
+### 2026-12-08 — live cleanup plan prepared
+- Added to the audit report. Read-only counts; nothing run. Waiting for the owner's approval.
+
+### 2026-12-08 — live cleanup run (approved by the owner)
+- Removed admin rights from 16 test accounts (1 admin remains), archived all 948 active products,
+  suspended 4 test shops. Nothing deleted. The live product list now returns empty.
+- No Neon restore branch: the project is at its branch limit. The affected ids are in
+  `docs/lazaada-cleanup-undo-2026-12-08.json`, kept locally and not committed (public repository).
+- Branch `remove-demo-products`: removed the demo-product cron and the demo catalogue fallback. New
+  outage test failed before and passes after; lint and typecheck pass; 14/15 browser tests (known
+  `admin.spec.ts` failure).

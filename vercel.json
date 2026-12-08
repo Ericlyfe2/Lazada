@@ -11,10 +11,6 @@
     {
       "path": "/api/v1/internal/fx-refresh",
       "schedule": "0 6 * * *"
-    },
-    {
-      "path": "/api/v1/internal/new-arrivals",
-      "schedule": "0 7 * * *"
     }
   ],
   "rewrites": [

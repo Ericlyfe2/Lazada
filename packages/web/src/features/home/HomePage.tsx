@@ -3,7 +3,6 @@ import { Link, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { HomePayload } from "@lazaada/shared";
 import { api } from "../../lib/api";
-import { demoHome } from "../../lib/demo";
 import { takeEarly } from "../../lib/early";
 import { useAuth } from "../../providers/AuthProvider";
 import { useCurrency } from "../../providers/CurrencyProvider";
@@ -25,7 +24,7 @@ export function HomePage() {
   const qc = useQueryClient();
   const [q, setQ] = useState("");
   const [scrolled, setScrolled] = useState(false);
-  const home = useQuery({ queryKey: ["home", currency], queryFn: () => (takeEarly<HomePayload>("home", currency)?.catch(() => api<HomePayload>("/home?limit=1")) ?? api<HomePayload>("/home?limit=1")).catch(() => demoHome()) });
+  const home = useQuery({ queryKey: ["home", currency], queryFn: () => (takeEarly<HomePayload>("home", currency)?.catch(() => api<HomePayload>("/home?limit=1")) ?? api<HomePayload>("/home?limit=1")) });
 
   useEffect(() => {
     const on = () => setScrolled(window.scrollY > 40);
