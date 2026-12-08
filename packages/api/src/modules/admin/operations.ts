@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { OrderStatus, type Prisma } from "@prisma/client";
-import { can, decimalToMinor, type AdminRole, adminUserPatchSchema, paymentPatchSchema, payoutCreateSchema, refundCreateSchema, commissionSchema, shopCommissionSchema, shipmentPatchSchema, type AdminActivityEntry, type AdminOrder, type AdminOverview, type AdminUser } from "@lazaada/shared";
+import { can, decimalToMinor, type AdminRole, adminListQuerySchema, adminUserPatchSchema, paymentPatchSchema, payoutCreateSchema, refundCreateSchema, commissionSchema, shopCommissionSchema, shipmentPatchSchema, type AdminActivityEntry, type AdminOrder, type AdminOverview, type AdminUser } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { bumpFeedVersion } from "../../db/redis.js";
 import { AppError, param, parse, requireUser } from "../../lib/errors.js";
@@ -74,8 +74,16 @@ const loadOrder = async (id: string) => toAdminOrder(await prisma.order.findUniq
 
 operationsRouter.get("/orders", requirePermission("orders:view"), async (req, res) => {
   const status = Object.values(OrderStatus).find((s) => s === req.query["status"]);
-  const rows = await prisma.order.findMany({ where: status ? { status } : {}, orderBy: { placedAt: "desc" }, take: 100, include: orderInclude });
-  res.json({ items: rows.map(toAdminOrder) });
+  const { q, page, take = 25 } = parse(adminListQuerySchema, req.query);
+  const where: Prisma.OrderWhereInput = {
+    ...(status ? { status } : {}),
+    ...(q ? { OR: [{ id: { contains: q, mode: "insensitive" } }, { user: { email: { contains: q, mode: "insensitive" } } }] } : {}),
+  };
+  const [total, rows] = await Promise.all([
+    prisma.order.count({ where }),
+    prisma.order.findMany({ where, orderBy: [{ placedAt: "desc" }, { id: "asc" }], skip: (page - 1) * take, take, include: orderInclude }),
+  ]);
+  res.json({ items: rows.map(toAdminOrder), total, page, take });
 });
 
 operationsRouter.patch("/shipments/:id", requirePermission("orders:manage"), async (req, res) => {
@@ -118,14 +126,13 @@ const toAdminUser = (u: Prisma.UserGetPayload<{ include: typeof userInclude }>):
 });
 
 operationsRouter.get("/users", requirePermission("customers:view"), async (req, res) => {
-  const q = typeof req.query["q"] === "string" ? req.query["q"].trim() : "";
-  const rows = await prisma.user.findMany({
-    where: q ? { email: { contains: q, mode: "insensitive" } } : {},
-    orderBy: { createdAt: "desc" },
-    take: 100,
-    include: userInclude,
-  });
-  res.json({ items: rows.map(toAdminUser) });
+  const { q, page, take = 25 } = parse(adminListQuerySchema, req.query);
+  const where: Prisma.UserWhereInput = q ? { email: { contains: q, mode: "insensitive" } } : {};
+  const [total, rows] = await Promise.all([
+    prisma.user.count({ where }),
+    prisma.user.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "asc" }], skip: (page - 1) * take, take, include: userInclude }),
+  ]);
+  res.json({ items: rows.map(toAdminUser), total, page, take });
 });
 
 operationsRouter.patch("/users/:id", requirePermission("admins:manage"), async (req, res) => {

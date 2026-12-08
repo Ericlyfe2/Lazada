@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 
 export function useAdminList<T>(path: string, params = "") {
@@ -13,4 +14,16 @@ export function useAdminMutations(path: string) {
     create: useMutation({ mutationFn: (body: Record<string, unknown>) => api(`/admin/${path}`, { method: "POST", body }), onSuccess: done }),
     remove: useMutation({ mutationFn: (id: string) => api(`/admin/${path}/${id}`, { method: "DELETE" }), onSuccess: done }),
   };
+}
+
+export interface Page<T> { items: T[]; total: number; page: number; take: number }
+
+/** One server page of a list. Changing the search or a filter goes back to page one. */
+export function usePagedList<T>(path: string, filters: Record<string, string>) {
+  const base = new URLSearchParams(Object.entries(filters).filter(([, v]) => v)).toString();
+  const [at, setAt] = useState({ base, page: 1 });
+  const page = at.base === base ? at.page : 1;
+  const query = `?${base}${base ? "&" : ""}page=${page}`;
+  const list = useQuery({ queryKey: ["admin", path, query], queryFn: () => api<Page<T>>(`/admin/${path}${query}`), placeholderData: keepPreviousData });
+  return { ...list, setPage: (next: number) => setAt({ base, page: next }) };
 }

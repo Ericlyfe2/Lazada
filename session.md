@@ -981,3 +981,17 @@ Branch `overview-figures`, on top of the three unpushed commits on `refund-recor
 - Owner approved shipping. Still missing from the enterprise document: charts and date ranges, dark mode,
   global search, notifications, product moderation, customer management, returns, marketing, delivery zones,
   a payment provider, and server paging for most lists. Wide tables still scroll sideways on phones.
+
+### 2026-12-08 — new admin look shipped
+- [PR #16](https://github.com/Ericlyfe2/Lazada/pull/16) merged (`e5f67fc`); production deploy succeeded, `/health` 200. Merged with the
+  Vercel preview status still pending; the test checks had passed. No migration.
+- The signed-in admin screens were not opened on the live site.
+
+### 2026-12-08 — paging and search for admin lists (not shipped)
+- Branch `admin-list-paging`: orders, products and accounts are paged by the server with a total (25, 50 and
+  25 a page; 200 at most). Orders can now be searched by customer email or order id. Before this, the
+  screens silently stopped at 100 orders, 200 products and 100 accounts.
+- Shops are not paged: the product form needs the whole list for its seller menu.
+- New tests failed before and pass after. Lint, typecheck, 146 unit/API tests pass; browser tests 14/15
+  (known `admin.spec.ts` failure). Paging was also checked in a browser at phone size.
+- No migration. Owner approved shipping.

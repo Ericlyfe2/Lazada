@@ -4,6 +4,7 @@ import {
   adminCategoryCreateSchema,
   adminCategoryPatchSchema,
   adminFxCreateSchema,
+  adminListQuerySchema,
   adminProductCreateSchema,
   adminProductPatchSchema,
   adminSellerCreateSchema,
@@ -19,7 +20,7 @@ import { AppError, param, parse } from "../../lib/errors.js";
 import { requirePermission } from "../../middleware/admin.js";
 import { recordRate } from "../currency/service.js";
 import { bumpFeedVersion } from "../../db/redis.js";
-import { createProduct, listAdminProducts, slugify, suffix, updateProduct } from "../catalog/products.js";
+import { countAdminProducts, createProduct, listAdminProducts, slugify, suffix, updateProduct } from "../catalog/products.js";
 import { operationsRouter } from "./operations.js";
 import { paymentsRouter } from "./payments.js";
 
@@ -36,8 +37,9 @@ function notFoundOn(err: unknown, code: string, message: string): never {
 
 // ---------- products ----------
 adminRouter.get("/products", requirePermission("products:view"), async (req, res) => {
-  const q = typeof req.query["q"] === "string" ? req.query["q"].trim() : "";
-  res.json({ items: await listAdminProducts(q) });
+  const { q, page, take = 50 } = parse(adminListQuerySchema, req.query);
+  const [items, total] = await Promise.all([listAdminProducts(q, undefined, page, take), countAdminProducts(q)]);
+  res.json({ items, total, page, take });
 });
 
 adminRouter.post("/products", requirePermission("products:manage"), async (req, res) => {

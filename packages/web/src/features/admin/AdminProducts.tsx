@@ -1,14 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { AdminCategory, AdminProduct, AdminSeller } from "@lazaada/shared";
 import { ErrorCard } from "../../components/ui/States";
-import { SelectCell, Table, TextCell, ToggleCell, inputCls } from "./cells";
-import { useAdminList, useAdminMutations } from "./hooks";
+import { Pager, SelectCell, Table, TextCell, ToggleCell, inputCls } from "./cells";
+import { useAdminList, useAdminMutations, usePagedList } from "./hooks";
 
 const STATUS = ["ACTIVE", "DRAFT", "ARCHIVED"].map((s) => ({ value: s, label: s.toLowerCase() }));
 
 export function AdminProducts() {
   const [q, setQ] = useState("");
-  const list = useAdminList<AdminProduct>("products", q ? `?q=${encodeURIComponent(q)}` : "");
+  const list = usePagedList<AdminProduct>("products", { q: q.trim() });
   const cats = useAdminList<AdminCategory>("categories");
   const sellers = useAdminList<AdminSeller>("sellers");
   const { patch, create } = useAdminMutations("products");
@@ -76,6 +76,7 @@ export function AdminProducts() {
       ) : (
         <div className="skeleton h-40 rounded-card" aria-hidden="true" />
       )}
+      <Pager data={list.data} noun="products" onPage={list.setPage} />
       <p className="t-meta text-ink-400">Prices are base GH₵ amounts. Other currencies are converted for display only.</p>
     </>
   );

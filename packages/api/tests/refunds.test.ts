@@ -52,7 +52,7 @@ const cancel = async (orderId: string, i: number) => {
   await admin("patch", `/admin/shipments/${s.id}`).send({ status: "CANCELLED" }).expect(200);
 };
 const view = async (orderId: string) =>
-  (await admin("get", "/admin/orders").expect(200)).body.items.find((o: { id: string }) => o.id === orderId);
+  (await admin("get", `/admin/orders?q=${orderId}`).expect(200)).body.items.find((o: { id: string }) => o.id === orderId);
 const refund = (orderId: string, amount: string, reference = ref()) => admin("post", `/admin/orders/${orderId}/refunds`).send({ amount, reference });
 
 describe("payment references and refunds", () => {

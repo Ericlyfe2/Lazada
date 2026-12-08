@@ -29,15 +29,23 @@ function toAdminProduct(p: Prisma.ProductGetPayload<{ include: typeof withStock 
   };
 }
 
-export async function listAdminProducts(q: string, sellerId?: string): Promise<AdminProduct[]> {
+const productWhere = (q: string, sellerId?: string) => ({
+  ...(q ? { title: { contains: q, mode: "insensitive" as const } } : {}),
+  ...(sellerId ? { sellerId } : {}),
+});
+
+export async function listAdminProducts(q: string, sellerId?: string, page = 1, take = 200): Promise<AdminProduct[]> {
   const rows = await prisma.product.findMany({
-    where: { ...(q ? { title: { contains: q, mode: "insensitive" } } : {}), ...(sellerId ? { sellerId } : {}) },
+    where: productWhere(q, sellerId),
     orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-    take: 200,
+    skip: (page - 1) * take,
+    take,
     include: withStock,
   });
   return rows.map(toAdminProduct);
 }
+
+export const countAdminProducts = (q: string) => prisma.product.count({ where: productWhere(q) });
 
 interface NewProduct {
   title: string;
