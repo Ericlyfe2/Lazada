@@ -7,6 +7,8 @@ import { inputCls } from "./cells";
 import { useAdminList } from "./hooks";
 
 const FILTERS = ["", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED", "RETURNED"];
+/** Colour says how far along an order is; the word is always shown too. */
+const TONE: Record<string, string> = { PROCESSING: "bg-[#fff1c2] text-[#6b4e00]", SHIPPED: "bg-[#dcebff] text-[#0b4a99]", DELIVERED: "bg-[#d9f3e5] text-[#0b6b3c]" };
 const NEXT: Record<string, string[]> = { PROCESSING: ["SHIPPED", "CANCELLED"], SHIPPED: ["DELIVERED", "RETURNED"], DELIVERED: ["RETURNED"] };
 
 export function AdminOrders() {
@@ -42,7 +44,7 @@ export function AdminOrders() {
           <li key={o.id} className="rounded-card bg-surface p-3">
             <div className="flex justify-between gap-2">
               <span className="t-body truncate font-semibold">{o.email}</span>
-              <span className="t-badge rounded-badge bg-pink-soft px-1.5 py-0.5 text-pink">{o.status}</span>
+              <span className={`t-badge self-start rounded-badge px-1.5 py-0.5 ${TONE[o.status] ?? "bg-surface-alt text-ink-600"}`}>{o.status}</span>
             </div>
             <p className="t-meta text-ink-600">{new Date(o.placedAt).toLocaleString()} · GH₵ {o.total}</p>
             {o.payment ? (

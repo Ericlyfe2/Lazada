@@ -18,6 +18,12 @@ async function newUser(browser: Browser, who: string): Promise<Page> {
   return page;
 }
 
+/** The tests run at phone size, where the admin sections sit in a drawer. */
+async function openSection(page: Page, name: string) {
+  await page.getByRole("button", { name: "Admin menu" }).click();
+  await page.getByRole("navigation", { name: "Admin sections" }).getByRole("link", { name, exact: true }).click();
+}
+
 test("a shop is applied for, approved, sells an item and fulfils the order", async ({ browser }) => {
   test.setTimeout(120_000);
   const shop = `E2E Shop ${stamp}`;
@@ -37,7 +43,7 @@ test("a shop is applied for, approved, sells an item and fulfils the order", asy
   execSync(`pnpm --workspace-root make-admin ${email("boss")}`);
   await admin.goto("/admin");
   await expect(admin.getByText("Shops waiting")).toBeVisible();
-  await admin.getByRole("link", { name: "Sellers" }).click();
+  await openSection(admin, "Sellers");
   // rejected with a reason, corrected, then approved
   admin.once("dialog", (d) => void d.accept("Phone does not answer"));
   await admin.getByLabel(`status of ${shop}`).selectOption("REJECTED");
@@ -96,19 +102,19 @@ test("a shop is applied for, approved, sells an item and fulfils the order", asy
   // delivered and paid for, so Lazaada now owes the shop the price less 10%
   await seller.getByRole("button", { name: "Mark delivered" }).click();
   await expect(seller.getByRole("button", { name: "Mark delivered" })).toHaveCount(0);
-  await admin.getByRole("link", { name: "Orders", exact: true }).click();
+  await openSection(admin, "Orders");
   admin.once("dialog", (d) => void d.accept(`MOMO-IN-${stamp}`));
   await admin.getByRole("listitem").filter({ hasText: email("shopper") }).getByRole("button", { name: "Mark paid" }).click();
   await expect(admin.getByText(`MOMO-IN-${stamp}`)).toBeVisible();
 
-  await admin.getByRole("link", { name: "Payouts" }).click();
+  await openSection(admin, "Payouts");
   const owed = admin.getByRole("row").filter({ hasText: shop });
   await expect(owed).toContainText("22.50");
   admin.once("dialog", (d) => void d.accept(`MOMO-OUT-${stamp}`));
   await owed.getByRole("button", { name: "Record payout" }).click();
   await expect(admin.getByRole("row").filter({ hasText: `MOMO-OUT-${stamp}` })).toContainText("22.50");
 
-  await admin.getByRole("link", { name: "Finance" }).click();
+  await openSection(admin, "Finance");
   await expect(admin.getByRole("row").filter({ hasText: shop }).filter({ hasText: "unverified" })).toContainText("2.50 (10%)");
 
   // a rate typed the way people type it; only this shop's, so other tests keep the platform rate
@@ -120,14 +126,14 @@ test("a shop is applied for, approved, sells an item and fulfils the order", asy
   await admin.keyboard.press("Enter");
   await expect(admin.getByRole("button", { name: `Edit commission of ${shop}` })).toHaveText("12.5");
 
-  await admin.getByRole("link", { name: "Activity" }).click();
+  await openSection(admin, "Activity");
   await expect(admin.getByRole("row").filter({ hasText: "POST /payouts" }).first()).toContainText("Done");
 
   await seller.getByRole("tab", { name: "Earnings" }).click();
   await expect(seller.getByText(`MOMO-OUT-${stamp}`)).toBeVisible();
 
   // the customer sends it back: the admin refunds exactly what is owed, with a reference
-  await admin.getByRole("link", { name: "Orders" }).click();
+  await openSection(admin, "Orders");
   const card = admin.getByRole("listitem").filter({ hasText: email("shopper") }).first();
   await card.getByRole("combobox", { name: `shipment from ${shop}` }).selectOption("RETURNED");
   admin.once("dialog", (d) => void d.accept(`REFUND-${stamp}`));

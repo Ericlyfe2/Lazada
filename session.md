@@ -959,3 +959,25 @@ Branch `overview-figures`, on top of the three unpushed commits on `refund-recor
   Not committed.
 - Owner approved: PR #14 merged (`0ffb6d7`). Production deploy succeeded, `/health` returns 200, and the one
   live admin is `SUPER_ADMIN`. The new admin screens were not opened on the live site.
+
+### 2026-12-08 — shop fix shipped; admin sidebar built (not shipped)
+- [PR #15](https://github.com/Ericlyfe2/Lazada/pull/15) merged (`0b9ee06`); production deploy succeeded, `/health` 200.
+- Branch `admin-sidebar`: sections grouped in a sidebar on wide screens and in a drawer on phones (native
+  `<dialog>`, closes on Escape, on choosing a section and when the window widens); header names the section.
+  The slide animation is off for reduced motion. Seen in screenshots at phone and desktop size.
+- Lint and typecheck pass. Browser tests: 14/15; `admin.spec.ts` still fails at its known GBP search step,
+  after the new sidebar steps pass.
+- Not in this change: server pagination, search and sorting for the shop, product, order and account lists.
+
+### 2026-12-08 — admin look and moving background (not shipped)
+- Branch `admin-sidebar`, admin area only; the storefront is unchanged.
+- New `AdminBackdrop.tsx`: a woven kente-like pattern and pink, gold and green colour pools that move slowly.
+  All of it stops for people who ask for reduced motion.
+- Overview rebuilt: one money panel, "Needs your attention", marketplace totals, recent changes in plain
+  English. Order statuses are colour-coded as well as named. Cards, tables and inputs restyled.
+- Screenshots reviewed at phone and desktop size; no console errors or sideways page scroll.
+- Lint, typecheck and 141 unit/API tests pass (117 API, 19 shared, 5 web). Browser tests 14/15:
+  `admin.spec.ts` still fails at its known GBP storefront step.
+- Owner approved shipping. Still missing from the enterprise document: charts and date ranges, dark mode,
+  global search, notifications, product moderation, customer management, returns, marketing, delivery zones,
+  a payment provider, and server paging for most lists. Wide tables still scroll sideways on phones.
