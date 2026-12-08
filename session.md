@@ -595,3 +595,4 @@ Managed Better Auth does not support Facebook, so Facebook was built in this API
 - Fix: cache operations wait (max 500 ms) for the client to be ready via a memoised `connect()` promise before issuing commands; `startRedis()` still starts the connection at boot, and an unreachable Redis still falls back fast.
 - Verified: a delayed-proxy probe showed the old code's `cacheSet` then `cacheGet` returned `null`, while the new code returned the stored value. `tests/cache.test.ts` passed 4/4 against Neon + local Redis. `turbo run typecheck` 3/3 and `pnpm lint` passed.
 - Note: the full API suite against the remote Neon DB hit two unrelated 30 s timeouts (`cron.test.ts`, `marketplace.test.ts`) from network latency; CI runs those against a local Postgres.
+- Pushed the fix to `main` as `e8b9654`; GitHub Actions run `48041641563` passed (lint, typecheck, test, e2e) and Vercel CI run `7rhlO6JKDqLyesS6bOGlGj5I` succeeded on the same commit.
