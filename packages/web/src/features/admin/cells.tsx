@@ -124,3 +124,17 @@ export function Table({ head, children, caption }: { head: string[]; children: R
 }
 
 export const inputCls = "t-body rounded-badge border border-hairline px-2 py-1.5";
+
+export function Pager({ data, noun, onPage }: { data: { total: number; page: number; take: number } | undefined; noun: string; onPage: (page: number) => void }) {
+  if (!data) return null;
+  const { total, page, take } = data;
+  const first = total === 0 ? 0 : (page - 1) * take + 1;
+  const button = "t-body rounded-pill border border-hairline bg-surface px-4 py-1.5 disabled:opacity-50";
+  return (
+    <nav aria-label={`${noun} pages`} className="flex flex-wrap items-center justify-end gap-2">
+      <p className="t-meta mr-auto rounded-badge bg-surface px-2 py-1 text-ink-600" aria-live="polite">{first}–{Math.min(page * take, total)} of {total} {noun}</p>
+      <button type="button" disabled={page <= 1} onClick={() => onPage(page - 1)} className={button}>Previous</button>
+      <button type="button" disabled={page * take >= total} onClick={() => onPage(page + 1)} className={button}>Next</button>
+    </nav>
+  );
+}

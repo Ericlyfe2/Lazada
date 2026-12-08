@@ -117,3 +117,10 @@ export const adminUserPatchSchema = z
   .refine((v) => v.isAdmin !== undefined || v.role !== undefined, { message: "Send isAdmin or role" })
   .refine((v) => v.isAdmin !== true || v.role !== undefined, { message: "Choose a role for an admin", path: ["role"] })
   .refine((v) => v.isAdmin !== false || v.role === undefined, { message: "Turn access off instead of setting a role", path: ["isAdmin"] });
+
+/** Search and paging for the admin lists. Each route picks its own page size when none is asked for. */
+export const adminListQuerySchema = z.object({
+  q: z.string().trim().max(100).default(""),
+  page: z.coerce.number().int().min(1).default(1),
+  take: z.coerce.number().int().min(1).max(200).optional(),
+});

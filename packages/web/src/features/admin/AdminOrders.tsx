@@ -3,8 +3,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { AdminOrder } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { ErrorCard } from "../../components/ui/States";
-import { inputCls } from "./cells";
-import { useAdminList } from "./hooks";
+import { Pager, inputCls } from "./cells";
+import { usePagedList } from "./hooks";
 
 const FILTERS = ["", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED", "RETURNED"];
 /** Colour says how far along an order is; the word is always shown too. */
@@ -14,7 +14,8 @@ const NEXT: Record<string, string[]> = { PROCESSING: ["SHIPPED", "CANCELLED"], S
 export function AdminOrders() {
   const qc = useQueryClient();
   const [status, setStatus] = useState("");
-  const list = useAdminList<AdminOrder>("orders", status ? `?status=${status}` : "");
+  const [q, setQ] = useState("");
+  const list = usePagedList<AdminOrder>("orders", { status, q: q.trim() });
   const change = useMutation({
     mutationFn: (v: { path: string; body: object; method?: "POST" }) => api(`/admin/${v.path}`, { method: v.method ?? "PATCH", body: v.body }),
     onSettled: () => qc.invalidateQueries({ queryKey: ["admin"] }),
@@ -33,6 +34,7 @@ export function AdminOrders() {
 
   return (
     <>
+      <input aria-label="Search orders" placeholder="Search by customer email or order id…" value={q} onChange={(e) => setQ(e.target.value)} className={`${inputCls} w-full bg-surface`} />
       <select aria-label="Filter orders by status" value={status} onChange={(e) => setStatus(e.target.value)} className={`${inputCls} w-full bg-surface`}>
         {FILTERS.map((f) => <option key={f} value={f}>{f ? f.toLowerCase() : "all orders"}</option>)}
       </select>
@@ -74,6 +76,7 @@ export function AdminOrders() {
           </li>
         ))}
       </ul>
+      <Pager data={list.data} noun="orders" onPage={list.setPage} />
     </>
   );
 }
