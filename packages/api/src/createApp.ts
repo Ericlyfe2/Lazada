@@ -6,6 +6,7 @@ import { env, envProblems } from "./config/env.js";
 import { mountWeb } from "./lib/web.js";
 import { currencyMiddleware } from "./middleware/currency.js";
 import { requireAdmin } from "./middleware/admin.js";
+import { auditAdmin } from "./middleware/audit.js";
 import { adminRouter } from "./modules/admin/router.js";
 import { optionalAuth } from "./middleware/auth.js";
 import { errorHandler, notFound } from "./middleware/error.js";
@@ -46,7 +47,7 @@ export function createApp(): Express {
   api.use(optionalAuth);
   api.use(currencyMiddleware);
   api.use(currencyRouter, productsRouter, homeRouter, authRouter, facebookRouter, cartRouter, ordersRouter, wishlistRouter, sellerRouter);
-  api.use("/admin", requireAdmin, adminRouter);
+  api.use("/admin", requireAdmin, auditAdmin, adminRouter);
   app.use("/api/v1", api);
 
   mountWeb(app);

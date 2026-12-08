@@ -103,6 +103,9 @@ test("a shop is applied for, approved, sells an item and fulfils the order", asy
   await admin.keyboard.press("Enter");
   await expect(admin.getByRole("button", { name: `Edit commission of ${shop}` })).toHaveText("12.5");
 
+  await admin.getByRole("link", { name: "Activity" }).click();
+  await expect(admin.getByRole("row").filter({ hasText: "POST /payouts" }).first()).toContainText("Done");
+
   await seller.getByRole("tab", { name: "Earnings" }).click();
   await expect(seller.getByText(`MOMO-OUT-${stamp}`)).toBeVisible();
 });
