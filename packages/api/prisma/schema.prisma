@@ -99,6 +99,7 @@ model Seller {
   owner     User?        @relation(fields: [ownerId], references: [id], onDelete: SetNull)
   createdAt DateTime     @default(now()) @map("created_at")
   shipments Shipment[]
+  payouts   Payout[]
 
   @@map("sellers")
 }
@@ -271,10 +272,33 @@ model Shipment {
   updatedAt DateTime    @default(now()) @updatedAt @map("updated_at")
   order     Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
   seller    Seller      @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  // frozen when the order is placed
+  commissionBps    Int     @default(1000) @map("commission_bps")
+  commissionMinor  BigInt  @default(0) @map("commission_minor")
+  payoutId         String? @map("payout_id") // paid to the shop in this payout
+  reversalPayoutId String? @map("reversal_payout_id") // taken back in this later payout
+  payout           Payout? @relation("paid", fields: [payoutId], references: [id])
+  reversalPayout   Payout? @relation("reversed", fields: [reversalPayoutId], references: [id])
 
   @@unique([orderId, sellerId])
   @@index([sellerId, status])
   @@map("shipments")
+}
+
+// One transfer from Lazaada to a shop.
+model Payout {
+  id          String     @id @default(uuid())
+  sellerId    String     @map("seller_id")
+  amountMinor BigInt     @map("amount_minor")
+  reference   String
+  recordedBy  String     @map("recorded_by") // admin user id
+  createdAt   DateTime   @default(now()) @map("created_at")
+  seller      Seller     @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  shipments   Shipment[] @relation("paid")
+  reversals   Shipment[] @relation("reversed")
+
+  @@index([sellerId, createdAt])
+  @@map("payouts")
 }
 
 model Payment {

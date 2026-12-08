@@ -75,4 +75,22 @@ test("a shop is applied for, approved, sells an item and fulfils the order", asy
   await expect(details.getByText(`${shop}: shipped`)).toBeVisible();
   await expect(details.getByText("Mobile Money · to pay on delivery")).toBeVisible();
   await expect(details.getByRole("button", { name: "Cancel order" })).toHaveCount(0);
+
+  // delivered and paid for, so Lazaada now owes the shop the price less 10%
+  await seller.getByRole("button", { name: "Mark delivered" }).click();
+  await expect(seller.getByRole("button", { name: "Mark delivered" })).toHaveCount(0);
+  await admin.getByRole("link", { name: "Orders", exact: true }).click();
+  admin.once("dialog", (d) => void d.accept("MOMO-IN-1"));
+  await admin.getByRole("listitem").filter({ hasText: email("shopper") }).getByRole("button", { name: "Mark paid" }).click();
+  await expect(admin.getByText("MOMO-IN-1")).toBeVisible();
+
+  await admin.getByRole("link", { name: "Payouts" }).click();
+  const owed = admin.getByRole("row").filter({ hasText: shop });
+  await expect(owed).toContainText("22.50");
+  admin.once("dialog", (d) => void d.accept(`MOMO-OUT-${stamp}`));
+  await owed.getByRole("button", { name: "Record payout" }).click();
+  await expect(admin.getByRole("row").filter({ hasText: `MOMO-OUT-${stamp}` })).toContainText("22.50");
+
+  await seller.getByRole("tab", { name: "Earnings" }).click();
+  await expect(seller.getByText(`MOMO-OUT-${stamp}`)).toBeVisible();
 });

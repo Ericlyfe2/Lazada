@@ -72,4 +72,9 @@ export const uploadSchema = z.object({
 });
 export const shipmentPatchSchema = z.object({ status: z.enum(["SHIPPED", "DELIVERED", "CANCELLED", "RETURNED"]) });
 export const paymentPatchSchema = z.object({ status: z.enum(["PAID", "REFUNDED"]), reference: z.string().trim().max(80).optional() });
+export const payoutCreateSchema = z.object({
+  sellerId: z.string().uuid(),
+  amount: z.string().regex(/^\d+\.\d{2}$/),
+  reference: z.string().trim().min(1, "Enter the transfer reference").max(80),
+});
 export const adminUserPatchSchema = z.object({ isAdmin: z.boolean() });

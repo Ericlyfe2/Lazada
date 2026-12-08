@@ -5,6 +5,7 @@ import { bumpFeedVersion } from "../../db/redis.js";
 import { AppError, param, parse, requireUser } from "../../lib/errors.js";
 import { createProduct, dec, listAdminProducts, slugify, suffix, updateProduct } from "../catalog/products.js";
 import { setShipmentStatus } from "../orders/fulfilment.js";
+import { earnings } from "../payouts/service.js";
 import { presignPhotoUpload } from "../uploads/storage.js";
 
 export const sellerRouter = Router();
@@ -84,4 +85,8 @@ sellerRouter.patch("/seller/orders/:id", async (req, res) => {
   await setShipmentStatus(param(req, "id"), status, sellerId);
   await bumpFeedVersion();
   res.json((await shipments(sellerId, param(req, "id")))[0]);
+});
+
+sellerRouter.get("/seller/earnings", async (req, res) => {
+  res.json(await earnings(await myShopId(req)));
 });

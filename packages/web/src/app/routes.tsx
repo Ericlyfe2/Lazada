@@ -58,6 +58,7 @@ export const router = createBrowserRouter([
           { index: true, element: <Navigate to="overview" replace /> },
           { path: "overview", ...lazyPage(() => import("../features/admin/AdminOverview"), "AdminOverview") },
           { path: "orders", ...lazyPage(() => import("../features/admin/AdminOrders"), "AdminOrders") },
+          { path: "payouts", ...lazyPage(() => import("../features/admin/AdminPayouts"), "AdminPayouts") },
           { path: "users", ...lazyPage(() => import("../features/admin/AdminUsers"), "AdminUsers") },
           { path: "products", ...lazyPage(() => import("../features/admin/AdminProducts"), "AdminProducts") },
           { path: "categories", ...lazyPage(() => import("../features/admin/AdminCategories"), "AdminCategories") },

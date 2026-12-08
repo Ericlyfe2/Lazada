@@ -195,3 +195,30 @@ export interface AdminOverview {
   users: number;
   products: number;
 }
+
+export interface PayoutView {
+  id: string;
+  seller: string;
+  /** GHS decimal string. */
+  amount: string;
+  reference: string;
+  createdAt: string;
+}
+
+export interface PayoutOwed {
+  sellerId: string;
+  seller: string;
+  /** GHS decimal string; negative when returns exceed what is due. */
+  owed: string;
+  waiting: string;
+}
+
+export interface Earnings {
+  commissionPercent: number;
+  due: string;
+  waiting: string;
+  deductions: string;
+  owed: string;
+  paid: string;
+  payouts: PayoutView[];
+}

@@ -15,6 +15,7 @@ import { prisma } from "../../db/prisma.js";
 import { AppError, param, parse, requireUser } from "../../lib/errors.js";
 import { bumpFeedVersion } from "../../db/redis.js";
 import { cancelOrder } from "./fulfilment.js";
+import { commissionOn } from "../payouts/service.js";
 
 export const ordersRouter = Router();
 
@@ -108,7 +109,12 @@ ordersRouter.post("/orders", async (req, res) => {
             variantId: i.variantId,
           })),
         },
-        shipments: { create: [...new Set(items.map((i) => i.variant.product.sellerId))].map((sellerId) => ({ sellerId })) },
+        shipments: {
+          create: [...new Set(items.map((i) => i.variant.product.sellerId))].map((sellerId) => ({
+            sellerId,
+            commissionMinor: commissionOn(items.filter((i) => i.variant.product.sellerId === sellerId).reduce((a, i) => a + i.unitPriceMinor * BigInt(i.qty), 0n)),
+          })),
+        },
         payment: { create: { method: body.paymentMethod === "momo" ? "MOMO" : "COD", amountMinor: subtotal + shipping } },
       },
       include: orderInclude,
