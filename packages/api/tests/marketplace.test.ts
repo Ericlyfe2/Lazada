@@ -194,3 +194,23 @@ describe("admin operations", () => {
     expect(await stockOf(product.a.id)).toBe(42);
   });
 });
+
+// Runs after the orders above: the buyer has product a delivered, and product b only in cancelled or undelivered shipments.
+describe("reviews", () => {
+  const review = (who: ReturnType<typeof as>, productId: string) => who("post", "/reviews").send({ productId, rating: 5, body: "Good" });
+
+  it("refuses a review from someone who has not had the product delivered", async () => {
+    expect((await review(buyer2, product.a.id).expect(403)).body.error.code).toBe("NOT_PURCHASED");
+    expect((await review(buyer, product.b.id).expect(403)).body.error.code).toBe("NOT_PURCHASED");
+    expect(await prisma.review.count({ where: { productId: { in: [product.a.id, product.b.id] } } })).toBe(0);
+  });
+
+  it("accepts one review from a buyer whose item was delivered", async () => {
+    await review(buyer, product.a.id).expect(201);
+    expect((await review(buyer, product.a.id).expect(409)).body.error.code).toBe("REVIEW_EXISTS");
+  });
+
+  it("answers 404 for a product that does not exist", async () => {
+    expect((await review(buyer, "00000000-0000-0000-0000-000000000000").expect(404)).body.error.code).toBe("PRODUCT_NOT_FOUND");
+  });
+});
