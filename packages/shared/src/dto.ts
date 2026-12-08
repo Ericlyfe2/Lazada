@@ -183,7 +183,7 @@ export interface AdminOrder {
   status: string;
   placedAt: string;
   total: string;
-  payment: { method: PaymentMethod; status: PaymentStatus; amount: string; reference: string | null } | null;
+  payment: { method: PaymentMethod; status: PaymentStatus; amount: string; reference: string | null; verified: boolean } | null;
   shipments: { id: string; seller: string; status: string }[];
 }
 export interface AdminUser { id: string; email: string; isAdmin: boolean; shop: string | null; orders: number; createdAt: string }
@@ -221,4 +221,16 @@ export interface Earnings {
   owed: string;
   paid: string;
   payouts: PayoutView[];
+}
+
+/** Money fields are GHS decimal strings. */
+export interface Finance {
+  commissionPercent: number;
+  totals: {
+    collected: string; collectedVerified: string; commissionEarned: string; deliveryFees: string;
+    sellerShare: string; paidOut: string; outstanding: string; toRefund: string;
+  };
+  shops: { sellerId: string; seller: string; ownPercent: number | null; outstanding: string; waiting: string; paidOut: string }[];
+  /** Delivered and paid for. */
+  sales: { shipmentId: string; orderId: string; seller: string; placedAt: string; items: string; commissionPercent: number; commission: string; sellerShare: string; verified: boolean }[];
 }

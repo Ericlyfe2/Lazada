@@ -100,6 +100,7 @@ model Seller {
   createdAt DateTime     @default(now()) @map("created_at")
   shipments Shipment[]
   payouts   Payout[]
+  commissionBps Int? @map("commission_bps") // null: the platform rate
 
   @@map("sellers")
 }
@@ -242,6 +243,7 @@ model Order {
   items           OrderItem[]
   shipments       Shipment[]
   payment         Payment?
+  paymentEvents   PaymentEvent[]
 
   @@index([userId, placedAt(sort: Desc)])
   @@map("orders")
@@ -309,6 +311,8 @@ model Payment {
   reference   String?
   paidAt      DateTime?     @map("paid_at")
   updatedAt   DateTime      @default(now()) @updatedAt @map("updated_at")
+  // true only when a payment provider confirmed the money; recording it by hand never does
+  verified    Boolean       @default(false)
   order       Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@map("payments")
@@ -337,4 +341,35 @@ model WishlistItem {
 
   @@id([userId, productId])
   @@map("wishlist_items")
+}
+
+enum PaymentSource {
+  MANUAL
+  PROVIDER
+}
+
+// Append-only history of every payment change.
+model PaymentEvent {
+  id          String        @id @default(uuid())
+  orderId     String        @map("order_id")
+  status      PaymentStatus
+  source      PaymentSource
+  amountMinor BigInt        @map("amount_minor")
+  reference   String? // unique among PAID events (partial index in the migration)
+  recordedBy  String?       @map("recorded_by") // admin user id when MANUAL
+  createdAt   DateTime      @default(now()) @map("created_at")
+  order       Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("payment_events")
+}
+
+// Platform commission; the newest row applies.
+model CommissionRate {
+  id        String   @id @default(uuid())
+  bps       Int
+  setBy     String   @map("set_by")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("commission_rates")
 }

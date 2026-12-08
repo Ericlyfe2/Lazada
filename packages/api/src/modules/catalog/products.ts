@@ -92,13 +92,16 @@ export async function updateProduct(id: string, b: { [K in keyof ProductPatch]: 
   if (b.coinEligible !== undefined) data.coinEligible = b.coinEligible;
   if (b.categoryId !== undefined) data.categoryId = b.categoryId;
   if (b.sellerId !== undefined) data.sellerId = b.sellerId;
-  if (b.stock !== undefined) {
-    const [only, ...more] = current.variants;
-    if (!only || more.length > 0) throw new AppError(409, "HAS_VARIANTS", "This product has several variants; set their stock one by one");
-    await prisma.productVariant.update({ where: { id: only.id }, data: { stock: b.stock } });
+  const [only, ...more] = current.variants;
+  if (b.stock !== undefined && (!only || more.length > 0)) {
+    throw new AppError(409, "HAS_VARIANTS", "This product has several variants; set their stock one by one");
   }
   try {
-    const updated = await prisma.product.update({ where: { id }, data, include: withStock });
+    // one transaction: a rejected edit must not leave the new stock behind
+    const updated = await prisma.$transaction(async (tx) => {
+      if (b.stock !== undefined) await tx.productVariant.update({ where: { id: only!.id }, data: { stock: b.stock } });
+      return tx.product.update({ where: { id }, data, include: withStock });
+    });
     await bumpFeedVersion();
     return toAdminProduct(updated);
   } catch (e) {

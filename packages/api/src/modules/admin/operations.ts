@@ -1,12 +1,13 @@
 import { Router } from "express";
 import { OrderStatus, type Prisma } from "@prisma/client";
-import { adminUserPatchSchema, paymentPatchSchema, payoutCreateSchema, shipmentPatchSchema, type AdminOrder, type AdminOverview, type AdminUser } from "@lazaada/shared";
+import { adminUserPatchSchema, paymentPatchSchema, payoutCreateSchema, commissionSchema, shopCommissionSchema, shipmentPatchSchema, type AdminOrder, type AdminOverview, type AdminUser } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { bumpFeedVersion } from "../../db/redis.js";
 import { AppError, param, parse, requireUser } from "../../lib/errors.js";
 import { dec } from "../catalog/products.js";
 import { setShipmentStatus } from "../orders/fulfilment.js";
 import { listPayouts, owedByShop, recordPayout } from "../payouts/service.js";
+import { finance } from "../payouts/finance.js";
 
 export const operationsRouter = Router();
 const LOW_STOCK = 5;
@@ -38,7 +39,7 @@ const toAdminOrder = (o: Prisma.OrderGetPayload<{ include: typeof orderInclude }
   status: o.status,
   placedAt: o.placedAt.toISOString(),
   total: dec(o.totalMinor),
-  payment: o.payment ? { method: o.payment.method, status: o.payment.status, amount: dec(o.payment.amountMinor), reference: o.payment.reference } : null,
+  payment: o.payment ? { method: o.payment.method, status: o.payment.status, amount: dec(o.payment.amountMinor), reference: o.payment.reference, verified: o.payment.verified } : null,
   shipments: o.shipments.map((s) => ({ id: s.id, seller: s.seller.name, status: s.status })),
 });
 const loadOrder = async (id: string) => toAdminOrder(await prisma.order.findUniqueOrThrow({ where: { id }, include: orderInclude }));
@@ -56,15 +57,27 @@ operationsRouter.patch("/shipments/:id", async (req, res) => {
   res.json(await loadOrder(orderId));
 });
 
+// Records what an admin says happened. It never marks a payment verified: only a provider can.
 operationsRouter.patch("/orders/:id/payment", async (req, res) => {
   const { status, reference } = parse(paymentPatchSchema, req.body);
   const orderId = param(req, "id");
   const from = status === "PAID" ? "PENDING" : "PAID";
-  const changed = await prisma.payment.updateMany({
-    where: { orderId, status: from },
-    data: { status, ...(reference ? { reference } : {}), ...(status === "PAID" ? { paidAt: new Date() } : {}) },
-  });
-  if (changed.count === 0) throw new AppError(409, "STATUS_NOT_ALLOWED", `Only a ${from.toLowerCase()} payment can be marked ${status.toLowerCase()}`);
+  try {
+    await prisma.$transaction(async (tx) => {
+      const changed = await tx.payment.updateMany({
+        where: { orderId, status: from },
+        data: { status, ...(reference ? { reference } : {}), ...(status === "PAID" ? { paidAt: new Date() } : {}) },
+      });
+      if (changed.count === 0) throw new AppError(409, "STATUS_NOT_ALLOWED", `Only a ${from.toLowerCase()} payment can be marked ${status.toLowerCase()}`);
+      const { amountMinor } = await tx.payment.findUniqueOrThrow({ where: { orderId } });
+      await tx.paymentEvent.create({ data: { orderId, status, source: "MANUAL", amountMinor, reference: reference || null, recordedBy: requireUser(req) } });
+    });
+  } catch (e) {
+    if (typeof e === "object" && e !== null && "code" in e && e.code === "P2002") {
+      throw new AppError(409, "REFERENCE_USED", "That reference already paid another order");
+    }
+    throw e;
+  }
   res.json(await loadOrder(orderId));
 });
 
@@ -101,4 +114,21 @@ operationsRouter.get("/payouts", async (_req, res) => {
 operationsRouter.post("/payouts", async (req, res) => {
   const b = parse(payoutCreateSchema, req.body);
   res.status(201).json(await recordPayout(b.sellerId, b.amount, b.reference, requireUser(req)));
+});
+
+operationsRouter.get("/finance", async (_req, res) => {
+  res.json(await finance());
+});
+
+operationsRouter.put("/commission", async (req, res) => {
+  const { percent } = parse(commissionSchema, req.body);
+  await prisma.commissionRate.create({ data: { bps: Math.round(percent * 100), setBy: requireUser(req) } });
+  res.json({ percent });
+});
+
+operationsRouter.put("/commission/sellers/:id", async (req, res) => {
+  const { percent } = parse(shopCommissionSchema, req.body);
+  const changed = await prisma.seller.updateMany({ where: { id: param(req, "id") }, data: { commissionBps: percent === null ? null : Math.round(percent * 100) } });
+  if (changed.count === 0) throw new AppError(404, "SELLER_NOT_FOUND", "Shop not found");
+  res.json({ percent });
 });
