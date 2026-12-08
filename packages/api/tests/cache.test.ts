@@ -14,7 +14,7 @@ const unique = () => 1000 + Math.floor(Math.random() * 1_000_000); // minPrice b
 beforeAll(async () => {
   token = await signUp(adminEmail);
   await request(app).get("/api/v1/me").set("Authorization", `Bearer ${token}`).expect(200); // creates the account
-  await prisma.user.update({ where: { email: adminEmail }, data: { isAdmin: true } });
+  await prisma.user.update({ where: { email: adminEmail }, data: { isAdmin: true, adminRole: "SUPER_ADMIN" } });
 });
 afterAll(async () => {
   await prisma.user.deleteMany({ where: { email: adminEmail } });

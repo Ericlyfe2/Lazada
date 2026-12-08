@@ -56,8 +56,8 @@ local debug artifacts and were deleted during the 2026-12-08 verification pass.
 
 ## 4. Data model (`api/prisma/schema.prisma`)
 
-User (`authId` = Neon Auth id; `facebookId` = server-verified Facebook user id; now also `firstName`,
-`lastName`, `phone`, `lastLoginAt`), RefreshToken (unused since Neon Auth), Seller (`isMall`, `status`
+User (`authId` = Neon Auth id; `facebookId` = server-verified Facebook user id; also `firstName`,
+`lastName`, `phone`, `lastLoginAt`, and staff access: `isAdmin` plus `adminRole`), RefreshToken (unused since Neon Auth), Seller (`isMall`, `status`
 PENDING/APPROVED/SUSPENDED, optional `owner`),
 Category (tree), Product (status DRAFT/ACTIVE/ARCHIVED), ProductImage, ProductVariant (price delta,
 stock), FxRate, Cart (user or guest session), CartItem, Address, Order, OrderItem, Shipment (one per
@@ -65,7 +65,7 @@ seller in an order, with its frozen commission), Payment (one per order, `verifi
 (append-only history), Payout, CommissionRate, Review (one per user per product), WishlistItem.
 `Seller.commissionBps` is a shop's own rate (empty means the platform rate).
 
-Eleven migrations, in order:
+Twelve migrations, in order:
 
 1. `20261206081701_init` — tables.
 2. `20261206081702_search_index` — full-text GIN index on product titles; must run after init.
@@ -80,9 +80,12 @@ Eleven migrations, in order:
 9. `20261214000000_admin_actions` — admin activity log.
 10. `20261215000000_shop_onboarding` — application details, `REJECTED`, status reason.
 11. `20261216000000_refunds` — refund records.
+12. `20261217000000_admin_roles` — `AdminRole` enum, `users.admin_role`, backfills existing admins to
+    `SUPER_ADMIN`, and a check constraint that access and a role always travel together.
 
-All eleven are applied to the Neon database. Nothing runs migrations on deploy: apply them
-with `prisma migrate deploy` (using `DATABASE_URL_UNPOOLED`) before merging code that needs them.
+Migrations 1 to 11 are applied to the Neon database. **12 is not applied yet.** Nothing runs
+migrations on deploy: apply them with `prisma migrate deploy` (using `DATABASE_URL_UNPOOLED`) before
+merging code that needs them.
 
 ## 5. API
 
@@ -111,7 +114,7 @@ otherwise `409 ACCOUNT_LINK_REQUIRED`.
 | Orders | `POST /orders`; `GET /orders`, `/orders/:id`; `POST /orders/:id/cancel` |
 | Seller | `GET /seller/me`; `POST /seller/apply`; `POST /seller/uploads`; `/seller/products`; `/seller/orders`; `GET /seller/earnings` |
 | Wishlist, reviews | `GET /wishlist`; `POST`/`DELETE /wishlist/:productId`; `POST /reviews` |
-| Admin | `/admin/overview`, `/orders`, `/orders/:id/payment`, `/shipments/:id`, `/users`, `/products`, `/categories`, `/sellers`, `/fx-rates`, `/payouts`, `/finance`, `/commission[/sellers/:id]` (admin only) |
+| Admin | `/admin/overview`, `/orders`, `/orders/:id/payment`, `/shipments/:id`, `/users`, `/products`, `/categories`, `/sellers`, `/fx-rates`, `/payouts`, `/finance`, `/commission[/sellers/:id]`, `/payments`, `/payments/:orderId` (staff only; each route names the permission it needs) |
 | Cron | `GET /internal/fx-refresh`, `/internal/new-arrivals` (needs `Authorization: Bearer $CRON_SECRET`) |
 
 Key behaviour:
@@ -171,8 +174,15 @@ Key behaviour:
   `/auth/profile` 30/min.
 - On Vercel the app trusts the forwarded visitor address, so limits apply per visitor, per instance.
 - Without `NEON_AUTH_BASE_URL` the shop works but sign-in answers 503.
-- **Admins:** sign up in the app, then run `pnpm make-admin <email>` against that database. An admin
-  cannot change their own role (`409 OWN_ROLE`); payment status moves only PENDING → PAID → REFUNDED.
+- **Staff roles:** sign up in the app, then run `pnpm make-admin <email>` against that database. That
+  account becomes `SUPER_ADMIN`. A super admin can give another account one of `SHOP_MANAGER`,
+  `PRODUCT_MANAGER`, `ORDER_MANAGER`, `FINANCE_MANAGER`, `SUPPORT_AGENT` or `MARKETING_MANAGER`
+  (`PATCH /admin/users/:id` with `{ isAdmin: true, role }`, or `{ isAdmin: false }` to remove access).
+  `shared/src/permissions.ts` holds the role-permission table; every admin route names the permission it
+  needs (`requirePermission`), which is re-read from the database on each request, so a change applies
+  at once. `GET /me` reports `adminRole`. The acting admin cannot change their own role (`409
+  OWN_ROLE`), and only a super admin can change anyone's. Payment status moves only PENDING → PAID →
+  REFUNDED.
 - **Guest cart:** signed `sid` cookie; merged into the user's cart at sign-in.
 - **Every sign-in resets the saved display currency to GHS.**
 - **Feed cache:** Redis `feed:<version>:<sha1(query)>`, 60s. Only base-currency data is cached.
@@ -196,7 +206,11 @@ Routes: `/`, `/mall`, `/account`, `/messages` (placeholder), `/search`, `/c/:slu
 `/forgot-password`, `/reset-password`, `/verify-email`, `/auth/callback`, `/terms`, `/privacy`,
 `/admin/*`. All but Home are lazy loaded.
 
-Admin screens: overview, orders, users, products, categories, sellers, payouts, finance and FX rates. The seller screen
+Admin screens: overview, orders, payments, users, products, categories, sellers, payouts, finance, FX rates and
+activity. Payments lists every payment with server-side status/method/verification filters, search, pagination
+and an expandable history; it labels a hand-recorded payment as such and reserves "Provider verified" for a
+provider confirmation. The admin shell shows the staff role and hides sections the role cannot open (the API
+refuses them anyway). The seller screen
 (Products, Orders and Earnings tabs) edits its own products inline, moves its own shipments, and can upload a
 product photo through the signed link.
 
@@ -272,8 +286,9 @@ pnpm lint; pnpm typecheck; pnpm test
 pnpm --filter @lazaada/web test:e2e
 ```
 
-Tests: 85 API tests across twelve files, 10 money unit tests (shared), 5 password-policy unit tests
-(web), and 14 Playwright tests across five files (auth, admin, checkout, currency, marketplace). The
+Tests: 129 API tests across eighteen files (at last full run plus the new RBAC and payments specs), 19 shared
+unit tests (10 money, 5 permission matrix, 4 payment filters), 5 password-policy unit tests (web), and 14
+Playwright tests across five files (auth, admin, checkout, currency, marketplace). The
 marketplace end-to-end test follows one shop from application to payout. The first test in
 `admin.spec.ts` fails locally (a new product is missing from search) but passed in CI; not investigated.
 Run tests against the Docker database only: `.env.local` points at the live database.
@@ -863,3 +878,73 @@ Branch `fix-commission-input`.
 - New tests failed before and pass after. Lint, typecheck, no schema drift, 113 unit/API tests pass;
   14/15 browser tests (known `admin.spec.ts` failure).
 - Owner approved shipping; migration `20261216000000_refunds` applied to live Neon before merging.
+- Shipped as [PR #13](https://github.com/Ericlyfe2/Lazada/pull/13) (merge `4441295`). Vercel deploy succeeded,
+  live `/health` returns 200. The refund screens were not exercised on the live site (needs an admin sign-in).
+  Merged without waiting for GitHub checks.
+
+### 2026-12-08 — staff roles and permissions built (not shipped)
+
+Branch `refund-records`, continuing from the refund work. The audit's "Roles such as finance manager:
+not built" gap is closed.
+
+- Shared: `permissions.ts` defines seven roles, seventeen named permissions and the role → permission
+  table; `can()` is the single check. Exported from `@lazaada/shared` so API and web share it.
+- Database: migration `20261217000000_admin_roles` adds the `AdminRole` enum and `users.admin_role`,
+  backfills existing admins to `SUPER_ADMIN`, and adds `users_admin_role_check` so access and a role
+  always travel together. `make-admin` now grants `SUPER_ADMIN`.
+- API: `requireAdmin` still gates `/admin`; a new `requirePermission(permission)` is attached to every
+  admin route and re-reads the role from the database per request. `PATCH /admin/users/:id` now takes
+  `{ isAdmin, role }` and is restricted to super admins; a role is required when granting access, own
+  role changes stay refused (`409 OWN_ROLE`), and every change is still written to `admin_actions`.
+  `GET /me` and the accounts list report `adminRole`.
+- Web: the admin shell shows the role and hides sections it cannot open; Accounts replaces the admin
+  checkbox with a role picker (disabled for non-super-admins and for your own row).
+- Tests: new `packages/shared/src/permissions.test.ts` (5 tests, passing) and
+  `packages/api/tests/rbac.test.ts` (8 cases: per-role allow/deny, immediate effect of a grant and its
+  removal, role required when granting, own-role lockout). Existing admin fixtures now set
+  `adminRole: "SUPER_ADMIN"` so they satisfy the new constraint.
+- Verification: `pnpm --filter @lazaada/shared typecheck`, `@lazaada/api typecheck` and
+  `@lazaada/web typecheck` pass; `pnpm lint` passes; `prisma validate` passes; shared tests 15/15 pass.
+  **Not run:** the API suite and Playwright. This machine has no Postgres, Docker or WSL distro, and
+  `.env.local` points at the production Neon database, so the new migration and `rbac.test.ts` are
+  unverified against a database.
+- **Before merging:** apply `20261217000000_admin_roles` to live Neon (`prisma migrate deploy`); the new
+  code needs `admin_role`, and the check constraint will reject the old `make-admin`.
+
+### 2026-12-08 — admin payments operations built (not shipped)
+
+Continuing on `refund-records`. Closes the audit's "no payment list" gap. No schema change or migration.
+
+- API: `GET /admin/payments` (permission `payments:view`) with server-side filters — status, method,
+  verification (`verified` / `manual` / `unverified`), free text over reference, order id and customer
+  email, an updated-at date range, and page/take pagination (max 100). `GET /admin/payments/:orderId`
+  returns the payment plus its append-only `payment_events` history with the recording admin's email.
+  `manual` means paid but not provider-confirmed; a hand-recorded payment is never reported as verified.
+- Validation: `adminPaymentQuerySchema` rejects unknown status/method/verification values, caps page
+  size and refuses a backwards date range (400 `VALIDATION_ERROR`).
+- Web: new Payments tab with filters, result count, previous/next paging, loading skeleton, error retry,
+  empty state and an expandable per-payment history. Verification column reads "Provider verified",
+  "Recorded by hand" or "Not confirmed".
+- Tests: `tests/paymentsAdmin.test.ts` (8 cases: listing, manual vs verified filters, status/method/
+  email search, pagination, history attribution, finance allowed / support refused, invalid filter,
+  missing payment). `packages/shared/src/schemas/admin.test.ts` (4 cases) covers the query schema.
+- Verification: all three package typechecks pass, `pnpm lint` passes, shared tests 19/19 and web tests
+  5/5 pass. **Not run:** the API suite and Playwright (no Postgres/Docker on this machine; `.env.local`
+  is production), so the new endpoint is type-checked but not exercised against a database.
+- Still unapplied: migration `20261217000000_admin_roles` from the previous entry.
+
+### 2026-12-08 — roles and payments verified, overview figures built (not shipped)
+
+Branch `overview-figures`, on top of the three unpushed commits on `refund-records`.
+
+- First database run of the roles and payments work: 4 API tests failed.
+  - Bug, fixed: staff access could not be removed (the old role was carried over and refused with 400).
+  - Test error, fixed: `paymentsAdmin.test.ts` expected Mobile Money and GH₵ 40.00; that order is cash on
+    delivery, GH₵ 55.00 with delivery.
+- Overview: sales, payments recorded, provider verified, commission, owed to shops, to refund, refunded,
+  approved shops and the five latest admin changes. Money needs `finance:view` and changes need
+  `activity:view`; before this, every staff role saw the payment total. Figures come from `finance()`.
+- New tests failed before and pass after. Lint, typecheck, 140 unit/API tests pass (116 API, 19 shared,
+  5 web); 14/15 browser tests (known `admin.spec.ts` failure). The new screens were not viewed in a browser.
+- Before merging: apply `20261217000000_admin_roles` to live Neon.
+- Owner approved shipping without the audit report, which stays on the local machine only.

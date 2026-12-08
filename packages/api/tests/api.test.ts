@@ -124,7 +124,7 @@ describe("auth, cart and frozen order rate", () => {
   });
 
   it("does not hand an older account to an unverified sign-up with the same email", async () => {
-    await prisma.user.create({ data: { email: legacy, isAdmin: true } });
+    await prisma.user.create({ data: { email: legacy, isAdmin: true, adminRole: "SUPER_ADMIN" } });
     const res = await request(app).get("/api/v1/me").set("Authorization", `Bearer ${await signUp(legacy)}`).expect(409);
     expect(res.body.error.code).toBe("ACCOUNT_LINK_REQUIRED");
   });

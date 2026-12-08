@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { AdminUser } from "@lazaada/shared";
+import { ADMIN_ROLES, ROLE_LABELS, type AdminRole, type AdminUser } from "@lazaada/shared";
 import { ErrorCard } from "../../components/ui/States";
 import { useAuth } from "../../providers/AuthProvider";
 import { Table, inputCls } from "./cells";
@@ -10,23 +10,35 @@ export function AdminUsers() {
   const [q, setQ] = useState("");
   const list = useAdminList<AdminUser>("users", q ? `?q=${encodeURIComponent(q)}` : "");
   const { patch } = useAdminMutations("users");
+  // Mirrors the server rule; the PATCH is refused for anyone else even if this is bypassed.
+  const canManageRoles = user?.adminRole === "SUPER_ADMIN";
+
   return (
     <>
       <input aria-label="Filter accounts" placeholder="Filter by email…" value={q} onChange={(e) => setQ(e.target.value)} className={`${inputCls} w-full bg-surface`} />
       {patch.isError ? <p role="alert" className="t-body text-mall">{patch.error.message}</p> : null}
       {list.isError ? <ErrorCard onRetry={() => void list.refetch()} /> : null}
       {list.data ? (
-        <Table caption="Accounts" head={["Email", "Admin", "Shop", "Orders", "Joined"]}>
+        <Table caption="Accounts" head={["Email", "Staff role", "Shop", "Orders", "Joined"]}>
           {list.data.items.map((u) => (
             <tr key={u.id}>
               <td className="px-2">{u.email}</td>
               <td className="px-2">
-                <input type="checkbox" aria-label={`admin rights for ${u.email}`} checked={u.isAdmin} disabled={u.id === user?.id}
+                <select
+                  aria-label={`staff role for ${u.email}`}
+                  value={u.adminRole ?? ""}
+                  disabled={!canManageRoles || u.id === user?.id}
                   onChange={(e) => {
-                    const isAdmin = e.target.checked;
-                    if (window.confirm(`${isAdmin ? "Give" : "Remove"} admin rights ${isAdmin ? "to" : "from"} ${u.email}?`)) patch.mutate({ id: u.id, body: { isAdmin } });
+                    const role = e.target.value as AdminRole | "";
+                    const label = role ? ROLE_LABELS[role] : "no staff access";
+                    if (!window.confirm(`Give ${u.email} ${label}?`)) return;
+                    patch.mutate({ id: u.id, body: role ? { isAdmin: true, role } : { isAdmin: false } });
                   }}
-                  className="h-4 w-4 accent-[var(--brand-pink)]" />
+                  className="rounded-badge border border-hairline bg-surface px-1.5 py-1 disabled:opacity-60"
+                >
+                  <option value="">No access</option>
+                  {ADMIN_ROLES.map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
+                </select>
               </td>
               <td className="px-2">{u.shop ?? "—"}</td>
               <td className="px-2 tabular-nums">{u.orders}</td>
@@ -35,6 +47,7 @@ export function AdminUsers() {
           ))}
         </Table>
       ) : <div className="skeleton h-32 rounded-card" aria-hidden="true" />}
+      {!canManageRoles ? <p className="t-meta text-ink-600">Only a super admin can change staff roles.</p> : null}
     </>
   );
 }

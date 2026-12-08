@@ -20,7 +20,7 @@ beforeAll(async () => {
   const [a, b, c] = (await Promise.all(emails.map(signUp))).map(as) as [typeof admin, typeof admin, typeof admin];
   [admin, applicant] = [a, b];
   for (const who of [a, b, c]) await who("get", "/me").expect(200);
-  await prisma.user.update({ where: { email: emails[0]! }, data: { isAdmin: true } });
+  await prisma.user.update({ where: { email: emails[0]! }, data: { isAdmin: true, adminRole: "SUPER_ADMIN" } });
   categoryId = (await prisma.category.findFirstOrThrow()).id;
 });
 

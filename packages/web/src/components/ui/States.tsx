@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
-export function EmptyState({ title, action }: { title: string; action?: { label: string; to: string } | { label: string; onClick: () => void } }) {
+export function EmptyState({ title, body, action }: { title: string; body?: string; action?: { label: string; to: string } | { label: string; onClick: () => void } }) {
   return (
     <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
       <div className="flex h-20 w-20 items-center justify-center rounded-full bg-pink-soft text-3xl" aria-hidden="true">🛍️</div>
       <p className="t-body text-ink-600">{title}</p>
+      {body ? <p className="t-meta text-ink-600">{body}</p> : null}
       {action ? (
         "to" in action ? (
           <Link to={action.to} className="rounded-pill bg-pink px-5 py-2 t-body font-semibold text-white">{action.label}</Link>

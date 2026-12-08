@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { currencyCodeSchema } from "./index.js";
+import { ADMIN_ROLES } from "../permissions.js";
 
 const decimal = z.string().regex(/^\d{1,9}(\.\d{1,2})?$/, "Enter an amount like 45.50");
 const stock = z.number().int().min(0).max(1_000_000);
@@ -92,4 +93,27 @@ export const payoutCreateSchema = z.object({
   amount: z.string().regex(/^\d+\.\d{2}$/),
   reference: z.string().trim().min(1, "Enter the transfer reference").max(80),
 });
-export const adminUserPatchSchema = z.object({ isAdmin: z.boolean() });
+/** Filters and pagination for the admin payment list. Unknown query values are refused, not ignored. */
+export const adminPaymentQuerySchema = z
+  .object({
+    status: z.enum(["PENDING", "PAID", "REFUNDED", "VOID"]).optional(),
+    method: z.enum(["MOMO", "COD"]).optional(),
+    // verified: a provider confirmed it; manual: recorded paid by hand; unverified: everything not confirmed.
+    verification: z.enum(["verified", "manual", "unverified"]).optional(),
+    q: z.string().trim().min(1).max(120).optional(),
+    from: z.coerce.date().optional(),
+    to: z.coerce.date().optional(),
+    page: z.coerce.number().int().min(1).max(10_000).default(1),
+    take: z.coerce.number().int().min(1).max(100).default(25),
+  })
+  .refine((v) => !v.from || !v.to || v.from <= v.to, { message: "The start date must be before the end date", path: ["from"] });
+
+/** Changing staff access: either turn it off, or give a role. A role without access is refused. */
+export const adminUserPatchSchema = z
+  .object({
+    isAdmin: z.boolean().optional(),
+    role: z.enum(ADMIN_ROLES).nullable().optional(),
+  })
+  .refine((v) => v.isAdmin !== undefined || v.role !== undefined, { message: "Send isAdmin or role" })
+  .refine((v) => v.isAdmin !== true || v.role !== undefined, { message: "Choose a role for an admin", path: ["role"] })
+  .refine((v) => v.isAdmin !== false || v.role === undefined, { message: "Turn access off instead of setting a role", path: ["isAdmin"] });

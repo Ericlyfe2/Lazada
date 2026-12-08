@@ -21,7 +21,7 @@ beforeAll(async () => {
   adminToken = await signUp(adminEmail);
   shopperToken = await signUp(shopperEmail);
   await request(app).get("/api/v1/me").set(auth(adminToken)).expect(200); // creates the account
-  await prisma.user.update({ where: { email: adminEmail }, data: { isAdmin: true } });
+  await prisma.user.update({ where: { email: adminEmail }, data: { isAdmin: true, adminRole: "SUPER_ADMIN" } });
   const cat = await request(app).post("/api/v1/admin/categories").set(auth(adminToken)).send({ name: `Test Cat ${stamp}` }).expect(201);
   categoryId = cat.body.id;
   created.categories.push(categoryId);
