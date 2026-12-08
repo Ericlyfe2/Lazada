@@ -761,3 +761,14 @@ Branch `finance-and-order-safety`.
 - 85/85 API tests, lint, typecheck pass; no schema drift; e2e 13 passed, 1 failed (known `admin.spec.ts` search failure).
 - Before merging: apply migration `20261213000000_finance` to live Neon.
 - Open: payment provider integration; partial refunds (only whole-order refund can be recorded); checkout not load-tested.
+
+### 2026-12-08 — roadmap work shipped
+- PR #8 merged as b0dff30; migration `20261213000000_finance` applied to live Neon first (schema matches). Vercel production deployment succeeded; `/health` 200, `/api/v1/admin/finance` 401 signed out. No settled payments existed to backfill.
+- GitHub `test` runs were still pending at merge and just after. Signed-in screens not tried on the live site. These notes are not committed yet.
+
+### 2026-12-08 — fix 400 when saving a commission rate
+Branch `fix-commission-input`.
+- Cause: the Finance tab sent `Number(input)`. Input such as "10%", "10,5" or an empty platform box became `null`; a rate above 50 was also refused. The cell only showed "Invalid request".
+- Fix (`AdminFinance.tsx`): accepts "12.5", "12,5" and "12.5%"; other input is refused before the request with "Enter a rate between 0 and 50, with up to two decimals."
+- Browser check added to `e2e/marketplace.spec.ts`; it failed before the fix and passes after. Lint and typecheck pass. Other tests were not rerun.
+- Not committed or shipped.

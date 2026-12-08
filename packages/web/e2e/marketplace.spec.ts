@@ -94,6 +94,15 @@ test("a shop is applied for, approved, sells an item and fulfils the order", asy
   await admin.getByRole("link", { name: "Finance" }).click();
   await expect(admin.getByRole("row").filter({ hasText: shop }).filter({ hasText: "unverified" })).toContainText("2.50 (10%)");
 
+  // a rate typed the way people type it; only this shop's, so other tests keep the platform rate
+  await admin.getByRole("button", { name: `Edit commission of ${shop}` }).click();
+  await admin.getByLabel(`commission of ${shop}`, { exact: true }).fill("80");
+  await admin.keyboard.press("Enter");
+  await expect(admin.getByRole("alert")).toContainText("between 0 and 50");
+  await admin.getByLabel(`commission of ${shop}`, { exact: true }).fill("12,5 %");
+  await admin.keyboard.press("Enter");
+  await expect(admin.getByRole("button", { name: `Edit commission of ${shop}` })).toHaveText("12.5");
+
   await seller.getByRole("tab", { name: "Earnings" }).click();
   await expect(seller.getByText(`MOMO-OUT-${stamp}`)).toBeVisible();
 });

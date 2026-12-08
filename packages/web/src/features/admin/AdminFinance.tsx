@@ -18,8 +18,15 @@ export function AdminFinance() {
     ["Recorded from customers", t.collected], ["Of which verified", t.collectedVerified], ["Commission earned", t.commissionEarned], ["Delivery fees", t.deliveryFees],
     ["Sellers' share of sales", t.sellerShare], ["Paid to sellers", t.paidOut], ["Still owed to sellers", t.outstanding], ["To refund customers", t.toRefund],
   ];
-  // an empty box means "use the platform rate"
-  const save = (path: string, value: string) => rate.mutateAsync({ path, percent: value.trim() === "" && path ? null : Number(value || "NaN") });
+  // Accepts "12.5", "12,5" or "12.5%". An empty box on a shop means "use the platform rate".
+  const save = async (path: string, value: string) => {
+    const typed = value.replace(/[%\s]/g, "").replace(",", ".");
+    const percent = typed === "" && path ? null : Number(typed || "NaN");
+    if (percent !== null && !(percent >= 0 && percent <= 50 && /^\d*\.?\d{0,2}$/.test(typed))) {
+      throw new Error("Enter a rate between 0 and 50, with up to two decimals.");
+    }
+    return rate.mutateAsync({ path, percent });
+  };
   return (
     <>
       <ul className="grid grid-cols-2 gap-2 md:grid-cols-4">
