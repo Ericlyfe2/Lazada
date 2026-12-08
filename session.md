@@ -565,3 +565,10 @@ Managed Better Auth does not support Facebook, so Facebook was built in this API
 - Owner asked to commit and push all pending work.
 - Committed the accumulated uncommitted diff: session-expiry handling (`web/src/lib/api.ts`, `web/src/providers/AuthProvider.tsx`), Facebook dialog version fix (`api/src/modules/auth/facebook.ts`), `.env.example` docs (`FACEBOOK_GRAPH_URL`), admin add-product fix (`web/src/features/admin/AdminProducts.tsx`), Playwright hardening (`web/e2e/admin.spec.ts`, `web/playwright.config.ts`), and this log.
 - Pushed to `origin/main`.
+
+## 2026-12-08 (installed Vercel CI setup skill)
+
+- Ran `npx skills add vercel/ci --skill setup -y`. The CLI reported the `opencode` agent and installed one skill.
+- Installed to `.agents/skills/setup` (SKILL.md + `references/`), recorded in `skills-lock.json` at the repo root. Both are new untracked paths.
+- Purpose: sets up Vercel CI for a GitHub repository (may add/upgrade Turborepo via `vercel/turborepo@add`). Not run yet; installed only.
+- Security scan shown by the CLI: Gen Safe, Socket 0 alerts, Snyk MEDIUM (2 issues) — flagged for review before use.

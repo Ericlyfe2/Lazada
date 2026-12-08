@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "setup": {
+      "commit": "3bd8f111e27b7856eca74103dced2e5c8356cfc4",
+      "computedHash": "b5ec095cfc96d1e8cc7c8ce8ce3605abded37a9f64178fb319f3b19361ee2c83",
+      "skillPath": "skills/setup/SKILL.md",
+      "source": "vercel/ci",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
