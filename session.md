@@ -572,3 +572,12 @@ Managed Better Auth does not support Facebook, so Facebook was built in this API
 - Installed to `.agents/skills/setup` (SKILL.md + `references/`), recorded in `skills-lock.json` at the repo root. Both are new untracked paths.
 - Purpose: sets up Vercel CI for a GitHub repository (may add/upgrade Turborepo via `vercel/turborepo@add`). Not run yet; installed only.
 - Security scan shown by the CLI: Gen Safe, Socket 0 alerts, Snyk MEDIUM (2 issues) — flagged for review before use.
+
+## 2026-12-08 (Vercel CI setup — in progress)
+
+- Ran the installed `setup` skill (`vercel/ci@setup`) to set up Vercel CI for this GitHub repo.
+- Eligibility confirmed: the `lazada` Vercel project (`prj_aoS1ttidJGcvbntaQQvP63tBhOWT`) is linked to GitHub `Ericlyfe2/Lazada` on team `erics-projects-a23dc8bd` (`team_tIoqbXYDZKerSWbdbh9hVrgb`, Hobby).
+- Repo did not use Turborepo. Added it minimally on branch `vercel-ci-setup`: root devDependency `turbo@^2.11.14` (Vercel CI needs >= 2.11.7), `turbo.json` tagging only `typecheck` with `"tags": ["ci"]`, and `.turbo` in `.gitignore`.
+- Task selection: only `typecheck` (safe in all three packages). Left out `test` (API tests need Postgres/Redis services), `build` (not run by GitHub Actions and `packages/api` points at a missing `tsconfig.build.json`), and `lint` (root-only script, not a per-package task).
+- Validated locally: `pnpm exec turbo run typecheck` → 3/3 packages successful.
+- Blocker: the Vercel CLI is not logged in in this environment, and enabling Vercel CI requires it (`vercel ci enable`). Started the device login (`https://vercel.com/oauth/device?user_code=FTZQ-DMPZ`); waiting for owner approval. Nothing pushed and no PR opened yet.
