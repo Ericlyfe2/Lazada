@@ -93,6 +93,21 @@ export const payoutCreateSchema = z.object({
   amount: z.string().regex(/^\d+\.\d{2}$/),
   reference: z.string().trim().min(1, "Enter the transfer reference").max(80),
 });
+/** Filters and pagination for the admin payment list. Unknown query values are refused, not ignored. */
+export const adminPaymentQuerySchema = z
+  .object({
+    status: z.enum(["PENDING", "PAID", "REFUNDED", "VOID"]).optional(),
+    method: z.enum(["MOMO", "COD"]).optional(),
+    // verified: a provider confirmed it; manual: recorded paid by hand; unverified: everything not confirmed.
+    verification: z.enum(["verified", "manual", "unverified"]).optional(),
+    q: z.string().trim().min(1).max(120).optional(),
+    from: z.coerce.date().optional(),
+    to: z.coerce.date().optional(),
+    page: z.coerce.number().int().min(1).max(10_000).default(1),
+    take: z.coerce.number().int().min(1).max(100).default(25),
+  })
+  .refine((v) => !v.from || !v.to || v.from <= v.to, { message: "The start date must be before the end date", path: ["from"] });
+
 /** Changing staff access: either turn it off, or give a role. A role without access is refused. */
 export const adminUserPatchSchema = z
   .object({

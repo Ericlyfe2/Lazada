@@ -192,6 +192,32 @@ export interface AdminOrder {
   shipments: { id: string; seller: string; status: string }[];
 }
 export interface AdminActivityEntry { id: string; admin: string; action: string; changes: unknown; status: number | null; at: string }
+/** One row of the payment operations table. `verified` is true only for provider confirmation. */
+export interface AdminPayment {
+  orderId: string;
+  customer: string;
+  method: PaymentMethod;
+  status: PaymentStatus;
+  amount: string;
+  reference: string | null;
+  verified: boolean;
+  paidAt: string | null;
+  updatedAt: string;
+  orderStatus: string;
+  orderTotal: string;
+  sellerCount: number;
+}
+export interface AdminPaymentList { items: AdminPayment[]; total: number; page: number; take: number }
+export interface AdminPaymentEvent {
+  id: string;
+  status: PaymentStatus;
+  source: "MANUAL" | "PROVIDER";
+  amount: string;
+  reference: string | null;
+  recordedBy: string | null;
+  at: string;
+}
+export interface AdminPaymentDetail { payment: AdminPayment; events: AdminPaymentEvent[] }
 export interface AdminUser { id: string; email: string; isAdmin: boolean; adminRole: AdminRole | null; shop: string | null; orders: number; createdAt: string }
 export interface AdminOverview {
   orders: Record<string, number>;

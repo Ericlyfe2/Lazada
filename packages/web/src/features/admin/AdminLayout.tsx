@@ -6,6 +6,7 @@ import { EmptyState } from "../../components/ui/States";
 const TABS: [to: string, label: string, permission: AdminPermission][] = [
   ["overview", "Overview", "overview:view"],
   ["orders", "Orders", "orders:view"],
+  ["payments", "Payments", "payments:view"],
   ["finance", "Finance", "finance:view"],
   ["payouts", "Payouts", "payouts:view"],
   ["products", "Products", "products:view"],

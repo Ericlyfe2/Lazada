@@ -21,9 +21,10 @@ import { recordRate } from "../currency/service.js";
 import { bumpFeedVersion } from "../../db/redis.js";
 import { createProduct, listAdminProducts, slugify, suffix, updateProduct } from "../catalog/products.js";
 import { operationsRouter } from "./operations.js";
+import { paymentsRouter } from "./payments.js";
 
 export const adminRouter = Router();
-adminRouter.use(operationsRouter);
+adminRouter.use(operationsRouter, paymentsRouter);
 
 /** Maps Prisma "record not found" / FK errors to stable API errors. */
 function notFoundOn(err: unknown, code: string, message: string): never {
