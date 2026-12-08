@@ -7,7 +7,7 @@
     "dev": "tsx watch src/local.ts",
     "start": "tsx src/local.ts",
     "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "prisma generate && tsc --noEmit",
     "test": "vitest run",
     "seed": "tsx src/db/seed.ts",
     "prisma": "prisma",

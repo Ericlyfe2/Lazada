@@ -9,3 +9,4 @@ playwright-report
 *.tsbuildinfo
 packages/api/public
 .neon
+.turbo
