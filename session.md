@@ -587,3 +587,11 @@ Managed Better Auth does not support Facebook, so Facebook was built in this API
 - Fix: made the API typecheck self-contained — `packages/api/package.json` `typecheck` is now `prisma generate && tsc --noEmit`. Re-validated locally: `pnpm exec turbo run typecheck` → 3/3 pass. Pushed and re-running CI.
 
 - Second run `8ag7nj6cShtfkVK9aDQ0HToR` on `58867be` **succeeded**: `@lazaada/api#typecheck` passed (6.9s); `@lazaada/shared#typecheck` and `@lazaada/web#typecheck` were cache hits from the first run. PR #1 is open and left unmerged for the owner.
+
+## 2026-12-08 (cache cold-start fix)
+
+- After PR #1 merged, `main`'s GitHub Actions `test` job still failed: `tests/cache.test.ts` expected the second feed request to be a cache HIT but got MISS. The same failure appeared on the two runs before the merge.
+- Root cause: `packages/api/src/db/redis.ts` creates a lazy client with `enableOfflineQueue: false`, so the first commands run before the socket is ready and reject. The first request's cache write was silently dropped, so the next request missed.
+- Fix: cache operations wait (max 500 ms) for the client to be ready via a memoised `connect()` promise before issuing commands; `startRedis()` still starts the connection at boot, and an unreachable Redis still falls back fast.
+- Verified: a delayed-proxy probe showed the old code's `cacheSet` then `cacheGet` returned `null`, while the new code returned the stored value. `tests/cache.test.ts` passed 4/4 against Neon + local Redis. `turbo run typecheck` 3/3 and `pnpm lint` passed.
+- Note: the full API suite against the remote Neon DB hit two unrelated 30 s timeouts (`cron.test.ts`, `marketplace.test.ts`) from network latency; CI runs those against a local Postgres.
