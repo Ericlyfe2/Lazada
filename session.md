@@ -691,3 +691,25 @@ Managed Better Auth does not support Facebook, so Facebook was built in this API
 - Three tests added in `marketplace.test.ts` (two failed first). 71/71 API tests, lint and typecheck pass on local Docker; e2e not run.
 - Not changed: existing reviews stay as they are; a returned item no longer counts for a new review; the web app still has no review form.
 - Committed on branch `reviews-require-purchase`; not pushed or merged.
+
+### 2026-12-08 — PR for the review rule fix
+- Pushed `reviews-require-purchase` and opened https://github.com/Ericlyfe2/Lazada/pull/4. Not merged.
+
+### 2026-12-08 — PR #4 merged
+- Merged into `main` as dcc855c. Vercel CI and the preview had passed; both GitHub Actions `test` runs were still pending at merge time, so their result (including e2e) is unchecked.
+- The production deployment and the live review rule are not verified.
+
+### 2026-12-08 — marketplace questions (shops, commission, payouts)
+- Already built: shop ownership (`Seller.ownerId`), owner sign-in with a normal account, seller product add/edit, admin approval (`PATCH /api/v1/admin/sellers/:id`), per-shop order isolation.
+- Partly built: customer payment is only recorded by an admin by hand (`PATCH /api/v1/admin/orders/:id/payment`); no gateway.
+- Missing: commission and seller payouts.
+- Waiting on the user: who receives the customer's money. No code changed.
+- Decided by the user: Lazaada collects the customer's money and pays shops. Next: choose how to record payouts (recommended: a `payouts` table with commission frozen per shipment).
+- Chosen: payouts table. Design written to `docs/superpowers/specs/2026-12-08-seller-payouts-design.md` on branch `seller-payouts`.
+
+### 2026-12-08 — commission and seller payouts built
+- Design approved; plan in `docs/superpowers/plans/2026-12-08-seller-payouts.md`.
+- 10% commission saved per shipment; `payouts` table; `GET/POST /api/v1/admin/payouts`, `GET /api/v1/seller/earnings`; admin Payouts tab and seller Earnings tab. Logic in `packages/api/src/modules/payouts/service.ts`.
+- 77/77 API tests, lint, typecheck pass on local Docker. E2E: 12 passed including the extended payout flow; 1 failed (`admin.spec.ts` first test, the known search failure).
+- **Before merging:** migration `20261212000000_payouts` must be applied to the live Neon database (`prisma migrate deploy`); no deploy step found that does it, and new code needs the new columns.
+- Committed on branch `seller-payouts`; not pushed or merged.

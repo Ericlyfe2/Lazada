@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Navigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { AdminProduct, CategoryNode, ShipmentView, Shop } from "@lazaada/shared";
+import type { AdminProduct, CategoryNode, Earnings, ShipmentView, Shop } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { useAuth } from "../../providers/AuthProvider";
 import { EmptyState, ErrorCard } from "../../components/ui/States";
@@ -13,7 +13,7 @@ const primary = "rounded-pill bg-pink px-5 py-2 t-body font-semibold text-white 
 export function SellerPage() {
   const { user, ready } = useAuth();
   const me = useQuery({ queryKey: ["seller", "me"], queryFn: () => api<{ shop: Shop | null }>("/seller/me"), enabled: Boolean(user) });
-  const [tab, setTab] = useState<"Products" | "Orders">("Products");
+  const [tab, setTab] = useState<"Products" | "Orders" | "Earnings">("Products");
   if (!ready) return null;
   if (!user) return <Navigate to="/login?next=/sell" replace />;
   if (me.isError) return <ErrorCard onRetry={() => void me.refetch()} />;
@@ -26,7 +26,7 @@ export function SellerPage() {
         <h1 className="t-display pb-2">{shop ? shop.name : "Sell on Lazaada"}</h1>
         {shop?.status === "APPROVED" ? (
           <div role="tablist" aria-label="Shop sections" className="flex gap-5">
-            {(["Products", "Orders"] as const).map((t) => (
+            {(["Products", "Orders", "Earnings"] as const).map((t) => (
               <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
                 className={`t-body border-b-2 py-2 ${tab === t ? "border-pink font-semibold text-pink" : "border-transparent text-ink-600"}`}>{t}</button>
             ))}
@@ -37,7 +37,7 @@ export function SellerPage() {
         {!shop ? <ApplyForm /> : null}
         {shop?.status === "PENDING" ? <EmptyState title="Your shop is waiting for approval." action={{ label: "Keep shopping", to: "/" }} /> : null}
         {shop?.status === "SUSPENDED" ? <EmptyState title="Your shop is suspended. Contact support." action={{ label: "Contact support", to: "/messages" }} /> : null}
-        {shop?.status === "APPROVED" ? (tab === "Products" ? <MyProducts /> : <MyOrders />) : null}
+        {shop?.status === "APPROVED" ? (tab === "Products" ? <MyProducts /> : tab === "Orders" ? <MyOrders /> : <MyEarnings />) : null}
       </div>
     </div>
   );
@@ -171,6 +171,37 @@ function MyOrders() {
           </li>
         ))}
       </ul>
+    </>
+  );
+}
+
+function MyEarnings() {
+  const q = useQuery({ queryKey: ["seller", "earnings"], queryFn: () => api<Earnings>("/seller/earnings") });
+  if (q.isError) return <ErrorCard onRetry={() => void q.refetch()} />;
+  if (!q.data) return <div className="skeleton h-32 rounded-card" aria-hidden="true" />;
+  const e = q.data;
+  const rows: [string, string][] = [["Next payout", e.owed], ["Ready to pay", e.due], ["Waiting for delivery or payment", e.waiting], ["Returns to take back", e.deductions], ["Paid to you", e.paid]];
+  return (
+    <>
+      <dl className="rounded-card bg-surface p-3">
+        {rows.map(([label, value]) => (
+          <div key={label} className="t-body flex justify-between py-1">
+            <dt className="text-ink-600">{label}</dt>
+            <dd className="tabular-nums">GH₵ {value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="t-meta px-1 text-ink-600">Lazaada keeps {e.commissionPercent}% of item prices and the delivery fee.</p>
+      {e.payouts.length ? (
+        <ul className="divide-y divide-hairline rounded-card bg-surface px-3">
+          {e.payouts.map((p) => (
+            <li key={p.id} className="t-body flex justify-between gap-2 py-2">
+              <span className="truncate">{new Date(p.createdAt).toLocaleDateString()} · {p.reference}</span>
+              <span className="tabular-nums">GH₵ {p.amount}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </>
   );
 }

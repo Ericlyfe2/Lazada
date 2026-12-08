@@ -1,11 +1,12 @@
 import { Router } from "express";
 import { OrderStatus, type Prisma } from "@prisma/client";
-import { adminUserPatchSchema, paymentPatchSchema, shipmentPatchSchema, type AdminOrder, type AdminOverview, type AdminUser } from "@lazaada/shared";
+import { adminUserPatchSchema, paymentPatchSchema, payoutCreateSchema, shipmentPatchSchema, type AdminOrder, type AdminOverview, type AdminUser } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { bumpFeedVersion } from "../../db/redis.js";
 import { AppError, param, parse, requireUser } from "../../lib/errors.js";
 import { dec } from "../catalog/products.js";
 import { setShipmentStatus } from "../orders/fulfilment.js";
+import { listPayouts, owedByShop, recordPayout } from "../payouts/service.js";
 
 export const operationsRouter = Router();
 const LOW_STOCK = 5;
@@ -90,4 +91,14 @@ operationsRouter.patch("/users/:id", async (req, res) => {
   if (id === requireUser(req)) throw new AppError(409, "OWN_ROLE", "You cannot change your own role");
   if (!(await prisma.user.findUnique({ where: { id }, select: { id: true } }))) throw new AppError(404, "USER_NOT_FOUND", "User not found");
   res.json(toAdminUser(await prisma.user.update({ where: { id }, data: { isAdmin }, include: userInclude })));
+});
+
+operationsRouter.get("/payouts", async (_req, res) => {
+  const [items, history] = await Promise.all([owedByShop(), listPayouts()]);
+  res.json({ items, history });
+});
+
+operationsRouter.post("/payouts", async (req, res) => {
+  const b = parse(payoutCreateSchema, req.body);
+  res.status(201).json(await recordPayout(b.sellerId, b.amount, b.reference, requireUser(req)));
 });
