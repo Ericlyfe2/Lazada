@@ -585,3 +585,5 @@ Managed Better Auth does not support Facebook, so Facebook was built in this API
 - Vercel CI enabled for `Ericlyfe2/Lazada` (`ciEnabled: true`); pushed branch `vercel-ci-setup` and opened PR #1 "Set up Vercel CI".
 - First run (`QCLkuRlniX3pzrfWnNTJbuKJ`) failed: `@lazaada/shared#typecheck` and `@lazaada/web#typecheck` passed, but `@lazaada/api#typecheck` failed with `TS7006` implicit-`any` errors in Prisma callbacks. Cause: Vercel CI does not run `prisma generate` (GitHub Actions does), so `@prisma/client` types were absent.
 - Fix: made the API typecheck self-contained — `packages/api/package.json` `typecheck` is now `prisma generate && tsc --noEmit`. Re-validated locally: `pnpm exec turbo run typecheck` → 3/3 pass. Pushed and re-running CI.
+
+- Second run `8ag7nj6cShtfkVK9aDQ0HToR` on `58867be` **succeeded**: `@lazaada/api#typecheck` passed (6.9s); `@lazaada/shared#typecheck` and `@lazaada/web#typecheck` were cache hits from the first run. PR #1 is open and left unmerged for the owner.
