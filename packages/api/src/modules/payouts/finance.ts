@@ -1,36 +1,30 @@
 import type { Finance } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { dec } from "../catalog/products.js";
+import { refundDue, refundInclude } from "./refunds.js";
 import { balance, platformBps, signed } from "./service.js";
 
 /** Where the money is: per successful sale, per shop and in total. */
 export async function finance(): Promise<Finance> {
   // ponytail: reads every shipment; move the sums into SQL when there are many thousands
-  const [shipments, sellers, payouts, payments, platform] = await Promise.all([
+  const [shipments, sellers, payouts, payments, platform, paidOrders, refunds] = await Promise.all([
     prisma.shipment.findMany({ orderBy: { order: { placedAt: "desc" } }, include: { seller: { select: { name: true } }, order: { include: { payment: true, items: true } } } }),
     prisma.seller.findMany({ where: { OR: [{ shipments: { some: {} } }, { payouts: { some: {} } }] }, orderBy: { name: "asc" } }),
     prisma.payout.groupBy({ by: ["sellerId"], _sum: { amountMinor: true } }),
     prisma.payment.groupBy({ by: ["verified"], where: { status: "PAID" }, _sum: { amountMinor: true } }),
     platformBps(),
+    prisma.order.findMany({ where: { payment: { status: "PAID" } }, include: refundInclude }),
+    prisma.refund.aggregate({ _sum: { amountMinor: true } }),
   ]);
 
   let commission = 0n;
   let sellerShare = 0n;
-  let toRefund = 0n;
+  const toRefund = paidOrders.reduce((a, o) => a + refundDue(o), 0n);
   const sales: Finance["sales"] = [];
   const delivery = new Map<string, bigint>();
-  const dropped = new Map<string, number>();
   for (const s of shipments) {
     if (s.order.payment?.status !== "PAID") continue;
     const items = s.order.items.filter((i) => i.sellerId === s.sellerId).reduce((a, i) => a + i.unitPriceMinor * BigInt(i.qty), 0n);
-    if (s.status === "CANCELLED" || s.status === "RETURNED") {
-      // the customer paid for something they will not keep
-      toRefund += items;
-      const gone = (dropped.get(s.orderId) ?? 0) + 1;
-      dropped.set(s.orderId, gone);
-      if (gone === shipments.filter((o) => o.orderId === s.orderId).length) toRefund += s.order.shippingMinor;
-      continue;
-    }
     if (s.status !== "DELIVERED") continue;
     commission += s.commissionMinor;
     sellerShare += items - s.commissionMinor;
@@ -69,6 +63,7 @@ export async function finance(): Promise<Finance> {
       paidOut: dec(payouts.reduce((a, p) => a + (p._sum.amountMinor ?? 0n), 0n)),
       outstanding: dec(outstanding),
       toRefund: dec(toRefund),
+      refunded: dec(refunds._sum.amountMinor ?? 0n),
     },
     shops,
     sales,

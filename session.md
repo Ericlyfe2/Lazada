@@ -65,7 +65,7 @@ seller in an order, with its frozen commission), Payment (one per order, `verifi
 (append-only history), Payout, CommissionRate, Review (one per user per product), WishlistItem.
 `Seller.commissionBps` is a shop's own rate (empty means the platform rate).
 
-Ten migrations, in order:
+Eleven migrations, in order:
 
 1. `20261206081701_init` — tables.
 2. `20261206081702_search_index` — full-text GIN index on product titles; must run after init.
@@ -79,8 +79,9 @@ Ten migrations, in order:
 8. `20261213000000_finance` — shop rates, payment history, `payments.verified`, platform rate history.
 9. `20261214000000_admin_actions` — admin activity log.
 10. `20261215000000_shop_onboarding` — application details, `REJECTED`, status reason.
+11. `20261216000000_refunds` — refund records.
 
-All ten are applied to the Neon database. Nothing runs migrations on deploy: apply them
+All eleven are applied to the Neon database. Nothing runs migrations on deploy: apply them
 with `prisma migrate deploy` (using `DATABASE_URL_UNPOOLED`) before merging code that needs them.
 
 ## 5. API
@@ -129,6 +130,9 @@ Key behaviour:
   shop row is locked so nothing is paid twice). A return or refund after payout is deducted from the next
   one, so a balance can be negative. Payouts accept hand-recorded (unverified) payments.
 - **Finance:** `GET /admin/finance` totals what was collected, verified, earned, owed, paid and to refund.
+- **Refunds:** recording a payment or refund needs a transaction reference. `refunds` rows are only added.
+  `POST /admin/orders/:id/refunds` records exactly what is owed back for cancelled or returned shipments
+  (paid amount, less what is kept, less earlier refunds); marking an order REFUNDED records the whole rest.
 - **Admin activity:** every admin change is logged before it runs, with the sender, the data sent and the
   result (`GET /admin/activity`, latest 200). `make-admin` is not logged; old values are not stored.
 - **Reviews:** only after the product was delivered to that user (`403 NOT_PURCHASED`).
@@ -327,7 +331,7 @@ Auth URL. Playwright's expect timeout is 15s.
 **Open on the marketplace side**
 
 - No payment provider, so no payment is ever verified and no money moves through the app.
-- Only a whole-order refund can be recorded, not a partial one.
+- A part refund covers whole shipments only, not single items or goodwill amounts.
 - Checkout has not been load-tested. Signed-in finance screens have not been tried on the live site.
 - Email addresses are not verified, so someone can register with an address they do not own.
 
@@ -847,3 +851,15 @@ Branch `fix-commission-input`.
   14/15 browser tests (known `admin.spec.ts` failure), including reject and re-apply.
 - Not built: logo and banner, verification documents, seller notifications. The 12 old ownerless shops remain.
 - Migration `20261215000000_shop_onboarding` applied to live Neon, then shipped.
+
+### 2026-12-08 — shop onboarding shipped
+- PR #12 merged as 9446ef6; Vercel deployment succeeded, `/health` 200, `/api/v1/seller/me` 401 signed out.
+- GitHub checks were not waited for. Not tried signed in on the live site. These notes are not committed yet.
+
+### 2026-12-08 — payment references and refund records built and shipped
+- Branch `refund-records`: reference required for payments and refunds, `refunds` table, part refunds per
+  dropped shipment, "Refunded to customers" on Finance.
+- Fixed on the way: Finance counted a shipment cancelled before payment as money to refund.
+- New tests failed before and pass after. Lint, typecheck, no schema drift, 113 unit/API tests pass;
+  14/15 browser tests (known `admin.spec.ts` failure).
+- Owner approved shipping; migration `20261216000000_refunds` applied to live Neon before merging.

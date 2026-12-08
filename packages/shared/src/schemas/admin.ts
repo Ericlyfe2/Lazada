@@ -81,7 +81,9 @@ export const uploadSchema = z.object({
   size: z.number().int().positive().max(5 * 1024 * 1024, "The photo must be 5 MB or smaller"),
 });
 export const shipmentPatchSchema = z.object({ status: z.enum(["SHIPPED", "DELIVERED", "CANCELLED", "RETURNED"]) });
-export const paymentPatchSchema = z.object({ status: z.enum(["PAID", "REFUNDED"]), reference: z.string().trim().max(80).optional() });
+const transferReference = z.string({ required_error: "Enter the transaction reference" }).trim().min(1, "Enter the transaction reference").max(80);
+export const paymentPatchSchema = z.object({ status: z.enum(["PAID", "REFUNDED"]), reference: transferReference });
+export const refundCreateSchema = z.object({ amount: z.string().regex(/^\d+\.\d{2}$/), reference: transferReference });
 const percent = z.number().min(0).max(50).multipleOf(0.01);
 export const commissionSchema = z.object({ percent });
 export const shopCommissionSchema = z.object({ percent: percent.nullable() });

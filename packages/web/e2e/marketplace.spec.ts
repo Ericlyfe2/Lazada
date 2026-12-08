@@ -125,4 +125,12 @@ test("a shop is applied for, approved, sells an item and fulfils the order", asy
 
   await seller.getByRole("tab", { name: "Earnings" }).click();
   await expect(seller.getByText(`MOMO-OUT-${stamp}`)).toBeVisible();
+
+  // the customer sends it back: the admin refunds exactly what is owed, with a reference
+  await admin.getByRole("link", { name: "Orders" }).click();
+  const card = admin.getByRole("listitem").filter({ hasText: email("shopper") }).first();
+  await card.getByRole("combobox", { name: `shipment from ${shop}` }).selectOption("RETURNED");
+  admin.once("dialog", (d) => void d.accept(`REFUND-${stamp}`));
+  await card.getByRole("button", { name: /Record refund of/ }).click();
+  await expect(card).toContainText("refunded GH₵");
 });

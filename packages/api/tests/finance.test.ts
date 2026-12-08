@@ -48,7 +48,7 @@ const shipmentOf = (orderId: string) => prisma.shipment.findFirstOrThrow({ where
 const deliver = async (shipmentId: string) => {
   for (const status of ["SHIPPED", "DELIVERED"]) await seller("patch", `/seller/orders/${shipmentId}`).send({ status }).expect(200);
 };
-const setPayment = (orderId: string, status: string, reference?: string) => admin("patch", `/admin/orders/${orderId}/payment`).send({ status, reference });
+const setPayment = (orderId: string, status: string, reference?: string) => admin("patch", `/admin/orders/${orderId}/payment`).send({ status, reference: reference ?? `FIN-${stamp}-${n++}` });
 const order = async (qty = 1) => {
   await addToCart(await newProduct(), qty);
   return (await place().expect(201)).body.id as string;
