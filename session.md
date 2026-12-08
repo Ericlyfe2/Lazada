@@ -581,3 +581,7 @@ Managed Better Auth does not support Facebook, so Facebook was built in this API
 - Task selection: only `typecheck` (safe in all three packages). Left out `test` (API tests need Postgres/Redis services), `build` (not run by GitHub Actions and `packages/api` points at a missing `tsconfig.build.json`), and `lint` (root-only script, not a per-package task).
 - Validated locally: `pnpm exec turbo run typecheck` → 3/3 packages successful.
 - Blocker: the Vercel CLI is not logged in in this environment, and enabling Vercel CI requires it (`vercel ci enable`). Started the device login (`https://vercel.com/oauth/device?user_code=FTZQ-DMPZ`); waiting for owner approval. Nothing pushed and no PR opened yet.
+
+- Vercel CI enabled for `Ericlyfe2/Lazada` (`ciEnabled: true`); pushed branch `vercel-ci-setup` and opened PR #1 "Set up Vercel CI".
+- First run (`QCLkuRlniX3pzrfWnNTJbuKJ`) failed: `@lazaada/shared#typecheck` and `@lazaada/web#typecheck` passed, but `@lazaada/api#typecheck` failed with `TS7006` implicit-`any` errors in Prisma callbacks. Cause: Vercel CI does not run `prisma generate` (GitHub Actions does), so `@prisma/client` types were absent.
+- Fix: made the API typecheck self-contained — `packages/api/package.json` `typecheck` is now `prisma generate && tsc --noEmit`. Re-validated locally: `pnpm exec turbo run typecheck` → 3/3 pass. Pushed and re-running CI.
