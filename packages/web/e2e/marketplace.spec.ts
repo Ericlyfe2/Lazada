@@ -91,6 +91,9 @@ test("a shop is applied for, approved, sells an item and fulfils the order", asy
   await owed.getByRole("button", { name: "Record payout" }).click();
   await expect(admin.getByRole("row").filter({ hasText: `MOMO-OUT-${stamp}` })).toContainText("22.50");
 
+  await admin.getByRole("link", { name: "Finance" }).click();
+  await expect(admin.getByRole("row").filter({ hasText: shop }).filter({ hasText: "unverified" })).toContainText("2.50 (10%)");
+
   await seller.getByRole("tab", { name: "Earnings" }).click();
   await expect(seller.getByText(`MOMO-OUT-${stamp}`)).toBeVisible();
 });

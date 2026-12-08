@@ -2,7 +2,7 @@ import { Navigate, NavLink, Outlet } from "react-router";
 import { useAuth } from "../../providers/AuthProvider";
 import { EmptyState } from "../../components/ui/States";
 
-const TABS = [["overview", "Overview"], ["orders", "Orders"], ["payouts", "Payouts"], ["products", "Products"], ["categories", "Categories"], ["sellers", "Sellers"], ["users", "Accounts"], ["fx", "FX rates"]] as const;
+const TABS = [["overview", "Overview"], ["orders", "Orders"], ["finance", "Finance"], ["payouts", "Payouts"], ["products", "Products"], ["categories", "Categories"], ["sellers", "Sellers"], ["users", "Accounts"], ["fx", "FX rates"]] as const;
 
 export function AdminLayout() {
   const { user, ready } = useAuth();

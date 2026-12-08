@@ -15,7 +15,7 @@ import { prisma } from "../../db/prisma.js";
 import { AppError, param, parse, requireUser } from "../../lib/errors.js";
 import { bumpFeedVersion } from "../../db/redis.js";
 import { cancelOrder } from "./fulfilment.js";
-import { commissionOn } from "../payouts/service.js";
+import { commissionOn, platformBps } from "../payouts/service.js";
 
 export const ordersRouter = Router();
 
@@ -66,6 +66,14 @@ ordersRouter.post("/orders", async (req, res) => {
     : [];
   if (!cart || items.length === 0) throw new AppError(409, "CART_EMPTY", "Your cart is empty");
 
+  const repriced = items.filter((i) => i.unitPriceMinor !== i.variant.product.priceMinor + i.variant.priceDeltaMinor);
+  if (repriced.length > 0) {
+    for (const i of repriced) {
+      await prisma.cartItem.updateMany({ where: { id: i.id }, data: { unitPriceMinor: i.variant.product.priceMinor + i.variant.priceDeltaMinor } });
+    }
+    throw new AppError(409, "PRICE_CHANGED", `The price of ${repriced[0]!.variant.product.title} changed; check your cart and try again`);
+  }
+
   const subtotal = items.reduce((a, i) => a + i.unitPriceMinor * BigInt(i.qty), 0n);
   const allFree = items.every((i) => i.variant.product.freeShipping);
   const shipping = allFree && body.shippingMethod === "standard" ? 0n : SHIPPING_MINOR[body.shippingMethod];
@@ -75,6 +83,8 @@ ordersRouter.post("/orders", async (req, res) => {
 
   const gone = items.find((i) => i.variant.product.status !== "ACTIVE" || i.variant.product.seller.status !== "APPROVED");
   if (gone) throw new AppError(409, "PRODUCT_UNAVAILABLE", `${gone.variant.product.title} is no longer available`);
+
+  const platform = await platformBps();
 
   // A remote Postgres adds latency per statement; the default 5s transaction
   // budget can expire while the nested writes are still in flight.
@@ -110,10 +120,11 @@ ordersRouter.post("/orders", async (req, res) => {
           })),
         },
         shipments: {
-          create: [...new Set(items.map((i) => i.variant.product.sellerId))].map((sellerId) => ({
-            sellerId,
-            commissionMinor: commissionOn(items.filter((i) => i.variant.product.sellerId === sellerId).reduce((a, i) => a + i.unitPriceMinor * BigInt(i.qty), 0n)),
-          })),
+          create: [...new Set(items.map((i) => i.variant.product.sellerId))].map((sellerId) => {
+            const theirs = items.filter((i) => i.variant.product.sellerId === sellerId);
+            const commissionBps = theirs[0]!.variant.product.seller.commissionBps ?? platform;
+            return { sellerId, commissionBps, commissionMinor: commissionOn(theirs.reduce((a, i) => a + i.unitPriceMinor * BigInt(i.qty), 0n), commissionBps) };
+          }),
         },
         payment: { create: { method: body.paymentMethod === "momo" ? "MOMO" : "COD", amountMinor: subtotal + shipping } },
       },

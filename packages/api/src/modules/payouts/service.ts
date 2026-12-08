@@ -4,15 +4,18 @@ import { prisma } from "../../db/prisma.js";
 import { AppError } from "../../lib/errors.js";
 import { dec } from "../catalog/products.js";
 
-export const COMMISSION_BPS = 1000; // 10%
+export const DEFAULT_BPS = 1000; // 10%, until an admin sets another rate
+
+export const platformBps = async (): Promise<number> =>
+  (await prisma.commissionRate.findFirst({ orderBy: { createdAt: "desc" } }))?.bps ?? DEFAULT_BPS;
 
 /** Lazaada's cut of a shipment's item total, to the nearest pesewa. */
-export const commissionOn = (itemsMinor: bigint): bigint => (itemsMinor * BigInt(COMMISSION_BPS) + 5000n) / 10000n;
+export const commissionOn = (itemsMinor: bigint, bps: number = DEFAULT_BPS): bigint => (itemsMinor * BigInt(bps) + 5000n) / 10000n;
 
 const include = { order: { include: { payment: true, items: true } } } as const;
 
 /** What one shop is due, still waiting for, and has to give back. */
-async function balance(db: Prisma.TransactionClient, sellerId: string) {
+export async function balance(db: Prisma.TransactionClient, sellerId: string) {
   // ponytail: reads every unsettled shipment of the shop; sum in SQL if a shop reaches thousands
   const rows = await db.shipment.findMany({ where: { sellerId, reversalPayoutId: null }, include });
   const due: string[] = [];
@@ -46,13 +49,15 @@ export async function listPayouts(sellerId?: string): Promise<PayoutView[]> {
 }
 
 export async function earnings(sellerId: string): Promise<Earnings> {
-  const [b, paid, payouts] = await Promise.all([
+  const [shop, platform, b, paid, payouts] = await Promise.all([
+    prisma.seller.findUniqueOrThrow({ where: { id: sellerId }, select: { commissionBps: true } }),
+    platformBps(),
     balance(prisma, sellerId),
     prisma.payout.aggregate({ where: { sellerId }, _sum: { amountMinor: true } }),
     listPayouts(sellerId),
   ]);
   return {
-    commissionPercent: COMMISSION_BPS / 100,
+    commissionPercent: (shop.commissionBps ?? platform) / 100,
     due: dec(b.dueMinor), waiting: dec(b.waitingMinor), deductions: dec(b.backMinor), owed: signed(b.owedMinor),
     paid: dec(paid._sum.amountMinor ?? 0n), payouts,
   };

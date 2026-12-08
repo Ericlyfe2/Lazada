@@ -745,3 +745,19 @@ Managed Better Auth does not support Facebook, so Facebook was built in this API
 - 78/78 API tests and typecheck pass; marketplace and auth e2e pass; `admin.spec.ts` first test fails locally (known).
 - The permission check first blocked a combined commit/push/merge command.
 - Order when approved: merge and deploy the code first, then set Neon `require_email_verification` and the verification emails to false.
+
+### 2026-12-08 — email verification switched off
+- PR #7 merged as 6660652 (GitHub checks still pending at merge); Vercel deployment succeeded, `/health` 200.
+- Neon Auth: `require_email_verification` and verification emails on sign-up/sign-in set to false. To undo, set them true and revert 6660652.
+- Not tested with a real sign-up or sign-in on the live site. These notes are not committed yet.
+
+### 2026-12-08 — roadmap: order safety, commission rates, payment records, finance dashboard
+Branch `finance-and-order-safety`.
+- Safety: orders refuse an out-of-date price (`PRICE_CHANGED`, cart shows the new one); merging a guest cart is capped at stock; product stock and detail edits are one transaction.
+- Commission: admin sets the platform rate and per-shop rates (0 to 50%), frozen on each shipment. `PUT /api/v1/admin/commission[/sellers/:id]`.
+- Payments: append-only `payment_events`; `payments.verified` is false for anything recorded by hand and only a provider may set it (none integrated). One transfer reference cannot pay two orders.
+- Payouts still use hand-recorded payments, shown as unverified.
+- Finance tab and `GET /api/v1/admin/finance`: collected, verified, commission earned, delivery fees, seller share, paid, owed, to refund, per shop and per sale.
+- 85/85 API tests, lint, typecheck pass; no schema drift; e2e 13 passed, 1 failed (known `admin.spec.ts` search failure).
+- Before merging: apply migration `20261213000000_finance` to live Neon.
+- Open: payment provider integration; partial refunds (only whole-order refund can be recorded); checkout not load-tested.

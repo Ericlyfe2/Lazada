@@ -43,11 +43,20 @@ export async function mergeGuestCart(req: Request, res: Response, userId: string
   const target =
     (await prisma.cart.findFirst({ where: { userId } })) ?? (await prisma.cart.create({ data: { userId } }));
   for (const item of guest.items) {
-    await prisma.cartItem.upsert({
-      where: { cartId_variantId: { cartId: target.id, variantId: item.variantId } },
-      update: { qty: { increment: item.qty } },
-      create: { cartId: target.id, variantId: item.variantId, qty: item.qty, unitPriceMinor: item.unitPriceMinor },
-    });
+    const key = { cartId_variantId: { cartId: target.id, variantId: item.variantId } };
+    const [variant, mine] = await Promise.all([
+      prisma.productVariant.findUnique({ where: { id: item.variantId }, select: { stock: true } }),
+      prisma.cartItem.findUnique({ where: key, select: { qty: true } }),
+    ]);
+    // never more than is in stock; a sold-out line is left as it was
+    const qty = Math.min((mine?.qty ?? 0) + item.qty, variant?.stock ?? 0);
+    if (qty > 0) {
+      await prisma.cartItem.upsert({
+        where: key,
+        update: { qty },
+        create: { cartId: target.id, variantId: item.variantId, qty, unitPriceMinor: item.unitPriceMinor },
+      });
+    }
   }
   await prisma.cart.delete({ where: { id: guest.id } });
   res.clearCookie(SID);
@@ -59,6 +68,14 @@ export async function buildCartPayload(cartId: string, ctx: RateContext & { stal
     orderBy: { id: "asc" },
     include: { variant: { include: { product: { include: { seller: true, images: { orderBy: { sort: "asc" }, take: 1 } } } } } },
   });
+  // the cart shows today's price, which is what an order will charge
+  for (const i of items) {
+    const now = i.variant.product.priceMinor + i.variant.priceDeltaMinor;
+    if (i.unitPriceMinor !== now) {
+      await prisma.cartItem.updateMany({ where: { id: i.id }, data: { unitPriceMinor: now } });
+      i.unitPriceMinor = now;
+    }
+  }
   const baseLines = items.map((i) => i.unitPriceMinor * BigInt(i.qty));
   const converted = convertCart(baseLines, ctx.rateScaled);
   const lineMoney = items.map((_, idx) =>

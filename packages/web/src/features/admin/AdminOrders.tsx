@@ -42,7 +42,7 @@ export function AdminOrders() {
             <p className="t-meta text-ink-600">{new Date(o.placedAt).toLocaleString()} · GH₵ {o.total}</p>
             {o.payment ? (
               <p className="t-meta mt-1 flex flex-wrap items-center gap-2">
-                <span>{o.payment.method === "MOMO" ? "Mobile Money" : "Cash"} · {o.payment.status.toLowerCase()} · GH₵ {o.payment.amount}{o.payment.reference ? ` · ${o.payment.reference}` : ""}</span>
+                <span>{o.payment.method === "MOMO" ? "Mobile Money" : "Cash"} · {o.payment.status.toLowerCase()}{o.payment.status === "PAID" && !o.payment.verified ? " (recorded by hand, not verified)" : ""} · GH₵ {o.payment.amount}{o.payment.reference ? ` · ${o.payment.reference}` : ""}</span>
                 {o.payment.status === "PENDING" ? <button type="button" onClick={() => markPaid(o.id)} className="font-semibold text-pink underline">Mark paid</button> : null}
                 {o.payment.status === "PAID" ? (
                   <button type="button" onClick={() => window.confirm(`Record a refund of GH₵ ${o.payment!.amount}?`) && change.mutate({ path: `orders/${o.id}/payment`, body: { status: "REFUNDED" } })}

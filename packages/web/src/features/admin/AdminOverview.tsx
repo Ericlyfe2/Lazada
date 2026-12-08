@@ -13,7 +13,7 @@ export function AdminOverview() {
     ["Orders to send", d.orders["PROCESSING"] ?? 0, "orders"],
     ["Orders on the way", d.orders["SHIPPED"] ?? 0, "orders"],
     ["Orders delivered", d.orders["DELIVERED"] ?? 0, "orders"],
-    ["Payments received", `GH₵ ${d.paidTotal}`, "orders"],
+    ["Payments recorded", `GH₵ ${d.paidTotal}`, "finance"],
     ["Shops waiting", d.pendingSellers, "sellers"],
     ["Low stock (5 or less)", d.lowStock, "products"],
     ["Active products", d.products, "products"],

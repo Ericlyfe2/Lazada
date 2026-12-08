@@ -72,6 +72,9 @@ export const uploadSchema = z.object({
 });
 export const shipmentPatchSchema = z.object({ status: z.enum(["SHIPPED", "DELIVERED", "CANCELLED", "RETURNED"]) });
 export const paymentPatchSchema = z.object({ status: z.enum(["PAID", "REFUNDED"]), reference: z.string().trim().max(80).optional() });
+const percent = z.number().min(0).max(50).multipleOf(0.01);
+export const commissionSchema = z.object({ percent });
+export const shopCommissionSchema = z.object({ percent: percent.nullable() });
 export const payoutCreateSchema = z.object({
   sellerId: z.string().uuid(),
   amount: z.string().regex(/^\d+\.\d{2}$/),
