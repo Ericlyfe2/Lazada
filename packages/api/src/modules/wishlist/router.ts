@@ -38,7 +38,18 @@ wishlistRouter.delete("/wishlist/:productId", async (req, res) => {
 wishlistRouter.post("/reviews", async (req, res) => {
   const userId = requireUser(req);
   const body = parse(reviewCreateSchema, req.body);
-  if (await prisma.review.findUnique({ where: { productId_userId: { productId: body.productId, userId } } })) {
+  if (!(await prisma.product.findUnique({ where: { id: body.productId }, select: { id: true } }))) {
+    throw new AppError(404, "PRODUCT_NOT_FOUND", "Product not found");
+  }
+  // Only buyers may review: the shipment carrying this product, from its seller, must be delivered.
+  const bought = await prisma.orderItem.findMany({
+    where: { productId: body.productId, order: { userId } },
+    select: { sellerId: true, order: { select: { shipments: { where: { status: "DELIVERED" }, select: { sellerId: true } } } } },
+  });
+  if (!bought.some((item) => item.order.shipments.some((s) => s.sellerId === item.sellerId))) {
+    throw new AppError(403, "NOT_PURCHASED", "You can review a product after it has been delivered to you.");
+  }
+  if(await prisma.review.findUnique({ where: { productId_userId: { productId: body.productId, userId } } })) {
     throw new AppError(409, "REVIEW_EXISTS", "You already reviewed this product");
   }
   const review = await prisma.review.create({ data: { ...body, userId } });

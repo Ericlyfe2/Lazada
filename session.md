@@ -677,3 +677,17 @@ Managed Better Auth does not support Facebook, so Facebook was built in this API
 - Local Postgres and Redis: 68/68 API tests, lint and typecheck passed. End-to-end tests not run, and not
   verified on a live deployment.
 - Committed on branch `fix-rate-limit-client-ip`; not pushed or merged.
+
+### 2026-12-08 — PR for the rate limit fix
+- Pushed `fix-rate-limit-client-ip` and opened https://github.com/Ericlyfe2/Lazada/pull/3. Not merged.
+
+### 2026-12-08 — PR #3 merged
+- Merged into `main` as 7c808c9. One GitHub Actions `test` run on bd1ff10 had passed, a second was still pending; Vercel CI and the preview had passed.
+- Right after the merge the production deployment and checks on 7c808c9 were still running; `/health` returned 200 (possibly from the previous deployment). The per-visitor limit is not verified on the live site.
+- These notes were committed with the review rule fix.
+
+### 2026-12-08 — review rule fix (known issue #6)
+- `POST /api/v1/reviews` now requires the product to have been delivered to the reviewer (a DELIVERED shipment from its seller in their order), else 403 `NOT_PURCHASED`. A product id that doesn't exist now gives 404 instead of 500.
+- Three tests added in `marketplace.test.ts` (two failed first). 71/71 API tests, lint and typecheck pass on local Docker; e2e not run.
+- Not changed: existing reviews stay as they are; a returned item no longer counts for a new review; the web app still has no review form.
+- Committed on branch `reviews-require-purchase`; not pushed or merged.
