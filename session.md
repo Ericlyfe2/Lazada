@@ -968,3 +968,16 @@ Branch `overview-figures`, on top of the three unpushed commits on `refund-recor
 - Lint and typecheck pass. Browser tests: 14/15; `admin.spec.ts` still fails at its known GBP search step,
   after the new sidebar steps pass.
 - Not in this change: server pagination, search and sorting for the shop, product, order and account lists.
+
+### 2026-12-08 — admin look and moving background (not shipped)
+- Branch `admin-sidebar`, admin area only; the storefront is unchanged.
+- New `AdminBackdrop.tsx`: a woven kente-like pattern and pink, gold and green colour pools that move slowly.
+  All of it stops for people who ask for reduced motion.
+- Overview rebuilt: one money panel, "Needs your attention", marketplace totals, recent changes in plain
+  English. Order statuses are colour-coded as well as named. Cards, tables and inputs restyled.
+- Screenshots reviewed at phone and desktop size; no console errors or sideways page scroll.
+- Lint, typecheck and 141 unit/API tests pass (117 API, 19 shared, 5 web). Browser tests 14/15:
+  `admin.spec.ts` still fails at its known GBP storefront step.
+- Owner approved shipping. Still missing from the enterprise document: charts and date ranges, dark mode,
+  global search, notifications, product moderation, customer management, returns, marketing, delivery zones,
+  a payment provider, and server paging for most lists. Wide tables still scroll sideways on phones.

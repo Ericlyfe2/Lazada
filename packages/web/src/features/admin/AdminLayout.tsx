@@ -4,10 +4,11 @@ import { can, ROLE_LABELS, type AdminPermission, type AdminRole } from "@lazaada
 import { useAuth } from "../../providers/AuthProvider";
 import { EmptyState } from "../../components/ui/States";
 import { Icon } from "../../components/ui/Icon";
+import { AdminBackdrop } from "./AdminBackdrop";
 
 type Section = [to: string, label: string, permission: AdminPermission];
 const GROUPS: [title: string, sections: Section[]][] = [
-  ["Overview", [["overview", "Overview", "overview:view"], ["activity", "Activity", "activity:view"]]],
+  ["Dashboard", [["overview", "Overview", "overview:view"], ["activity", "Activity", "activity:view"]]],
   ["Marketplace", [["sellers", "Sellers", "shops:view"], ["products", "Products", "products:view"], ["categories", "Categories", "products:view"]]],
   ["Sales", [["orders", "Orders", "orders:view"]]],
   ["Money", [["payments", "Payments", "payments:view"], ["finance", "Finance", "finance:view"], ["payouts", "Payouts", "payouts:view"], ["fx", "FX rates", "finance:view"]]],
@@ -23,7 +24,7 @@ function Sections({ role, onPick }: { role: AdminRole | null | undefined; onPick
         if (visible.length === 0) return null;
         return (
           <div key={title}>
-            <h2 className="t-badge px-2 pb-1 uppercase text-ink-600">{title}</h2>
+            <h2 className="t-meta px-2 pb-1 font-semibold text-ink-900">{title}</h2>
             <ul>
               {visible.map(([to, label]) => (
                 <li key={to}>
@@ -68,21 +69,24 @@ export function AdminLayout() {
   }
 
   return (
-    <div className="pb-4 md:flex md:items-start">
-      <aside className="sticky top-14 hidden max-h-[calc(100vh-3.5rem)] w-48 shrink-0 overflow-y-auto border-r border-hairline bg-surface md:block">
+    <div className="admin-ui pb-4">
+      <AdminBackdrop />
+      <div className="relative z-10 md:flex md:items-start">
+      <aside className="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-48 shrink-0 overflow-y-auto border-r border-hairline bg-surface/90 md:block">
         <Sections role={user.adminRole} />
       </aside>
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-hairline bg-surface px-3 py-2 md:top-14">
+        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-hairline bg-surface/90 px-3 py-2 backdrop-blur md:top-14">
           <button type="button" aria-label="Admin menu" onClick={() => drawer.current?.showModal()} className="-m-2 p-2 md:hidden">
             <Icon name="menu" />
           </button>
           <h1 className="t-display">Admin</h1>
           <p className="t-meta text-ink-600">{current ? `${current[1]} · ` : ""}{user.adminRole ? ROLE_LABELS[user.adminRole] : "No staff role"}</p>
         </header>
-        <div className="space-y-3 p-2">
+        <div key={section} className="admin-page admin-rise space-y-3 p-2 md:p-4">
           <Outlet />
         </div>
+      </div>
       </div>
       {/* a native modal: focus stays inside and Escape closes it */}
       <dialog ref={drawer} aria-label="Admin menu" onClick={(e) => { if (e.target === e.currentTarget) close(); }}

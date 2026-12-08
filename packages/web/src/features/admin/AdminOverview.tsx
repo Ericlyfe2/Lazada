@@ -3,56 +3,144 @@ import { Link } from "react-router";
 import type { AdminOverview as Overview } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { ErrorCard } from "../../components/ui/States";
+import { Icon, type IconName } from "../../components/ui/Icon";
+
+type Figure = [label: string, value: string | number, to: string];
+type Task = [label: string, value: string | number, to: string, icon: IconName];
+
+const WHAT: [method: string, path: RegExp, words: string][] = [
+  ["POST", /^\/payouts/, "Recorded a payout"],
+  ["PATCH", /^\/orders\/[^/]+\/payment/, "Recorded a payment"],
+  ["POST", /^\/orders\/[^/]+\/refunds/, "Recorded a refund"],
+  ["PATCH", /^\/shipments/, "Updated a shipment"],
+  ["PUT", /^\/commission/, "Changed commission"],
+  ["POST", /^\/products/, "Added a product"],
+  ["PATCH", /^\/products/, "Edited a product"],
+  ["POST", /^\/sellers/, "Added a shop"],
+  ["PATCH", /^\/sellers/, "Updated a shop"],
+  ["POST", /^\/categories/, "Added a category"],
+  ["PATCH", /^\/categories/, "Edited a category"],
+  ["DELETE", /^\/categories/, "Removed a category"],
+  ["PATCH", /^\/users/, "Changed staff access"],
+  ["POST", /^\/fx-rates/, "Added an exchange rate"],
+];
+/** "PATCH /products/<id>" in the words an admin would use. */
+const describe = (action: string): string => {
+  const [method, path = ""] = action.split(" ");
+  return WHAT.find(([m, p]) => m === method && p.test(path))?.[2] ?? action;
+};
+
+const Panel = ({ title, children, order }: { title: string; children: React.ReactNode; order: number }) => (
+  <section className="admin-rise rounded-card bg-surface p-4" style={{ animationDelay: `${order * 90}ms` }}>
+    <h2 className="t-title mb-3">{title}</h2>
+    {children}
+  </section>
+);
 
 export function AdminOverview() {
   const q = useQuery({ queryKey: ["admin", "overview"], queryFn: () => api<Overview>("/admin/overview") });
   if (q.isError) return <ErrorCard onRetry={() => void q.refetch()} />;
-  if (!q.data) return <div className="skeleton h-40 rounded-card" aria-hidden="true" />;
+  if (!q.data) {
+    return (
+      <div className="space-y-3" aria-hidden="true">
+        <div className="skeleton h-40 rounded-card" />
+        <div className="skeleton h-28 rounded-card" />
+      </div>
+    );
+  }
   const d = q.data;
-  const tiles: [label: string, value: string | number, to: string][] = [
-    ["Orders to send", d.orders["PROCESSING"] ?? 0, "orders"],
+  const m = d.money;
+  const waiting: Task[] = [
+    ["Orders to send", d.orders["PROCESSING"] ?? 0, "orders", "truck"],
+    ["Shops waiting", d.pendingSellers, "sellers", "mall"],
+    ["Low stock (5 or less)", d.lowStock, "products", "box"],
+    ...(m ? [["To refund", `GH₵ ${m.toRefund}`, "orders", "wallet"] satisfies Task] : []),
+  ];
+  const money: Figure[] = m
+    ? [
+        ["Provider verified", `GH₵ ${m.verified}`, "payments"],
+        ["Sales delivered and paid", `GH₵ ${m.sales}`, "finance"],
+        ["Commission earned", `GH₵ ${m.commission}`, "finance"],
+        ["Owed to shops", `GH₵ ${m.owedToShops}`, "payouts"],
+        ["Refunded", `GH₵ ${m.refunded}`, "finance"],
+      ]
+    : [];
+  const market: Figure[] = [
     ["Orders on the way", d.orders["SHIPPED"] ?? 0, "orders"],
     ["Orders delivered", d.orders["DELIVERED"] ?? 0, "orders"],
-    ["Shops waiting", d.pendingSellers, "sellers"],
     ["Approved shops", d.approvedShops, "sellers"],
-    ["Low stock (5 or less)", d.lowStock, "products"],
     ["Active products", d.products, "products"],
     ["Accounts", d.users, "users"],
   ];
-  const m = d.money;
-  if (m) {
-    tiles.unshift(
-      ["Sales delivered and paid", `GH₵ ${m.sales}`, "finance"],
-      ["Payments recorded", `GH₵ ${m.collected}`, "payments"],
-      ["Provider verified", `GH₵ ${m.verified}`, "payments"],
-      ["Commission earned", `GH₵ ${m.commission}`, "finance"],
-      ["Owed to shops", `GH₵ ${m.owedToShops}`, "payouts"],
-      ["To refund", `GH₵ ${m.toRefund}`, "orders"],
-      ["Refunded", `GH₵ ${m.refunded}`, "finance"],
-    );
-  }
+
   return (
     <div className="space-y-3">
-    <ul className="grid grid-cols-2 gap-2 md:grid-cols-4">
-      {tiles.map(([label, value, to]) => (
-        <li key={label}>
-          <Link to={`/admin/${to}`} className="block rounded-card bg-surface p-3">
-            <p className="t-meta text-ink-600">{label}</p>
-            <p className="t-display tabular-nums">{value}</p>
+      {m ? (
+        <section className="admin-rise admin-money overflow-hidden rounded-card text-white">
+          <Link to="/admin/payments" className="block p-5 pb-3">
+            <p className="t-body text-white/85">Payments recorded</p>
+            <p className="text-4xl font-bold tabular-nums md:text-5xl">GH₵ {m.collected}</p>
           </Link>
-        </li>
-      ))}
-    </ul>
+          <ul className="grid grid-cols-2 gap-px bg-white/15 sm:grid-cols-3 lg:grid-cols-5">
+            {money.map(([label, value, to]) => (
+              <li key={label} className="bg-black/20 last:col-span-2 sm:last:col-span-1">
+                <Link to={`/admin/${to}`} className="block h-full px-4 py-3 transition-colors hover:bg-white/10">
+                  <p className="t-meta text-white/80">{label}</p>
+                  <p className="t-title tabular-nums">{value}</p>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <Panel title="Needs your attention" order={1}>
+        <ul className="grid grid-cols-2 gap-2 md:grid-cols-4">
+          {waiting.map(([label, value, to, icon]) => (
+            <li key={label}>
+              <Link to={`/admin/${to}`} className="admin-lift flex h-full items-start gap-3 rounded-card border border-hairline p-3">
+                <span className="rounded-full bg-pink-soft p-2 text-pink" aria-hidden="true"><Icon name={icon} size={18} /></span>
+                <span>
+                  <span className={`block whitespace-nowrap tabular-nums ${typeof value === "string" ? "t-title" : "t-display"}`}>{value}</span>
+                  <span className="t-meta block text-ink-600">{label}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+
+      <Panel title="Marketplace" order={2}>
+        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+          {market.map(([label, value, to]) => (
+            <li key={label}>
+              <Link to={`/admin/${to}`} className="admin-lift block rounded-card p-2">
+                <p className="t-display tabular-nums">{value}</p>
+                <p className="t-meta text-ink-600">{label}</p>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+
       {d.activity ? (
-        <section className="rounded-card bg-surface p-3">
-          <h2 className="font-semibold">Recent changes</h2>
-          {d.activity.length === 0 ? <p className="t-meta text-ink-600">None yet.</p> : (
-            <ul className="t-meta">
-              {d.activity.map((a) => <li key={a.id}>{new Date(a.at).toLocaleString()} · {a.admin} · {a.action}{(a.status ?? 0) >= 400 ? " (refused)" : ""}</li>)}
+        <Panel title="Recent changes" order={3}>
+          {d.activity.length === 0 ? <p className="t-body text-ink-600">None yet.</p> : (
+            <ul className="divide-y divide-hairline">
+              {d.activity.map((a) => (
+                <li key={a.id} className="flex flex-wrap items-baseline justify-between gap-x-3 py-2">
+                  <span className="min-w-0">
+                    <span className="t-body font-semibold">{describe(a.action)}</span>
+                    {(a.status ?? 0) >= 400 ? <span className="t-badge ml-2 rounded-badge bg-pink-soft px-1.5 py-0.5 text-mall">Refused</span> : null}
+                    <span className="t-meta block truncate text-ink-600">{a.admin}</span>
+                  </span>
+                  <time className="t-meta text-ink-600" dateTime={a.at}>{new Date(a.at).toLocaleString()}</time>
+                </li>
+              ))}
             </ul>
           )}
-          <Link to="/admin/activity" className="t-meta font-semibold text-pink underline">All activity</Link>
-        </section>
+          <Link to="/admin/activity" className="t-body mt-2 inline-block font-semibold text-pink underline">All activity</Link>
+        </Panel>
       ) : null}
     </div>
   );
