@@ -55,7 +55,9 @@ test("admin adds a product, edits its price inline, sees it in GBP on the storef
 
   await page.goto("/admin/products");
   await page.getByLabel("Filter products").fill(title);
-  await page.getByLabel(`status of ${title}`, { exact: true }).selectOption("ARCHIVED");
+  const status = page.getByLabel(`status of ${title}`, { exact: true });
+  await status.selectOption("ARCHIVED");
+  await expect(status).toHaveValue("ARCHIVED");
   await page.goto(`/search?q=${encodeURIComponent(title)}`);
   await expect(page.getByText("No products match your search.")).toBeVisible();
 });

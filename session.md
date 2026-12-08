@@ -2,7 +2,7 @@
 
 This file is the running record of the project. Part 1 explains how it works. Part 2 logs what has
 been done. **Every piece of work done from now on gets a new entry in the log, and Part 1 is updated
-when behaviour changes.** Last updated: 2026-12-07 (Facebook Login and session cookies added).
+when behaviour changes.** Last updated: 2026-12-08 (full re-read, auth session-expiry handling, docs).
 
 ---
 
@@ -32,9 +32,8 @@ Root: `vercel.json`, `docker-compose.yml`, `.env.example`, `.npmrc` (`node-linke
 app uses: Neon Auth and the public-read `product-images` bucket. The root `@neon/config` and
 `@neon/env` dependencies exist only for that file.
 
-Scratch files currently sit untracked at the root: `cookies.txt` (a captured auth cookie) and
-`test-out-currency.txt` (a UTF-16 Playwright failure dump). Neither is used by the app; both should
-be deleted and not committed.
+No scratch files should be committed. `cookies.txt` and `test-out-currency.txt` were present earlier as
+local debug artifacts and were deleted during the 2026-12-08 verification pass.
 
 ## 3. Money rules (the most important invariant)
 
@@ -66,9 +65,9 @@ Five migrations, in order:
 4. `20261208000000_marketplace` — seller status/owner, shipments, payment records,
    `orderItem.sellerId`/`variantId`, with a backfill.
 5. `20261210000000_auth_profile` — adds `users.first_name`, `last_name`, `phone`, `last_login_at`.
-   **Not yet committed.**
-6. `20261211000000_facebook_auth` — adds `users.facebook_id` with a unique index. **Not yet applied
-   to any database.**
+6. `20261211000000_facebook_auth` — adds `users.facebook_id` with a unique index.
+
+All six are committed and applied to the Neon database (verified with `prisma migrate status` on 2026-12-08).
 
 ## 5. API
 
@@ -171,6 +170,9 @@ product photo through the signed link.
   SDK errors are mapped to friendly messages (`authMessage`). `bootstrap()` exchanges either the Neon
   session or the Facebook cookie for a shop profile via `POST /auth/session`, sets `hasSession`, and
   notifies the currency provider.
+  A `401` from any API call while signed in clears `hasSession` and fires `lazaada:session-expired`;
+  `AuthProvider` then drops the user, so `RequireAuth` sends them to sign-in instead of leaving a
+  half-signed-in shell.
   Google sign-ups have only one provider name; `fillProviderName` splits it and saves it to the shop
   profile. `saveProfile` also updates the Neon display name (`updateUser`) but never fails on that.
 - **Auth screens:** shared `AuthLayout` (split-screen, mobile-first), `parts.tsx` (`SubmitButton`,
@@ -223,14 +225,14 @@ pnpm lint; pnpm typecheck; pnpm test
 pnpm --filter @lazaada/web test:e2e
 ```
 
-Tests: money unit tests (shared), password-policy unit tests (web), API tests for storefront, auth and
-orders, admin, marketplace, uploads, feed cache, cron, environment config, web serving, and Facebook
-Login (`facebook.test.ts`: unconfigured provider, start URL + state cookie, mismatched state, cancelled
-authorization, account creation and session acceptance, no duplicate on repeat, logout clearing the
-cookie, forged cookie rejected — against a stand-in Graph server), and 5
-Playwright end-to-end files (auth, admin, checkout, currency, marketplace). The auth file has 8 tests:
-register/sign out/sign in, duplicate email, wrong password, email verification, password reset, guest
-redirect with `next`, off-site `next` rejection, and form validation.
+Tests: 65 API tests across nine files (storefront/api, admin, Facebook, cron, env, cache, marketplace,
+uploads, web serving), 10 money unit tests (shared), 5 password-policy unit tests (web), and 13
+Playwright tests across five files (auth, admin, checkout, currency, marketplace). Facebook
+(`facebook.test.ts`) covers the unconfigured provider, start URL + state cookie, mismatched state,
+cancelled authorization, account creation and session acceptance, no duplicate on repeat, logout
+clearing the cookie, and a forged cookie rejected — against a stand-in Graph server. The auth file has
+8 tests: register/sign out/sign in, duplicate email, wrong password, email verification, password
+reset, guest redirect with `next`, off-site `next` rejection, and form validation.
 Tests and CI use `scripts/fake-neon-auth.mjs`, an in-memory stand-in, never the real Neon Auth. It now
 also supports verification OTP, password-reset OTP and `update-user`. Addresses ending
 `@unverified.test` require verification; the stand-in accepts the code `123456` for both verify and
@@ -257,11 +259,12 @@ Auth URL. Playwright's expect timeout is 15s.
 - State: the Neon database is migrated and loaded, `DATABASE_URL` and the `S3_*` values are set on
   Vercel, and the live site serves the API and web app (checked 2026-12-07). Sign-up, checkout and a
   real photo upload have not been tried on the live site yet.
-- **Uncommitted work:** everything in section 10's "current work" below is local only. Neither new
-  migration (`auth_profile`, `facebook_auth`) has been applied to Neon yet. Google sign-in needs the
-  provider configured in Neon Auth (a Google client id/secret); Facebook sign-in needs a Meta app id
-  and secret plus its redirect URI registered. Until then the UI hides the Facebook button and the
-  Google button fails at the redirect.
+- Auth/profile/Facebook work is committed and pushed on `main` at `0986b2b`; the 2026-12-08
+  verification fixes, session-expiry handling and docs edits above it are still uncommitted. The
+  `auth_profile` and `facebook_auth` migrations are applied to Neon.
+  Google sign-in still needs the provider configured in Neon Auth (a Google client id/secret);
+  Facebook sign-in needs a Meta app id and secret plus its redirect URI registered. Until then the UI
+  hides the Facebook button and the Google button fails at the redirect.
 
 ## 10. Known issues (found while reading the code)
 
@@ -273,15 +276,13 @@ Auth URL. Playwright's expect timeout is 15s.
    tests, end-to-end).
 3. **Stock: fixed 2026-12-07** (see Stock and Fulfilment above).
 
-**Current work (uncommitted, as of 2026-12-07)**
+**Current work**
 
-- The auth/profile overhaul — new API route and migration, `MePayload` fields, the whole account UI,
-  guards, toasts, legal pages, password policy, and the expanded fake auth server — passes typecheck,
-  lint and unit tests locally, but has **not been committed, pushed or run through CI**, and the new
-  migration has **not been applied to the Neon database**.
-- `packages/web/e2e/debug-flow.spec.ts` is a leftover debugging test that only logs navigation and
-  reads `main` text; it asserts nothing and makes a real account on every run. Delete it before the
-  end-to-end suite is used in CI.
+- The auth/profile overhaul and Facebook Login are committed and pushed on `main` (`0986b2b` and
+  later verification commits), and the `auth_profile`/`facebook_auth` migrations are applied to Neon.
+- `packages/web/e2e/debug-flow.spec.ts` was a leftover debugging test that only logged navigation and
+  read `main` text; it asserted nothing and made a real account on every run. It was deleted during the
+  2026-12-08 verification pass.
 - Google sign-in is implemented through Neon Auth, but nothing in the repo configures the provider.
   Until a Google client id/secret is added in the Neon console (and the callback URI registered),
   the button will fail at the redirect. The API reports Google as available whenever
@@ -295,8 +296,8 @@ Auth URL. Playwright's expect timeout is 15s.
 - Welcome email only; there is no password-changed or suspicious-login notice, and verification/reset
   mail is Neon Auth's own template, so its branding and deliverability depend on custom SMTP being
   configured in the Neon console.
-- `cookies.txt` and `test-out-currency.txt` are stray scratch files; `cookies.txt` can contain a live
-  session cookie and should be deleted.
+- `cookies.txt` and `test-out-currency.txt` were stray scratch files; both were deleted in the
+  2026-12-08 pass (`cookies.txt` could contain a live session cookie).
 
 **Smaller**
 
@@ -310,11 +311,12 @@ Auth URL. Playwright's expect timeout is 15s.
 - No online payment capture, seller payouts, or email notices. The admin and seller forms only handle
   one variant per product; there is no per-variant stock editor. A suspended shop's open orders must be
   handled by an admin.
-- README is out of date (says the seed makes 120 products); a comment in `jobs/fetchRates.ts` says
-  rates go stale after 24h (it is 36h). The README also does not mention the new auth screens.
+- A comment in `jobs/fetchRates.ts` says rates go stale after 24h; the real window is 36h
+  (`modules/currency/service.ts`). The README now documents the auth screens and the 1000-product seed.
 - `esbuild` is still a dev dependency of the API although the bundle step was removed.
 - The demo fallback, banners and extra product grids pass CI, but have not been looked at in a browser.
-- The `.npmrc` fix for Vercel's missing `@prisma/client` has not been confirmed against a log.
+- The `.npmrc` (`node-linker=hoisted`) fix for Vercel's missing `@prisma/client` is confirmed by the
+  green CI run and the working live deploy.
 - **`pnpm build` is broken for the API** (confirmed 2026-12-07): the script points at a missing
   `tsconfig.build.json` (`error TS5058`). A stale `packages/api/dist/server.cjs` is left over from the
   removed esbuild bundle step and is not produced by any current script.
@@ -527,3 +529,39 @@ Managed Better Auth does not support Facebook, so Facebook was built in this API
   - `pnpm --filter @lazaada/shared test` — 10 tests passed (money).
   - Not run: `pnpm test` for the API (needs a migrated Postgres/Redis) and the Playwright e2e suite.
     The API suite and e2e were therefore not re-verified in this session.
+
+## 2026-12-08 (verification pass, targeted E2E against Neon)
+
+- Resumed from the interrupted auth hardening work (no code rework repeated). Confirmed the intended fixes are already in the tree: GuestOnly/RequireAuth redirects (`web/src/app/guards.tsx`), Neon SDK thrown/returned error handling (`web/src/providers/AuthProvider.tsx`), Redis fail-fast/no offline queue/timeouts (`api/src/db/redis.ts`), and order-create transaction timeout `{ maxWait: 10_000, timeout: 20_000 }` (`api/src/modules/orders/router.ts`).
+- Deleted leftover scratch/debug artifacts: `packages/web/e2e/debug-flow.spec.ts`, root `cookies.txt`, root `test-out-currency.txt`.
+- Confirmed DB state against Neon (.env.local DATABASE_URL): prisma migrate status reports the 6 migrations up to date (including 20261210000000_auth_profile and 20261211000000_facebook_auth).
+- Investigated failing e2e/admin.spec.ts ("admin adds a product...") against the real Neon DB. Root cause: the admin "Add product" form submitted before the category/seller selects finished loading, so the request sent empty categoryId/sellerId and the API returned 400 VALIDATION_ERROR (row never created). Fixed in web/src/features/admin/AdminProducts.tsx by preselecting loaded options and disabling submit until required IDs are present.
+- Hardened the E2E around remote-Neon latency: raised Playwright global timeout to 60s (kept expect.timeout 15s) in `web/playwright.config.ts`; updated `e2e/admin.spec.ts` to assert the archived status is persisted before the storefront "not found" check.
+- Verification evidence (this session): `pnpm --filter @lazaada/api typecheck` passed; `pnpm --filter @lazaada/web typecheck` passed; `pnpm lint` passed. Playwright (real Neon DB, fake Neon Auth, `--workers=1`): `e2e/admin.spec.ts` passed 2/2 after the fix; targeted suite `e2e/checkout.spec.ts e2e/admin.spec.ts e2e/marketplace.spec.ts` passed 4/4 (2.4m); the **full Playwright suite passed 13/13 (3.2m)** (admin, auth ×8, checkout, currency, marketplace).
+- Docs pass: `.env.example` and `README.md` already documented the Neon Auth/Google/Facebook/SMTP setup from the previous session; re-checked them against the code. README mentions `VITE_NEON_AUTH_URL` for the web build in the deployment section; locally the Vite config derives it from `NEON_AUTH_BASE_URL`. Added that note to `.env.example`.
+- Browser sweep (temporary Playwright spec, deleted after the run): `/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email`, `/terms` and `/privacy` at 1280×900, 1024×768, 768×1024, 360×800 and 390×844 — **5/5 passed**, no console/page errors and no horizontal overflow at any viewport.
+- Updated this file: Part 1 no longer claims the auth work is uncommitted or the migrations unapplied, and the work log records the full-suite and sweep results.
+- Not run in this session: full API Vitest suite against real Neon (`pnpm test` for the API). The API changes are covered by the committed API tests plus the E2E run; a real-provider check (Google/Facebook against live credentials) remains blocked on owner credentials.
+
+## 2026-12-08 (gap audit: session expiry, Facebook dialog version)
+
+- Audited the committed auth flow for the master-prompt checklist. No missing pages or fake auth found; the remaining simulation risk is external provider configuration, not code.
+- Added mid-session expiry handling: `web/src/lib/api.ts` now detects a `401` while signed in, clears the `hasSession` marker and dispatches `lazaada:session-expired`; `web/src/providers/AuthProvider.tsx` listens and drops the user so `RequireAuth` redirects to `/login` instead of leaving a half-signed-in shell. This covers the "session expiration handling" requirement.
+- Fixed a small inconsistency in `api/src/modules/auth/facebook.ts`: the dialog URL hardcoded `v21.0` while the Graph calls used `FACEBOOK_API_VERSION`. Both now use `env.FACEBOOK_API_VERSION`.
+- Documented `FACEBOOK_GRAPH_URL` in `.env.example` (optional; points API tests at the stand-in Graph server) and added the session-expiry note to Part 1.
+- Verification: `pnpm typecheck` passed for shared/api/web; `pnpm lint` passed; full Playwright suite re-ran after the `api.ts` change: **13/13 passed (3.1m)** against Neon with the fake Neon Auth.
+- Still blocked on owner credentials: live Google provider in Neon Auth, Meta app id/secret + registered redirect URI, and custom SMTP for real code delivery. OTP codes (not links) remain the working verification/reset path because Neon's shared sender supports codes.
+
+## 2026-12-08 (full project re-read and session.md refresh)
+
+- Re-read the repository end to end: root scripts/configs (`package.json`, `pnpm-workspace.yaml`, `vercel.json`, `docker-compose.yml`, `neon.ts`, `.gitignore`, `eslint.config.js`), CI, all six Prisma migrations, the whole `packages/api/src` and `packages/api/tests` trees, `packages/shared/src`, and the `packages/web/src` app/routes/guards/providers/features plus `scripts/`.
+- Verified counts against the code: 6 migrations, 65 API test cases across 9 spec files (plus `globalSetup.ts`/`signUp.ts` helpers), 10 shared money tests, 5 web password tests, and 13 Playwright tests across 5 specs.
+- Corrected stale statements in this file: test counts, the "README is out of date / does not mention auth" note (it now documents auth and the 1000-product seed), the stray scratch-file note (both deleted), the `.npmrc` uncertainty (confirmed by green CI and the live deploy), and the deployment note that implied later fixes were committed (they are still uncommitted).
+- Re-confirmed still-current issues from the code: `jobs/fetchRates.ts` says 24h while `service.ts` uses 36h; `pnpm build` still points at a missing `packages/api/tsconfig.build.json`; seeded products have two variants so a stock patch returns `409 HAS_VARIANTS` (`modules/catalog/products.ts`); the CI seed comment still says "demo accounts"; `recordRate` still has the redundant `rateScale * 0n` clause.
+- No application code changed this session; only `session.md`. Existing verification stands: `pnpm typecheck` and `pnpm lint` pass, and the full Playwright suite passed 13/13 after the session-expiry change.
+
+## 2026-12-08 (commit and push)
+
+- Owner asked to commit and push all pending work.
+- Committed the accumulated uncommitted diff: session-expiry handling (`web/src/lib/api.ts`, `web/src/providers/AuthProvider.tsx`), Facebook dialog version fix (`api/src/modules/auth/facebook.ts`), `.env.example` docs (`FACEBOOK_GRAPH_URL`), admin add-product fix (`web/src/features/admin/AdminProducts.tsx`), Playwright hardening (`web/e2e/admin.spec.ts`, `web/playwright.config.ts`), and this log.
+- Pushed to `origin/main`.

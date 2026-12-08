@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { AdminCategory, AdminProduct, AdminSeller } from "@lazaada/shared";
 import { ErrorCard } from "../../components/ui/States";
 import { SelectCell, Table, TextCell, ToggleCell, inputCls } from "./cells";
@@ -18,10 +18,20 @@ export function AdminProducts() {
   const catOpts = cats.data?.items.map((c) => ({ value: c.id, label: c.name })) ?? [];
   const sellerOpts = sellers.data?.items.map((s) => ({ value: s.id, label: s.name })) ?? [];
 
+  useEffect(() => {
+    if (!form.categoryId && catOpts[0]) setForm((f) => ({ ...f, categoryId: f.categoryId || catOpts[0]!.value }));
+    if (!form.sellerId && sellerOpts[0]) setForm((f) => ({ ...f, sellerId: f.sellerId || sellerOpts[0]!.value }));
+  }, [catOpts, form.categoryId, form.sellerId, sellerOpts]);
+
+  const canSubmit = Boolean(form.title.trim() && form.price.trim() && (form.categoryId || catOpts[0]?.value) && (form.sellerId || sellerOpts[0]?.value));
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    const categoryId = form.categoryId || catOpts[0]?.value;
+    const sellerId = form.sellerId || sellerOpts[0]?.value;
+    if (!categoryId || !sellerId) return;
     create.mutate(
-      { title: form.title, price: form.price, categoryId: form.categoryId || catOpts[0]?.value, sellerId: form.sellerId || sellerOpts[0]?.value },
+      { title: form.title, price: form.price, categoryId, sellerId },
       { onSuccess: () => setForm({ title: "", price: "", categoryId: "", sellerId: "" }) },
     );
   };
@@ -41,7 +51,7 @@ export function AdminProducts() {
           </select>
         </div>
         {create.isError ? <p role="alert" className="t-meta text-mall">{create.error.message}</p> : null}
-        <button type="submit" disabled={create.isPending} className="rounded-pill bg-pink px-5 py-2 t-body font-semibold text-white disabled:opacity-60">Add product</button>
+        <button type="submit" disabled={create.isPending || !canSubmit} className="rounded-pill bg-pink px-5 py-2 t-body font-semibold text-white disabled:opacity-60">Add product</button>
       </form>
 
       <input aria-label="Filter products" placeholder="Filter by title…" value={q} onChange={(e) => setQ(e.target.value)} className={`${inputCls} w-full bg-surface`} />

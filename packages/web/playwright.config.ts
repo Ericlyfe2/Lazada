@@ -7,6 +7,7 @@ export default defineConfig({
   testDir: "./e2e",
   fullyParallel: false,
   reporter: [["list"]],
+  timeout: 60_000,
   expect: { timeout: 15_000 },
   use: { baseURL: "http://localhost:5173", ...devices["Pixel 7"] },
   webServer: [

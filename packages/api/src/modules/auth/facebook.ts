@@ -74,7 +74,7 @@ facebookRouter.post("/auth/facebook/start", rateLimit(20, 60_000), (req: Request
     maxAge: 10 * 60_000,
   });
 
-  const url = new URL("https://www.facebook.com/v21.0/dialog/oauth");
+  const url = new URL(`https://www.facebook.com/${env.FACEBOOK_API_VERSION}/dialog/oauth`);
   url.searchParams.set("client_id", env.FACEBOOK_APP_ID as string);
   url.searchParams.set("redirect_uri", redirectUri(req));
   url.searchParams.set("state", state);

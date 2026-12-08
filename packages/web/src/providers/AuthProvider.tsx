@@ -122,6 +122,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // An API call answered 401 mid-session (expired token or cleared cookie): drop the user so
+  // RequireAuth redirects to sign-in instead of leaving a half-signed-in shell.
+  useEffect(() => {
+    const onExpired = () => {
+      setUser(null);
+      setReady(true);
+    };
+    window.addEventListener("lazaada:session-expired", onExpired);
+    return () => window.removeEventListener("lazaada:session-expired", onExpired);
+  }, []);
+
   /** Exchanges the Neon session for a shop profile; called after every successful sign-in path. */
   const bootstrap = useCallback(async (): Promise<MePayload> => {
     setSignedIn(true);

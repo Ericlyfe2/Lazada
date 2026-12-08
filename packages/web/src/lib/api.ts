@@ -36,6 +36,12 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   if (res.status === 204) return undefined as T;
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
+    if (res.status === 401 && signedIn) {
+      // The token or Facebook cookie expired mid-session. Drop local state and let the app react.
+      setSignedIn(false);
+      localStorage.removeItem("hasSession");
+      window.dispatchEvent(new Event("lazaada:session-expired"));
+    }
     const e = (data as { error?: { code?: string; message?: string } } | null)?.error;
     throw new ApiError(res.status, e?.code ?? "UNKNOWN", e?.message ?? "Request failed");
   }
