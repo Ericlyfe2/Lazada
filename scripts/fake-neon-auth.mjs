@@ -15,7 +15,7 @@ export function startFakeNeonAuth(port = FAKE_PORT) {
   const b64 = (v) => Buffer.from(JSON.stringify(v)).toString("base64url");
   const jwt = (u) => {
     const now = Math.floor(Date.now() / 1000);
-    const head = `${b64({ alg: "EdDSA", kid: "test" })}.${b64({ sub: u.id, email: u.email, emailVerified: false, iss: origin, aud: origin, iat: now, exp: now + 900 })}`;
+    const head = `${b64({ alg: "EdDSA", kid: "test" })}.${b64({ sub: u.id, email: u.email, emailVerified: u.emailVerified === true, iss: origin, aud: origin, iat: now, exp: now + 900 })}`;
     return `${head}.${sign(null, Buffer.from(head), privateKey).toString("base64url")}`;
   };
 
@@ -28,7 +28,7 @@ export function startFakeNeonAuth(port = FAKE_PORT) {
     const send = (status, body, headers = {}) => res.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(body));
     const cookie = /fake_session=([^;]+)/.exec(req.headers.cookie ?? "")?.[1];
     const user = sessions.get(cookie);
-    const pub = (u) => ({ id: u.id, email: u.email, name: u.name, emailVerified: false, createdAt: u.createdAt, updatedAt: u.createdAt });
+    const pub = (u) => ({ id: u.id, email: u.email, name: u.name, emailVerified: u.emailVerified === true, createdAt: u.createdAt, updatedAt: u.createdAt });
     const session = (u, token) => ({ id: token, token, userId: u.id, expiresAt: new Date(Date.now() + 86_400_000).toISOString(), createdAt: u.createdAt, updatedAt: u.createdAt });
     const signIn = (u) => {
       const token = randomUUID();
@@ -42,9 +42,38 @@ export function startFakeNeonAuth(port = FAKE_PORT) {
     if (path === "/.well-known/jwks.json") return send(200, { keys: [{ ...publicKey.export({ format: "jwk" }), kid: "test", alg: "EdDSA" }] });
     if (path === "/sign-up/email") {
       if (users.has(body.email)) return send(422, { code: "USER_ALREADY_EXISTS", message: "User already exists" });
-      const u = { id: randomUUID(), email: body.email, name: body.name, password: body.password, createdAt: new Date().toISOString() };
+      // Addresses ending in @unverified.test behave like a project with "require verification" on.
+      const requiresVerification = String(body.email).endsWith("@unverified.test");
+      const u = { id: randomUUID(), email: body.email, name: body.name, password: body.password, emailVerified: false, createdAt: new Date().toISOString() };
       users.set(u.email, u);
+      if (requiresVerification) return send(200, { user: pub(u), token: null });
       return signIn(u);
+    }
+    if (path === "/email-otp/send-verification-otp") {
+      if (!users.has(body.email)) return send(422, { code: "USER_NOT_FOUND", message: "User not found" });
+      return send(200, { success: true });
+    }
+    if (path === "/email-otp/verify-email") {
+      const u = users.get(body.email);
+      if (!u) return send(404, { code: "USER_NOT_FOUND", message: "User not found" });
+      if (body.otp !== "123456") return send(400, { code: "INVALID_OTP", message: "Invalid OTP" });
+      u.emailVerified = true;
+      return signIn(u);
+    }
+    if (path === "/email-otp/request-password-reset") {
+      return send(200, { success: true });
+    }
+    if (path === "/email-otp/reset-password") {
+      const u = users.get(body.email);
+      if (!u) return send(400, { code: "INVALID_OTP", message: "Invalid OTP" });
+      if (body.otp !== "123456") return send(400, { code: "INVALID_OTP", message: "Invalid OTP" });
+      u.password = body.password;
+      return send(200, { success: true });
+    }
+    if (path === "/update-user") {
+      if (!user) return send(401, { message: "Unauthorized" });
+      if (typeof body.name === "string") user.name = body.name;
+      return send(200, { user: pub(user) });
     }
     if (path === "/sign-in/email") {
       const u = users.get(body.email);

@@ -75,6 +75,8 @@ ordersRouter.post("/orders", async (req, res) => {
   const gone = items.find((i) => i.variant.product.status !== "ACTIVE" || i.variant.product.seller.status !== "APPROVED");
   if (gone) throw new AppError(409, "PRODUCT_UNAVAILABLE", `${gone.variant.product.title} is no longer available`);
 
+  // A remote Postgres adds latency per statement; the default 5s transaction
+  // budget can expire while the nested writes are still in flight.
   const order = await prisma.$transaction(async (tx) => {
     // Emptying the cart first means a double submit cannot order it twice.
     const taken = await tx.cartItem.deleteMany({ where: { id: { in: items.map((i) => i.id) } } });
@@ -112,7 +114,7 @@ ordersRouter.post("/orders", async (req, res) => {
       include: orderInclude,
     });
     return created;
-  });
+  }, { maxWait: 10_000, timeout: 20_000 });
   await bumpFeedVersion();
   res.status(201).json(toOrderPayload(order));
 });

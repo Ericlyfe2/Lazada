@@ -40,6 +40,20 @@ export type ProductsQuery = z.infer<typeof productsQuerySchema>;
 
 export const preferencesSchema = z.object({ displayCurrency: currencyCodeSchema });
 
+/** Phone is optional; when present it must look like a dialable number. */
+export const phoneSchema = z
+  .string()
+  .trim()
+  .max(30)
+  .regex(/^\+?[0-9 ()-]{6,30}$/, "Enter a valid phone number");
+
+export const profileSchema = z.object({
+  firstName: z.string().trim().min(1, "First name is required").max(60),
+  lastName: z.string().trim().min(1, "Last name is required").max(60),
+  phone: phoneSchema.optional().or(z.literal("")),
+});
+export type ProfileInput = z.infer<typeof profileSchema>;
+
 export const cartAddSchema = z
   .object({
     variantId: z.string().uuid().optional(),

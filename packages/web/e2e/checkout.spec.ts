@@ -16,8 +16,12 @@ test("guest adds to cart, registers, and checks out in USD with a visible GHS se
   await page.getByRole("link", { name: "Checkout" }).click();
   await expect(page).toHaveURL(/\/login\?next=\/checkout/);
   await page.goto("/register?next=/checkout");
+  await page.getByLabel("First name").fill("Ama");
+  await page.getByLabel("Last name").fill("Mensah");
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill("Passw0rd!23");
+  await page.getByLabel("Password", { exact: true }).fill("Passw0rd!23");
+  await page.getByLabel("Confirm password").fill("Passw0rd!23");
+  await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Register" }).click();
 
   await expect(page).toHaveURL(/\/checkout/);

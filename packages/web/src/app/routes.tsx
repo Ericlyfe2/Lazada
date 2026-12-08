@@ -1,5 +1,6 @@
 import { Navigate, createBrowserRouter } from "react-router";
 import { AppShell } from "./AppShell";
+import { GuestOnly, RequireAuth } from "./guards";
 import { HomePage } from "../features/home/HomePage";
 import { MessagesPage, NotFoundPage } from "../features/misc/Misc";
 
@@ -23,11 +24,33 @@ export const router = createBrowserRouter([
       { path: "p/:slug", ...lazyPage(() => import("../features/product/ProductPage"), "ProductPage") },
       { path: "cart", ...lazyPage(() => import("../features/cart/CartPage"), "CartPage") },
       { path: "checkout", ...lazyPage(() => import("../features/checkout/CheckoutPage"), "CheckoutPage") },
-      { path: "orders", ...lazyPage(() => import("../features/orders/OrdersPage"), "OrdersPage") },
-      { path: "wishlist", ...lazyPage(() => import("../features/orders/WishlistPage"), "WishlistPage") },
-      { path: "sell", ...lazyPage(() => import("../features/seller/SellerPage"), "SellerPage") },
-      { path: "login", ...lazyPage(() => import("../features/auth/AuthPage"), "LoginPage") },
-      { path: "register", ...lazyPage(() => import("../features/auth/AuthPage"), "RegisterPage") },
+      {
+        // Signed-out visitors are sent to sign in and returned here afterwards.
+        element: <RequireAuth />,
+        children: [
+          { path: "orders", ...lazyPage(() => import("../features/orders/OrdersPage"), "OrdersPage") },
+          { path: "wishlist", ...lazyPage(() => import("../features/orders/WishlistPage"), "WishlistPage") },
+          { path: "sell", ...lazyPage(() => import("../features/seller/SellerPage"), "SellerPage") },
+        ],
+      },
+      { path: "login", element: <GuestOnly />, children: [
+        { index: true, ...lazyPage(() => import("../features/auth/AuthPage"), "LoginPage") },
+      ] },
+      { path: "register", element: <GuestOnly />, children: [
+        { index: true, ...lazyPage(() => import("../features/auth/AuthPage"), "RegisterPage") },
+      ] },
+      { path: "forgot-password", element: <GuestOnly />, children: [
+        { index: true, ...lazyPage(() => import("../features/auth/ForgotPasswordPage"), "ForgotPasswordPage") },
+      ] },
+      { path: "reset-password", element: <GuestOnly />, children: [
+        { index: true, ...lazyPage(() => import("../features/auth/ResetPasswordPage"), "ResetPasswordPage") },
+      ] },
+      { path: "verify-email", element: <GuestOnly />, children: [
+        { index: true, ...lazyPage(() => import("../features/auth/VerifyEmailPage"), "VerifyEmailPage") },
+      ] },
+      { path: "auth/callback", ...lazyPage(() => import("../features/auth/AuthCallbackPage"), "AuthCallbackPage") },
+      { path: "terms", ...lazyPage(() => import("../features/legal/LegalPages"), "TermsPage") },
+      { path: "privacy", ...lazyPage(() => import("../features/legal/LegalPages"), "PrivacyPage") },
       {
         path: "admin",
         ...lazyPage(() => import("../features/admin/AdminLayout"), "AdminLayout"),

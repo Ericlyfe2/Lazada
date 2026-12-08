@@ -7,8 +7,12 @@ const email = (who: string) => `${who}-${stamp}@lazaada.test`;
 async function newUser(browser: Browser, who: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto("/register");
+  await page.getByLabel("First name").fill(who[0]!.toUpperCase() + who.slice(1));
+  await page.getByLabel("Last name").fill("Shopper");
   await page.getByLabel("Email").fill(email(who));
-  await page.getByLabel("Password").fill("Passw0rd!23");
+  await page.getByLabel("Password", { exact: true }).fill("Passw0rd!23");
+  await page.getByLabel("Confirm password").fill("Passw0rd!23");
+  await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Register" }).click();
   await expect(page).toHaveURL(/\/account/);
   return page;

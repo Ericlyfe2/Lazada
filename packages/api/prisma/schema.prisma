@@ -52,11 +52,16 @@ model User {
   id              String         @id @default(uuid())
   email           String         @unique
   authId          String?        @unique @map("auth_id") // Neon Auth user id
+  facebookId      String?        @unique @map("facebook_id") // Facebook Login user id (verified server-side)
   passwordHash    String?        @map("password_hash") // unused since Neon Auth; drop later
+  firstName       String?        @map("first_name")
+  lastName        String?        @map("last_name")
+  phone           String?        @map("phone")
   displayCurrency Currency       @default(GHS) @map("display_currency")
   locale          String         @default("en-GH")
   isAdmin         Boolean        @default(false) @map("is_admin")
   createdAt       DateTime       @default(now()) @map("created_at")
+  lastLoginAt     DateTime?      @map("last_login_at")
   carts           Cart[]
   addresses       Address[]
   orders          Order[]

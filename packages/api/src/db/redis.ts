@@ -1,7 +1,15 @@
 import { Redis } from "ioredis";
 import { env } from "../config/env.js";
 
-export const redis = new Redis(env.REDIS_URL ?? "redis://localhost:6379", { maxRetriesPerRequest: 1, lazyConnect: true });
+export const redis = new Redis(env.REDIS_URL ?? "redis://localhost:6379", {
+  maxRetriesPerRequest: 1,
+  lazyConnect: true,
+  // Redis is optional: a missing or unreachable server must never add seconds to a request.
+  // Without an offline queue the client rejects immediately until its first connection is up.
+  enableOfflineQueue: false,
+  connectTimeout: 2000,
+  commandTimeout: 2000,
+});
 redis.on("error", () => undefined); // Redis is an optimisation: callers fall back to Postgres.
 let started = false;
 export function startRedis(): void {

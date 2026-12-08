@@ -8,8 +8,12 @@ test("admin adds a product, edits its price inline, sees it in GBP on the storef
 
   // sign up, promote the account the same way the owner would, then sign in again
   await page.goto("/register");
+  await page.getByLabel("First name").fill("Ada");
+  await page.getByLabel("Last name").fill("Admin");
   await page.getByLabel("Email").fill(ADMIN.email);
-  await page.getByLabel("Password").fill(ADMIN.password);
+  await page.getByLabel("Password", { exact: true }).fill(ADMIN.password);
+  await page.getByLabel("Confirm password").fill(ADMIN.password);
+  await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Register" }).click();
   await expect(page).toHaveURL(/\/account/);
   execSync(`pnpm --workspace-root make-admin ${ADMIN.email}`);
@@ -19,7 +23,7 @@ test("admin adds a product, edits its price inline, sees it in GBP on the storef
   await page.goto("/admin/products");
   await expect(page).toHaveURL(/\/login\?next=\/admin/);
   await page.getByLabel("Email").fill(ADMIN.email);
-  await page.getByLabel("Password").fill(ADMIN.password);
+  await page.getByLabel("Password", { exact: true }).fill(ADMIN.password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Admin" })).toBeVisible();
   // every section can be clicked without sideways scrolling (a mouse has no way to do that here)
@@ -58,8 +62,12 @@ test("admin adds a product, edits its price inline, sees it in GBP on the storef
 
 test("a signed-in shopper cannot open the admin area", async ({ page }) => {
   await page.goto("/register");
+  await page.getByLabel("First name").fill("Sho");
+  await page.getByLabel("Last name").fill("Pper");
   await page.getByLabel("Email").fill(`shopper-${Date.now()}@lazaada.test`);
-  await page.getByLabel("Password").fill("Passw0rd!23");
+  await page.getByLabel("Password", { exact: true }).fill("Passw0rd!23");
+  await page.getByLabel("Confirm password").fill("Passw0rd!23");
+  await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Register" }).click();
   await expect(page).toHaveURL(/\/account/);
   await page.goto("/admin/products");

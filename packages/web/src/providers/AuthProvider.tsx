@@ -3,12 +3,93 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { MePayload } from "@lazaada/shared";
 import { api, setSignedIn } from "../lib/api";
 import { authClient } from "../lib/auth";
+import { splitName } from "../lib/authFlow";
+import { PASSWORD_MIN_LENGTH } from "../lib/password";
+
+export interface RegisterInput {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone?: string | undefined;
+  password: string;
+}
+
+export interface RegisterResult {
+  needsVerification: boolean;
+  email: string;
+  user?: MePayload;
+}
+
+/** Thrown when a correct password belongs to an address that has not been verified yet. */
+export class NeedsVerificationError extends Error {
+  constructor(public readonly email: string) {
+    super("Verify your email before signing in.");
+    this.name = "NeedsVerificationError";
+  }
+}
+
+type SdkError = { code?: string; message?: string };
+type SdkResult<T = unknown> = { data?: T | null; error?: SdkError | null };
+
+interface AuthSdk {
+  signIn: {
+    email(input: { email: string; password: string; rememberMe?: boolean }): Promise<SdkResult<{ token?: string | null }>>;
+    social(input: { provider: string; callbackURL: string }): Promise<SdkResult<{ url?: string; redirect?: boolean }>>;
+  };
+  signUp: {
+    email(input: { email: string; password: string; name: string }): Promise<SdkResult<{ token?: string | null }>>;
+  };
+  emailOtp: {
+    sendVerificationOtp(input: { email: string; type: "email-verification" }): Promise<SdkResult>;
+    verifyEmail(input: { email: string; otp: string }): Promise<SdkResult<{ token?: string | null }>>;
+    requestPasswordReset(input: { email: string }): Promise<SdkResult>;
+    resetPassword(input: { email: string; otp: string; password: string }): Promise<SdkResult>;
+  };
+  getSession(): Promise<SdkResult<{ user?: { name?: string | null } }>>;
+  signOut(): Promise<unknown>;
+  updateUser(input: { name: string }): Promise<SdkResult>;
+}
+
+const PENDING_EMAIL = "lazaada.pendingVerificationEmail";
+
+const sdk = async (): Promise<AuthSdk> => (await authClient()) as unknown as AuthSdk;
+
+function authMessage(err: unknown, fallback: string): string {
+  if (!err) return fallback;
+  const raw = err as { code?: string; message?: string };
+  const text = `${raw.code ?? ""} ${raw.message ?? ""}`.toLowerCase();
+  if (text.includes("already exists") || text.includes("user_already")) return "An account with that email already exists.";
+  if (text.includes("invalid email or password") || text.includes("invalid_credentials")) return "Email or password is incorrect.";
+  if (text.includes("not verified") || text.includes("email_not_verified")) return "Verify your email before signing in.";
+  if (text.includes("user_not_found")) return "That code is invalid or has expired.";
+  if (text.includes("otp") || text.includes("invalid code")) return "That code is invalid or has expired.";
+  if (text.includes("too many") || text.includes("rate")) return "Too many attempts. Wait a moment and try again.";
+  return raw.message || fallback;
+}
+
+/** Runs an SDK call and turns thrown AuthApiErrors into messages safe to show. */
+async function attempt<T>(fn: () => Promise<SdkResult<T>>, fallback: string): Promise<T | undefined> {
+  try {
+    const { data, error } = await fn();
+    if (error) throw error;
+    return data ?? undefined;
+  } catch (err) {
+    throw new Error(authMessage(err, fallback));
+  }
+}
 
 interface AuthState {
   user: MePayload | null;
   ready: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  register: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, rememberMe?: boolean) => Promise<MePayload>;
+  register: (input: RegisterInput) => Promise<RegisterResult>;
+  verifyEmail: (email: string, otp: string) => Promise<MePayload>;
+  resendVerification: (email: string) => Promise<void>;
+  requestPasswordReset: (email: string) => Promise<void>;
+  resetPassword: (email: string, otp: string, password: string) => Promise<void>;
+  social: (provider: "google" | "facebook", next?: string | null) => Promise<void>;
+  completeSignIn: () => Promise<MePayload>;
+  saveProfile: (input: { firstName: string; lastName: string; phone?: string }) => Promise<MePayload>;
   logout: () => Promise<void>;
   setUser: (u: MePayload) => void;
 }
@@ -32,6 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (alive) setUser(me);
       } catch {
         setSignedIn(false); // session ended: browse as a guest
+        localStorage.removeItem("hasSession");
       }
       if (alive) setReady(true);
     })();
@@ -40,43 +122,184 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const start = useCallback(
-    async (mode: "login" | "register", email: string, password: string) => {
-      const auth = await authClient();
-      const { error } =
-        mode === "login"
-          ? await auth.signIn.email({ email, password })
-          : await auth.signUp.email({ email, password, name: email.split("@")[0] ?? email });
-      if (error) throw new Error(error.message ?? "Sign-in failed.");
-      setSignedIn(true);
-      const me = await api<MePayload>("/auth/session", { method: "POST" }).catch((err: unknown) => {
-        setSignedIn(false);
-        throw err;
-      });
+  /** Exchanges the Neon session for a shop profile; called after every successful sign-in path. */
+  const bootstrap = useCallback(async (): Promise<MePayload> => {
+    setSignedIn(true);
+    try {
+      const me = await api<MePayload>("/auth/session", { method: "POST" });
       localStorage.setItem("hasSession", "1");
       setUser(me);
       window.dispatchEvent(new Event("lazaada:signin")); // CurrencyProvider switches the display to cedis
       await qc.invalidateQueries();
+      return me;
+    } catch (err) {
+      setSignedIn(false);
+      localStorage.removeItem("hasSession");
+      throw err;
+    }
+  }, [qc]);
+
+  /** Neon stores a single display name; mirror it into first/last for Google sign-ups. */
+  const fillProviderName = useCallback(async (me: MePayload): Promise<MePayload> => {
+    if (me.firstName) return me;
+    const { data } = await (await sdk()).getSession().catch(() => ({ data: null }));
+    const parts = splitName(data?.user?.name);
+    if (!parts.firstName) return me;
+    try {
+      const saved = await api<MePayload>("/auth/profile", {
+        method: "PATCH",
+        body: { firstName: parts.firstName, lastName: parts.lastName || parts.firstName, phone: "" },
+      });
+      setUser(saved);
+      return saved;
+    } catch {
+      return me;
+    }
+  }, []);
+
+  const saveProfile = useCallback(async (input: { firstName: string; lastName: string; phone?: string }): Promise<MePayload> => {
+    const saved = await api<MePayload>("/auth/profile", {
+      method: "PATCH",
+      body: { firstName: input.firstName, lastName: input.lastName, phone: input.phone ?? "" },
+    });
+    setUser(saved);
+    // Keep the provider's display name in step; a failure here must not undo the saved profile.
+    await (await sdk()).updateUser({ name: `${input.firstName} ${input.lastName}`.trim() }).catch(() => undefined);
+    return saved;
+  }, []);
+
+  const login = useCallback(
+    async (email: string, password: string, rememberMe = false): Promise<MePayload> => {
+      try {
+        const { error } = await (await sdk()).signIn.email({ email, password, rememberMe });
+        if (error) throw error;
+      } catch (err) {
+        const raw = err as { code?: string; message?: string };
+        if (/not.?verified|email_not_verified/i.test(`${raw.code ?? ""} ${raw.message ?? ""}`)) {
+          throw new NeedsVerificationError(email);
+        }
+        throw new Error(authMessage(err, "Sign-in failed."));
+      }
+      return bootstrap();
     },
-    [qc],
+    [bootstrap],
   );
+
+  const register = useCallback(
+    async (input: RegisterInput): Promise<RegisterResult> => {
+      if (input.password.length < PASSWORD_MIN_LENGTH) throw new Error(`Use at least ${PASSWORD_MIN_LENGTH} characters.`);
+      const email = input.email.trim().toLowerCase();
+      const data = await attempt(
+        () =>
+          sdk().then((s) =>
+            s.signUp.email({
+              email,
+              password: input.password,
+              name: `${input.firstName.trim()} ${input.lastName.trim()}`.trim(),
+            }),
+          ),
+        "Could not create your account.",
+      );
+
+      if (!data?.token) {
+        // Verification is required: Neon has emailed a code, but has not opened a session.
+        localStorage.setItem(PENDING_EMAIL, email);
+        return { needsVerification: true, email };
+      }
+
+      const me = await bootstrap();
+      const saved = await saveProfile({ firstName: input.firstName.trim(), lastName: input.lastName.trim(), phone: input.phone ?? "" }).catch(() => me);
+      localStorage.removeItem(PENDING_EMAIL);
+      return { needsVerification: false, email, user: saved };
+    },
+    [bootstrap, saveProfile],
+  );
+
+  const verifyEmail = useCallback(
+    async (email: string, otp: string): Promise<MePayload> => {
+      await attempt(
+        () => sdk().then((s) => s.emailOtp.verifyEmail({ email: email.trim().toLowerCase(), otp: otp.trim() })),
+        "That code is invalid or has expired.",
+      );
+      const me = await bootstrap();
+      localStorage.removeItem(PENDING_EMAIL);
+      return fillProviderName(me);
+    },
+    [bootstrap, fillProviderName],
+  );
+
+  const resendVerification = useCallback(async (email: string): Promise<void> => {
+    await attempt(
+      () => sdk().then((s) => s.emailOtp.sendVerificationOtp({ email: email.trim().toLowerCase(), type: "email-verification" })),
+      "Could not send a new code.",
+    );
+  }, []);
+
+  const requestPasswordReset = useCallback(async (email: string): Promise<void> => {
+    await attempt(
+      () => sdk().then((s) => s.emailOtp.requestPasswordReset({ email: email.trim().toLowerCase() })),
+      "Could not send a reset code.",
+    );
+  }, []);
+
+  const resetPassword = useCallback(async (email: string, otp: string, password: string): Promise<void> => {
+    await attempt(
+      () => sdk().then((s) => s.emailOtp.resetPassword({ email: email.trim().toLowerCase(), otp: otp.trim(), password })),
+      "Could not reset your password.",
+    );
+  }, []);
+
+  const social = useCallback(async (provider: "google" | "facebook", next?: string | null): Promise<void> => {
+    const label = provider === "google" ? "Google" : "Facebook";
+    const suffix = next ? `?next=${encodeURIComponent(next)}` : "";
+    if (provider === "facebook") {
+      // Facebook runs through our API, which sets an httpOnly session cookie and redirects back.
+      const { url } = await api<{ url: string }>("/auth/facebook/start", { method: "POST", body: { next } });
+      window.location.assign(url);
+      return;
+    }
+    await attempt(
+      () =>
+        sdk().then((s) =>
+          s.signIn.social({
+            provider,
+            callbackURL: `${window.location.origin}/auth/callback${suffix}`,
+          }),
+        ),
+      `Could not start ${label} sign-in.`,
+    );
+  }, []);
+
+  const completeSignIn = useCallback(async (): Promise<MePayload> => fillProviderName(await bootstrap()), [bootstrap, fillProviderName]);
 
   const value = useMemo<AuthState>(
     () => ({
       user,
       ready,
       setUser,
-      login: (e, p) => start("login", e, p),
-      register: (e, p) => start("register", e, p),
+      login,
+      register,
+      verifyEmail,
+      resendVerification,
+      requestPasswordReset,
+      resetPassword,
+      social,
+      completeSignIn,
+      saveProfile,
       logout: async () => {
-        await authClient().then((a) => a.signOut()).catch(() => undefined);
+        await sdk().then((a) => a.signOut()).catch(() => undefined);
+        // Clears the Facebook sign-in cookie too; harmless when there is none.
+        await api("/auth/logout", { method: "POST" }).catch(() => undefined);
         setSignedIn(false);
         localStorage.removeItem("hasSession");
         setUser(null);
         await qc.invalidateQueries();
       },
     }),
-    [user, ready, start, qc],
+    [
+      user, ready, login, register, verifyEmail, resendVerification, requestPasswordReset,
+      resetPassword, social, completeSignIn, saveProfile, qc,
+    ],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -86,3 +309,5 @@ export function useAuth(): AuthState {
   if (!v) throw new Error("useAuth outside AuthProvider");
   return v;
 }
+
+export { PENDING_EMAIL };

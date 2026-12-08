@@ -17,6 +17,18 @@ const schema = z.object({
   JWT_SECRET: z.string().min(32).optional(),
   // Optional so the shop still serves if it is unset; sign-in then answers 503.
   NEON_AUTH_BASE_URL: z.string().url().optional(),
+  // Optional: Facebook Login (managed through this API because Neon Auth has no Facebook provider).
+  FACEBOOK_APP_ID: z.string().optional(),
+  FACEBOOK_APP_SECRET: z.string().optional(),
+  FACEBOOK_GRAPH_URL: z.string().url().default("https://graph.facebook.com"),
+  FACEBOOK_API_VERSION: z.string().regex(/^v\d+\.\d+$/).default("v21.0"),
+  // Must match the Facebook app's redirect URI exactly. Derived from the request when unset.
+  FACEBOOK_REDIRECT_URI: z.string().url().optional(),
+  // Where OAuth returns the browser after this API has set its session cookie.
+  WEB_ORIGIN: z.string().url().optional(),
+  // Optional welcome email (Resend). Verification and reset mail comes from Neon Auth.
+  RESEND_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().optional(),
   // Optional: without it rates are only those set in the admin screen or the seed.
   FX_PROVIDER_URL: z.string().url().optional(),
   FX_PROVIDER_KEY: z.string().default(""),
@@ -39,6 +51,8 @@ const schema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
   CORS_ORIGIN: z.string().min(1).default("http://localhost:5173"),
 });
+
+export const facebookConfigured = (e: Env): boolean => Boolean(e.FACEBOOK_APP_ID && e.FACEBOOK_APP_SECRET);
 
 export type Env = Omit<z.infer<typeof schema>, "SUPPORTED_CURRENCIES" | "JWT_SECRET"> & {
   SUPPORTED_CURRENCIES: CurrencyCode[];

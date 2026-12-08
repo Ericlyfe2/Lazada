@@ -10,6 +10,7 @@ import { adminRouter } from "./modules/admin/router.js";
 import { optionalAuth } from "./middleware/auth.js";
 import { errorHandler, notFound } from "./middleware/error.js";
 import { authRouter } from "./modules/auth/router.js";
+import { facebookRouter } from "./modules/auth/facebook.js";
 import { cartRouter } from "./modules/cart/router.js";
 import { fxRefreshHandler, newArrivalsHandler } from "./modules/currency/cronRouter.js";
 import { currencyRouter } from "./modules/currency/router.js";
@@ -41,7 +42,7 @@ export function createApp(): Express {
   const api = express.Router();
   api.use(optionalAuth);
   api.use(currencyMiddleware);
-  api.use(currencyRouter, productsRouter, homeRouter, authRouter, cartRouter, ordersRouter, wishlistRouter, sellerRouter);
+  api.use(currencyRouter, productsRouter, homeRouter, authRouter, facebookRouter, cartRouter, ordersRouter, wishlistRouter, sellerRouter);
   api.use("/admin", requireAdmin, adminRouter);
   app.use("/api/v1", api);
 

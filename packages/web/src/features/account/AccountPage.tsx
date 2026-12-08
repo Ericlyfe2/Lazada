@@ -12,6 +12,8 @@ import { HorizontalRail, RailItem } from "../../components/ui/HorizontalRail";
 import { Icon, type IconName } from "../../components/ui/Icon";
 import { PriceTag } from "../../components/ui/PriceTag";
 import { Section } from "../../components/ui/States";
+import { ProfileSection } from "./ProfileSection";
+import { fullName } from "../../lib/authFlow";
 
 const ORDER_STATUS: { label: string; icon: IconName }[] = [
   { label: "To Pay", icon: "pay" }, { label: "Processing", icon: "box" }, { label: "Shipped", icon: "truck" },
@@ -43,7 +45,8 @@ export function AccountPage() {
         <HeroFx />
         {user ? (
           <div>
-            <p className="t-title">{user.email}</p>
+            <p className="t-title">{fullName(user)}</p>
+            <p className="t-meta text-ink-600">{user.email}</p>
             <button type="button" onClick={() => void logout()} className="t-meta mt-1 text-pink underline">Sign out</button>
           </div>
         ) : (
@@ -59,6 +62,12 @@ export function AccountPage() {
           <span className="t-body font-semibold">Currency</span><CurrencySwitcher />
         </div>
       </header>
+
+      {user ? (
+        <Section className="mt-2">
+          <ProfileSection />
+        </Section>
+      ) : null}
 
       <Section className="mt-2">
         <Link to="/sell" className="t-body flex items-center justify-between px-3 pt-3 font-semibold">

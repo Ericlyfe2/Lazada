@@ -77,8 +77,43 @@ describe("auth, cart and frozen order rate", () => {
     expect(again.body.id).toBe(first.body.id);
   });
 
-  it("rejects a forged token", async () => {
-    const [head, , signature] = token.split(".");
+  it("remembers the last sign-in time", async () => {
+    const row = await prisma.user.findUnique({ where: { email }, select: { lastLoginAt: true } });
+    expect(row?.lastLoginAt).toBeInstanceOf(Date);
+  });
+
+  it("saves the shop profile fields and returns them from /me", async () => {
+    const saved = await request(app)
+      .patch("/api/v1/auth/profile")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ firstName: "  Ama  ", lastName: "Mensah", phone: "024 000 0000" })
+      .expect(200);
+    expect(saved.body).toMatchObject({ firstName: "Ama", lastName: "Mensah", phone: "024 000 0000" });
+
+    const me = await request(app).get("/api/v1/me").set("Authorization", `Bearer ${token}`).expect(200);
+    expect(me.body).toMatchObject({ firstName: "Ama", lastName: "Mensah", phone: "024 000 0000" });
+  });
+
+  it("rejects an empty or malformed profile without changing the saved one", async () => {
+    await request(app)
+      .patch("/api/v1/auth/profile")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ firstName: "", lastName: "Mensah", phone: "" })
+      .expect(400);
+    await request(app)
+      .patch("/api/v1/auth/profile")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ firstName: "Ama", lastName: "Mensah", phone: "not-a-phone" })
+      .expect(400);
+    const me = await request(app).get("/api/v1/me").set("Authorization", `Bearer ${token}`).expect(200);
+    expect(me.body.firstName).toBe("Ama");
+  });
+
+  it("requires a token for profile changes", async () => {
+    await request(app).patch("/api/v1/auth/profile").send({ firstName: "A", lastName: "B" }).expect(401);
+  });
+
+  it("rejects a forged token", async () => {    const [head, , signature] = token.split(".");
     const forged = Buffer.from(JSON.stringify({ sub: "someone", email })).toString("base64url");
     await request(app).get("/api/v1/me").set("Authorization", `Bearer ${head}.${forged}.${signature}`).expect(401);
   });

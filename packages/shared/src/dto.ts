@@ -128,6 +128,9 @@ export type SellerStatus = "PENDING" | "APPROVED" | "SUSPENDED";
 export interface MePayload {
   id: string;
   email: string;
+  firstName: string | null;
+  lastName: string | null;
+  phone: string | null;
   displayCurrency: CurrencyCode;
   isAdmin: boolean;
 }

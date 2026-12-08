@@ -7,6 +7,7 @@ export default defineConfig({
   testDir: "./e2e",
   fullyParallel: false,
   reporter: [["list"]],
+  expect: { timeout: 15_000 },
   use: { baseURL: "http://localhost:5173", ...devices["Pixel 7"] },
   webServer: [
     { command: "node ../../scripts/fake-neon-auth.mjs", url: `${env.NEON_AUTH_BASE_URL}/.well-known/jwks.json`, reuseExistingServer: true },
