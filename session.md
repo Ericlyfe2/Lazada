@@ -959,3 +959,12 @@ Branch `overview-figures`, on top of the three unpushed commits on `refund-recor
   Not committed.
 - Owner approved: PR #14 merged (`0ffb6d7`). Production deploy succeeded, `/health` returns 200, and the one
   live admin is `SUPER_ADMIN`. The new admin screens were not opened on the live site.
+
+### 2026-12-08 — shop fix shipped; admin sidebar built (not shipped)
+- [PR #15](https://github.com/Ericlyfe2/Lazada/pull/15) merged (`0b9ee06`); production deploy succeeded, `/health` 200.
+- Branch `admin-sidebar`: sections grouped in a sidebar on wide screens and in a drawer on phones (native
+  `<dialog>`, closes on Escape, on choosing a section and when the window widens); header names the section.
+  The slide animation is off for reduced motion. Seen in screenshots at phone and desktop size.
+- Lint and typecheck pass. Browser tests: 14/15; `admin.spec.ts` still fails at its known GBP search step,
+  after the new sidebar steps pass.
+- Not in this change: server pagination, search and sorting for the shop, product, order and account lists.

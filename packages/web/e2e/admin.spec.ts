@@ -26,9 +26,22 @@ test("admin adds a product, edits its price inline, sees it in GBP on the storef
   await page.getByLabel("Password", { exact: true }).fill(ADMIN.password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Admin" })).toBeVisible();
-  // every section can be clicked without sideways scrolling (a mouse has no way to do that here)
-  for (const name of ["Overview", "Accounts", "FX rates"]) await expect(page.getByRole("navigation", { name: "Admin sections" }).getByRole("link", { name })).toBeInViewport({ ratio: 1 });
-  await page.getByRole("navigation", { name: "Admin sections" }).getByRole("link", { name: "Products" }).click();
+  const sections = page.getByRole("navigation", { name: "Admin sections" });
+  // wide screens: the grouped sidebar is always there
+  const phone = page.viewportSize()!;
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(sections.getByRole("link", { name: "FX rates" })).toBeInViewport({ ratio: 1 });
+  await expect(sections.getByRole("heading", { name: "Money" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Admin menu" })).toBeHidden();
+  // phones: the same sections sit in a drawer that closes after a choice
+  await page.setViewportSize(phone);
+  await expect(sections).toBeHidden();
+  await page.getByRole("button", { name: "Admin menu" }).click();
+  await page.keyboard.press("Escape");
+  await expect(sections).toBeHidden();
+  await page.getByRole("button", { name: "Admin menu" }).click();
+  await sections.getByRole("link", { name: "Products" }).click();
+  await expect(sections).toBeHidden();
 
   await page.getByLabel("New product title").fill(title);
   await page.getByLabel("New product price in GH₵").fill("12.34");
