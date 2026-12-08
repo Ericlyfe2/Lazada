@@ -1,4 +1,3 @@
-import { demoPage } from "./demo";
 import { useEffect, useRef } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CartPayload, CurrencyCode, Page, ProductCard } from "@lazaada/shared";
@@ -25,11 +24,7 @@ function fetchFeedPage(clean: Record<string, string>, pageParam: string, currenc
       const qs = new URLSearchParams({ ...clean, limit: "20", ...(pageParam ? { cursor: pageParam } : {}) });
       return api<Page<ProductCard>>(`/products?${qs.toString()}`);
   };
-  // API unreachable (e.g. unseeded deploy): show the showcase catalogue instead of an error.
-  return real().catch((err: unknown) => {
-    if (clean["q"]) throw err;
-    return demoPage(Number(pageParam) || 0);
-  });
+  return real();
 }
 
 export function useCart() {
