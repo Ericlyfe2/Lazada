@@ -2,7 +2,7 @@
 
 This file is the running record of the project. Part 1 explains how it works. Part 2 logs what has
 been done. **Every piece of work done from now on gets a new entry in the log, and Part 1 is updated
-when behaviour changes.** Last updated: 2026-12-08 (Part 1 brought up to date with `main` at `3b9e409`).
+when behaviour changes.** Last updated: 2026-12-09 (Part 1 brought up to date with `main` at `75559e3`).
 
 ---
 
@@ -58,14 +58,16 @@ local debug artifacts and were deleted during the 2026-12-08 verification pass.
 
 User (`authId` = Neon Auth id; `facebookId` = server-verified Facebook user id; also `firstName`,
 `lastName`, `phone`, `lastLoginAt`, and staff access: `isAdmin` plus `adminRole`), RefreshToken (unused since Neon Auth), Seller (`isMall`, `status`
-PENDING/APPROVED/SUSPENDED, optional `owner`),
+PENDING/APPROVED/SUSPENDED/REJECTED, optional `owner`),
 Category (tree), Product (status DRAFT/ACTIVE/ARCHIVED), ProductImage, ProductVariant (price delta,
 stock), FxRate, Cart (user or guest session), CartItem, Address, Order, OrderItem, Shipment (one per
-seller in an order, with its frozen commission), Payment (one per order, `verified` flag), PaymentEvent
-(append-only history), Payout, CommissionRate, Review (one per user per product), WishlistItem.
+seller in an order, with its frozen commission), Payment (one per order, `verified` flag, status
+PENDING/PAID/REFUNDED/VOID), PaymentEvent (append-only history), Payout, Refund (append-only record of
+money returned), CommissionRate, Review (one per user per product), WishlistItem, AdminAction (append-only
+staff change log: actor, role held, action, record type/id, sent data, `before` snapshot, result).
 `Seller.commissionBps` is a shop's own rate (empty means the platform rate).
 
-Twelve migrations, in order:
+Thirteen migrations, in order:
 
 1. `20261206081701_init` — tables.
 2. `20261206081702_search_index` — full-text GIN index on product titles; must run after init.
@@ -82,10 +84,13 @@ Twelve migrations, in order:
 11. `20261216000000_refunds` — refund records.
 12. `20261217000000_admin_roles` — `AdminRole` enum, `users.admin_role`, backfills existing admins to
     `SUPER_ADMIN`, and a check constraint that access and a role always travel together.
+13. `20261218000000_audit_detail` — four nullable columns on `admin_actions` (`actor_role`,
+    `entity_type`, `entity_id`, `before`) so an entry records the role held, the record touched and the
+    sent fields as they were.
 
-Migrations 1 to 11 are applied to the Neon database. **12 is not applied yet.** Nothing runs
-migrations on deploy: apply them with `prisma migrate deploy` (using `DATABASE_URL_UNPOOLED`) before
-merging code that needs them.
+All thirteen are applied to both the local Docker database and the Neon database (checked with
+`prisma migrate status` on 2026-12-09). Nothing runs migrations on deploy: apply them with
+`prisma migrate deploy` (using `DATABASE_URL_UNPOOLED`) before merging code that needs them.
 
 ## 5. API
 
@@ -114,7 +119,7 @@ otherwise `409 ACCOUNT_LINK_REQUIRED`.
 | Orders | `POST /orders`; `GET /orders`, `/orders/:id`; `POST /orders/:id/cancel` |
 | Seller | `GET /seller/me`; `POST /seller/apply`; `POST /seller/uploads`; `/seller/products`; `/seller/orders`; `GET /seller/earnings` |
 | Wishlist, reviews | `GET /wishlist`; `POST`/`DELETE /wishlist/:productId`; `POST /reviews` |
-| Admin | `/admin/overview`, `/orders`, `/orders/:id/payment`, `/shipments/:id`, `/users`, `/products`, `/categories`, `/sellers`, `/fx-rates`, `/payouts`, `/finance`, `/commission[/sellers/:id]`, `/payments`, `/payments/:orderId` (staff only; each route names the permission it needs) |
+| Admin | `/admin/overview`, `/orders` (paged, searchable), `/orders/:id/payment`, `/orders/:id/refunds`, `/shipments/:id`, `/users` (paged, searchable), `/products` (paged, searchable), `/products/sellers`, `/categories`, `/sellers`, `/sellers/:id`, `/fx-rates`, `/payouts`, `/finance`, `/commission[/sellers/:id]`, `/payments`, `/payments/:orderId`, `/activity` (staff only; each route names the permission it needs) |
 | Cron | `GET /internal/fx-refresh`, `/internal/new-arrivals` (needs `Authorization: Bearer $CRON_SECRET`) |
 
 Key behaviour:
@@ -125,7 +130,8 @@ Key behaviour:
 - **Payments are records only** (Mobile Money or cash on delivery). An admin marks a payment PAID (with a
   reference) or REFUNDED. Each change adds a `payment_events` row. `payments.verified` stays false for
   anything recorded by hand; only a payment provider may set it, and none is integrated. One transfer
-  reference cannot pay two orders (`409 REFERENCE_USED`). The amount due drops when a seller cancels.
+  reference cannot pay two orders (`409 REFERENCE_USED`). The amount due drops when a seller cancels; if
+  every item is cancelled before payment the order's payment becomes `VOID` with amount 0.
 - **Money flow:** commission defaults to 10% of a shop's item total (delivery fees stay with Lazaada). An
   admin sets the platform rate or a shop's own rate (0 to 50%), frozen on each shipment when the order is
   placed. A shipment is due to the shop once it is DELIVERED and the order is PAID. The admin sends the
@@ -135,13 +141,19 @@ Key behaviour:
 - **Finance:** `GET /admin/finance` totals what was collected, verified, earned, owed, paid and to refund.
 - **Refunds:** recording a payment or refund needs a transaction reference. `refunds` rows are only added.
   `POST /admin/orders/:id/refunds` records exactly what is owed back for cancelled or returned shipments
-  (paid amount, less what is kept, less earlier refunds); marking an order REFUNDED records the whole rest.
+  (paid amount, less what is kept, less earlier refunds); marking an order REFUNDED records the whole rest
+  and cancels/restocks any parcel that never shipped, so the order does not stay `PROCESSING`. A refunded
+  order's remaining parcels can only be cancelled, not shipped.
 - **Admin activity:** every admin change is logged before it runs, with the sender, the data sent and the
-  result (`GET /admin/activity`, latest 200). `make-admin` is not logged; old values are not stored.
+  result (`GET /admin/activity`, latest 200). Each entry also keeps the role held, the record touched
+  (`entityType`/`entityId`) and the sent fields' `before` values, read as the request arrives. Older
+  entries have none of the newer columns. `make-admin` is not logged.
 - **Reviews:** only after the product was delivered to that user (`403 NOT_PURCHASED`).
 - **Shops:** a signed-in user applies (name, city, contact name, phone, description; optional category,
   address, return policy). An admin approves, rejects (reason required; the owner may apply again) or
-  suspends. A suspended shop can finish open orders and see earnings but cannot add or edit products.
+  suspends. A status decision applies only to the status it was decided on, so two admins cannot both
+  decide from a stale screen (`409 STATUS_NOT_ALLOWED`). A suspended shop can finish open orders and see
+  earnings but cannot add or edit products.
   Admin-created shops need an existing account without a shop. Only approved shops' products are
   visible or buyable. Sellers manage only their own products and shipments.
 - **Photos:** an approved seller asks `POST /seller/uploads` for a five-minute signed PUT link, then the
@@ -206,13 +218,15 @@ Routes: `/`, `/mall`, `/account`, `/messages` (placeholder), `/search`, `/c/:slu
 `/forgot-password`, `/reset-password`, `/verify-email`, `/auth/callback`, `/terms`, `/privacy`,
 `/admin/*`. All but Home are lazy loaded.
 
-Admin screens: overview, orders, payments, users, products, categories, sellers, payouts, finance, FX rates and
-activity. Payments lists every payment with server-side status/method/verification filters, search, pagination
-and an expandable history; it labels a hand-recorded payment as such and reserves "Provider verified" for a
-provider confirmation. The admin shell shows the staff role and hides sections the role cannot open (the API
-refuses them anyway). The seller screen
-(Products, Orders and Earnings tabs) edits its own products inline, moves its own shipments, and can upload a
-product photo through the signed link.
+Admin screens: overview (money and recent activity), orders, payments, users, products, categories,
+sellers, payouts, finance, FX rates and activity. Orders, products and accounts are paged and searchable
+on the server; payments lists every payment with status/method/verification filters, search, pagination
+and an expandable history; it labels a hand-recorded payment as such and reserves "Provider verified" for
+a provider confirmation. Each shop has a detail page (`/admin/sellers/:id`) with its details, product and
+order counts, and — by permission — commission, money owed and the shop's change history. The admin shell
+groups the sections in a sidebar (a drawer on phones), shows the staff role and hides sections the role
+cannot open (the API refuses them anyway). The seller screen (Products, Orders and Earnings tabs) edits
+its own products inline, moves its own shipments, and can upload a product photo through the signed link.
 
 - **Providers:** Query, then Toast, then Auth, then Currency.
 - **Guards (`app/guards.tsx`):** `GuestOnly` wraps the login, register, forgot-password, reset-password
@@ -286,21 +300,21 @@ pnpm lint; pnpm typecheck; pnpm test
 pnpm --filter @lazaada/web test:e2e
 ```
 
-Tests: 129 API tests across eighteen files (at last full run plus the new RBAC and payments specs), 19 shared
-unit tests (10 money, 5 permission matrix, 4 payment filters), 5 password-policy unit tests (web), and 14
-Playwright tests across five files (auth, admin, checkout, currency, marketplace). The
-marketplace end-to-end test follows one shop from application to payout. The first test in
-`admin.spec.ts` fails locally (a new product is missing from search) but passed in CI; not investigated.
-Run tests against the Docker database only: `.env.local` points at the live database.
+Tests: 155 API tests across 24 files, 20 shared unit tests (10 money, 5 permission matrix, 5 admin
+schemas), 5 password-policy unit tests (web), and 27 Playwright tests across eight files (admin,
+adminSweep, auth, checkout, currency, marketplace, outage, sessionResilience). Last full run:
+2026-12-09, all green. The marketplace end-to-end test follows one shop from application to payout;
+`adminSweep` opens every admin section as every staff role at phone and desktop widths and fails on
+console errors, failed requests, broken images or sideways scrolling. Run tests against the Docker
+database only (`docker compose up -d`): `.env.local` points at the live database.
 Tests and CI use `scripts/fake-neon-auth.mjs`, an in-memory stand-in, never the real Neon Auth. It now
 also supports verification OTP, password-reset OTP and `update-user`. Addresses ending
 `@unverified.test` require verification; the stand-in accepts the code `123456` for both verify and
 reset. Stop any running dev servers before the end-to-end tests, or they are reused with the real
 Auth URL. Playwright's expect timeout is 15s.
 
-`pnpm build` (the root workspace build) currently fails for the API: `packages/api/package.json` runs
-`tsc -p tsconfig.build.json`, but that file does not exist. Neither CI nor Vercel runs this script
-(Vercel builds the web app and runs `prisma generate` directly), so production is unaffected.
+`pnpm build` passes for all three packages. The API build now runs `prisma generate && tsc --noEmit`;
+the old script that pointed at a missing `tsconfig.build.json` is gone.
 
 ## 9. Deployment
 
@@ -315,11 +329,15 @@ Auth URL. Playwright's expect timeout is 15s.
   session cookie; derived from the database URL if unset), `RESEND_API_KEY`/`EMAIL_FROM` (welcome
   email), `FX_PROVIDER_URL`/`FX_PROVIDER_KEY` (live rates), `CRON_SECRET` (daily crons), and the
   `S3_*`/`AWS_*` storage credentials (product photo uploads).
-- State: the Neon database is migrated and loaded, `DATABASE_URL` and the `S3_*` values are set on
-  Vercel, and the live site serves the API and web app (checked 2026-12-07). Sign-up, checkout and a
-  real photo upload have not been tried on the live site yet.
-- `main` is at `3b9e409` (PR #9), deployed and healthy on 2026-12-08. Neon Auth no longer requires or
-  sends email verification.
+- State: the Neon database is migrated (13 migrations, checked 2026-12-09), `DATABASE_URL` and the
+  `S3_*` values are set on Vercel, and the live site serves the API and web app (checked 2026-12-07).
+  Sign-up, checkout and a real photo upload have not been tried on the live site yet.
+  **Live catalogue observation (2026-12-09):** all 953 products in Neon are `ARCHIVED` and none is
+  `ACTIVE`, so the public storefront currently has nothing buyable. This is data, not code: restore or
+  re-seed the catalogue before demoing the live shop. The live database also has 12 approved and 4
+  suspended shops, 97 accounts, 8 orders and an empty `admin_actions` table.
+- `main` is at `75559e3` (audit/log merge); the last recorded production check was for PR #17 at
+  `f54971b`. Neon Auth no longer requires or sends email verification.
   Google sign-in still needs the provider configured in Neon Auth (a Google client id/secret);
   Facebook sign-in needs a Meta app id and secret plus its redirect URI registered. Until then the UI
   hides the Facebook button and the Google button fails at the redirect.
@@ -352,6 +370,10 @@ Auth URL. Playwright's expect timeout is 15s.
 
 **Current work**
 
+- The admin audit work is merged on `main` at `75559e3` (2026-12-09): permission-matrix enforcement,
+  audit `before` snapshots, shop detail page, admin list paging/search, grouped sidebar, whole-order
+  refund restocking, stale shop-decision protection and `/me` session resilience. Migration
+  `20261218000000_audit_detail` is applied to Neon.
 - The auth/profile overhaul and Facebook Login are committed and pushed on `main` (`0986b2b` and
   later verification commits), and the `auth_profile`/`facebook_auth` migrations are applied to Neon.
 - `packages/web/e2e/debug-flow.spec.ts` was a leftover debugging test that only logged navigation and
@@ -388,9 +410,8 @@ Auth URL. Playwright's expect timeout is 15s.
 - The banners and extra product grids pass CI, but have not been looked at in a browser.
 - The `.npmrc` (`node-linker=hoisted`) fix for Vercel's missing `@prisma/client` is confirmed by the
   green CI run and the working live deploy.
-- **`pnpm build` is broken for the API** (confirmed 2026-12-07): the script points at a missing
-  `tsconfig.build.json` (`error TS5058`). A stale `packages/api/dist/server.cjs` is left over from the
-  removed esbuild bundle step and is not produced by any current script.
+- A stale `packages/api/dist/server.cjs` is left over from the removed esbuild bundle step and is not
+  produced by any current script. `pnpm build` itself passes (fixed; see section 8).
 - **Seeded products cannot have their stock edited in the UI.** The seed gives every product two
   variants, while `updateProduct` only accepts a stock change on a single-variant product and otherwise
   answers `409 HAS_VARIANTS`. There is no screen to edit each variant separately.
@@ -1034,3 +1055,32 @@ Branch `overview-figures`, on top of the three unpushed commits on `refund-recor
 - Open: no payment provider; shop confirms its own delivery; no FX sanity limit; `/me` limited per IP; dark mode, charts,
   date filters, product moderation not built. Migration `20261218000000_audit_detail` still to be applied to Neon before merge.
 - Running `pnpm seed` wipes local users and orders. Local Postgres/Redis containers left running.
+
+### 2026-12-09 — verify the whole project against the code and update Part 1
+- Re-read the code to check Part 1 against `main` at `75559e3`: Prisma schema and all 13 migrations,
+  `createApp`/env, every API module touched by the admin work (admin router/operations/payments,
+  orders router/fulfilment, payouts service/finance/refunds, seller, auth, products/cart/currency,
+  middleware and Redis), shared permissions, web routes/guards/`AuthProvider`/`lib/api`, the admin
+  shell/overview/seller detail, the CI/Vercel/docker config and the seed.
+- Corrected Part 1: 13 migrations (added `20261218000000_audit_detail`) and their application status;
+  `AdminAction`/`Refund` and `VOID` payments in the data model; the newer admin routes (`/activity`,
+  `/sellers/:id`, `/products/sellers`, refunds, paging/search); audit `before` snapshots; stale
+  shop-decision rejection; whole-order refund restocking; the shop detail page and grouped sidebar;
+  current test counts and spec files; `pnpm build` now passes; `main`/deployment state.
+- Verification run this session against the local Docker Postgres/Redis:
+  - `pnpm lint` passed (no output).
+  - `pnpm typecheck` passed for shared, api and web.
+  - `pnpm test` passed: shared 20 (3 files), web 5 (1 file), API 155 (24 files).
+  - `pnpm build` exit 0 for all three packages.
+  - `prisma migrate status`: local `lazaada` and Neon `neondb` both report 13 migrations, "Database
+    schema is up to date".
+  - Local data: 1008 products (1005 ACTIVE), 17 approved shops, 177 accounts, 9 orders, 2008 variants.
+  - Playwright was **not** rerun this session; `playwright test --list` confirms 27 tests in 8 files,
+    and the last recorded full run (2026-12-09) is 27/27.
+- New live-data finding (read-only queries, no writes): the Neon database has 953 products and **all are
+  ARCHIVED** (0 ACTIVE), so the public storefront has nothing buyable; it also has 12 approved and 4
+  suspended shops, 97 accounts, 8 orders and 0 admin actions. Recorded in Part 1 section 9. This is data,
+  not a code fault, and needs the owner's decision (restore/re-seed) before a live demo.
+- No application code changed in this session; only `session.md`. Temporary read-only probe script was
+  deleted. Nothing committed or pushed.
+- Local Postgres/Redis containers were already running and were left running.
