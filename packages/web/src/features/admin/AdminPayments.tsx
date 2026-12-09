@@ -9,7 +9,7 @@ import {
   type AdminPaymentAttemptList,
   type AdminPaymentDetail,
   type AdminPaymentList,
-  type FlashcoinVerificationReport,
+  type FlashcoinAdminReport,
   type PaymentsSummary,
   type ProviderStatusReport,
   type ReconciliationKind,
@@ -209,24 +209,92 @@ function ProviderStrip() {
   );
 }
 
-/** The Flashcoin go/no-go panel: every blocking requirement and its evidence. */
-function FlashcoinPanel() {
+/** A node check can only ever be a snapshot: show when it was taken and say plainly when it is old. */
+function ageText(iso: string): string {
+  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000));
+  return mins < 1 ? "just now" : mins < 60 ? `${mins} min ago` : `${Math.round(mins / 60)} h ago`;
+}
+
+function NodeFacts({ r }: { r: FlashcoinAdminReport }) {
+  const n = r.node;
+  if (!n) return <p className="t-meta text-ink-600">No node check has been run yet. Nothing about the node is assumed.</p>;
+  const rows: [string, string][] = [
+    ["Checked", `${new Date(n.checkedAt).toLocaleString()} (${ageText(n.checkedAt)}, took ${n.durationMs} ms)`],
+    ["Last time a node answered", r.lastNodeReachedAt ? new Date(r.lastNodeReachedAt).toLocaleString() : "Never"],
+    ["Node RPC", n.rpc.ok ? "Answering" : `Not answering: ${n.rpc.message ?? "unknown"}`],
+    ["Network peers (backend probe)", `${n.p2p.handshakes} of ${n.p2p.tried} completed the Flashcoin handshake (${n.p2p.refused} refused, ${n.p2p.timedOut} timed out); DNS seeds ${n.p2p.dnsOk}/${n.p2p.dnsTotal}`],
+  ];
+  if (n.node) {
+    rows.push(
+      ["Software", `${n.node.subversion} (protocol ${n.node.protocolVersion})`],
+      ["Chain", `${n.node.chain}, block 0 ${n.node.genesisMatches ? "matches" : "DOES NOT match"} the original genesis`],
+      ["Height", `${n.node.blocks} blocks / ${n.node.headers} headers · ${(n.node.verificationProgress * 100).toFixed(2)}% verified · ${n.sync.state.toLowerCase()}`],
+      ["Newest block", n.node.tipAgeSeconds === null ? "unknown" : `${n.node.tipAgeSeconds} s old`],
+      ["Best block", n.node.bestBlockHash],
+      ["Peers", `${n.peers?.count ?? 0} connected${n.sync.heightGap === null ? "; no independent height to compare" : `; ${Math.abs(n.sync.heightGap)} block(s) from the independent peer median`}`],
+    );
+  }
+  rows.push(["Receiving address", !n.address.configured ? "Not configured" : !n.address.formatValid ? `Invalid (${n.address.reason ?? "?"})` : n.address.nodeSaysMine === true ? "Valid, key held by the node wallet" : n.address.nodeSaysMine === false ? "Valid, but the wallet does not hold the key" : "Valid format; key control not provable yet"]);
+  return (
+    <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-[14rem_1fr]">
+      {rows.map(([k, v]) => (
+        <Fragment key={k}>
+          <dt className="t-meta font-semibold">{k}</dt>
+          <dd className="t-meta break-words text-ink-600">{v}</dd>
+        </Fragment>
+      ))}
+    </dl>
+  );
+}
+
+/** The Flashcoin health panel: the real node check, then every requirement and its evidence. */
+function FlashcoinPanel({ canManage }: { canManage: boolean }) {
+  const qc = useQueryClient();
   const q = useQuery({
     queryKey: ["admin", "flashcoin-report"],
-    queryFn: () => api<FlashcoinVerificationReport>("/admin/payments/flashcoin"),
+    queryFn: () => api<FlashcoinAdminReport>("/admin/payments/flashcoin"),
+  });
+  const run = useMutation({
+    mutationFn: () => api<FlashcoinAdminReport>("/admin/payments/flashcoin/health-check", { method: "POST" }),
+    onSuccess: (fresh) => {
+      qc.setQueryData(["admin", "flashcoin-report"], fresh);
+      void qc.invalidateQueries({ queryKey: ["admin", "payment-providers"] });
+    },
   });
   if (q.isError) return <ErrorCard message="Could not load the Flashcoin report." onRetry={() => void q.refetch()} />;
   if (!q.data) return <div className="skeleton h-24 rounded-card" aria-hidden="true" />;
   const r = q.data;
+  const passed = r.requirements.filter((x) => x.status === "PASS").length;
   return (
     <details className="rounded-card border border-hairline bg-surface p-3">
       <summary className="cursor-pointer t-body font-semibold">
         Flashcoin health · <span className={r.enabled ? "text-accent-green" : "text-mall"}>{r.enabled ? "Enabled" : "Disabled"}</span>
+        <span className="t-meta ml-2 font-normal text-ink-600">{passed} of {r.requirements.length} checks pass</span>
       </summary>
       <p className="t-meta mt-2 text-ink-600">{r.summary}</p>
       <p className="t-meta text-ink-400">
-        {r.asset} · {r.network} · checked {new Date(r.checkedAt).toLocaleString()}
+        {r.asset} · {r.network} · report built {new Date(r.checkedAt).toLocaleString()}
       </p>
+      <div className="mt-3 rounded-card border border-hairline p-3">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="t-body font-semibold">Node and network</h3>
+          {canManage ? (
+            <button type="button" className="admin-btn rounded-pill px-4 py-1.5 t-body font-semibold text-white" disabled={run.isPending} onClick={() => run.mutate()}>
+              {run.isPending ? "Checking the node…" : "Run health check"}
+            </button>
+          ) : null}
+        </div>
+        {run.isError ? <p role="alert" className="t-meta mb-2 text-mall">The check could not run. Try again in a minute.</p> : null}
+        <NodeFacts r={r} />
+        {r.setup.rpcMissing.length > 0 || r.setup.problems.length > 0 ? (
+          <ul className="t-meta mt-2 list-disc pl-5 text-ink-600">
+            {r.setup.rpcMissing.length > 0 ? <li>Not configured: {r.setup.rpcMissing.join(", ")}</li> : null}
+            {r.setup.problems.map((p) => <li key={p}>{p}</li>)}
+          </ul>
+        ) : null}
+        <p className="t-meta mt-2 text-ink-400">A check reads the node and the network. It cannot be set to pass by hand, and it never turns on payments.</p>
+      </div>
+      {r.failedChecks.length > 0 ? <p className="t-meta mt-2 text-ink-600">Not passing: {r.failedChecks.join(", ")}</p> : null}
       <ol className="mt-2 space-y-1">
         {r.requirements.map((req) => (
           <li key={req.id} className="flex items-start gap-2 border-t border-hairline pt-1 first:border-0">
@@ -559,7 +627,7 @@ export function AdminPayments() {
   return (
     <div className="space-y-3">
       <ProviderStrip />
-      <FlashcoinPanel />
+      <FlashcoinPanel canManage={canManage} />
       <DateRange range={range} onChange={setRange} />
       <Overview range={range} />
       <div role="tablist" aria-label="Payment views" className="flex gap-2">

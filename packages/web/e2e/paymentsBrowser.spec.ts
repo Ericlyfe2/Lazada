@@ -189,3 +189,38 @@ for (const size of [SIZES[0], SIZES[2]]) {
     expect(problems).toEqual([]);
   });
 }
+
+for (const size of [SIZES[0], SIZES[2]]) {
+  test(`${size.name}: the Flashcoin health panel shows real node status, runs a fresh check, and stays disabled`, async ({ page }, info) => {
+    test.setTimeout(120_000);
+    const email = `browser-flash-${size.name}-${stamp}@lazaada.test`;
+    await adminAccount(email);
+    await page.setViewportSize({ width: size.width, height: size.height });
+
+    const problems = await watch(page, async () => {
+      await page.goto("/login?next=/admin/payments");
+      await page.getByLabel("Email").fill(email);
+      await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+      await page.getByRole("button", { name: "Sign in" }).click();
+      await expect(page).toHaveURL(/\/admin\/payments$/);
+
+      const panel = page.locator("details", { hasText: "Flashcoin health" });
+      await expect(panel).toBeVisible();
+      await expect(panel.locator("summary")).toContainText("Disabled");
+      await panel.locator("summary").click();
+
+      await panel.getByRole("button", { name: "Run health check" }).click();
+      await expect(panel.getByText(/Not answering: Flashcoin node RPC is not configured/)).toBeVisible();
+      await expect(panel.getByText(/Not configured: FLASH_RPC_URL, FLASH_RPC_USER, FLASH_RPC_PASSWORD/)).toBeVisible();
+      await expect(panel.getByText(/cannot be set to pass by hand/)).toBeVisible();
+      // the node-derived requirements are BLOCKED, never PASS, when no node answered
+      for (const label of [/2\. The authentic blockchain network/, /4\. A working, synchronised node/]) {
+        await expect(panel.locator("li", { hasText: label }).getByText("BLOCKED", { exact: true })).toBeVisible();
+      }
+      await expect(panel.locator("summary")).toContainText("Disabled");
+      await healthy(page, `${size.name} flashcoin panel`);
+      await page.screenshot({ path: info.outputPath(`flashcoin-panel-${size.name}.png`), fullPage: true });
+    });
+    expect(problems).toEqual([]);
+  });
+}

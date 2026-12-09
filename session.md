@@ -21,7 +21,7 @@ The app moves no money by itself today. Pay on delivery ("Mobile money on delive
 is stored as a `PENDING` payment (`MOMO` or `COD`), an admin records the collection by hand, and an admin later
 records the transfer made to each shop (see Money flow). Online wallet payments (MTN MoMo, Telecel Cash) are
 implemented but switched off until a provider's credentials exist and `PAYMENTS_LIVE=true`; they have only
-been tested against local simulations, never a real provider. Flashcoin is closed by a NO-GO gate.
+been tested against local simulations, never a real provider. Flashcoin is closed by a NO-GO gate. The Flashcoin gate now reads a real stored node/network health check (`modules/flashcoin`: RPC client, P2P probe, scanner, classifier); with no node it still reports checks BLOCKED, never PASS.
 
 ## 2. Layout
 
@@ -1446,3 +1446,12 @@ remain admin-recorded, not provider-triggered, with no separate reason field.
 - `MallPage`: header content (logo, search, All Brands, currency) limited to `max-w-5xl` and centred instead of stretching edge to edge; featured product cards `lg:w-52`; trust bar centred with wider gaps; Trending Now cards get more padding, a hover shadow and smaller photos (inner grid `max-w-sm`, was ~570px squares); tab bar roomier.
 - `HorizontalRail`: new `spread` prop (`lg:justify-between`). `BrandStrip` uses it, so the Official Brands (and home Top Brands) row spreads across the full width with larger circles and a hover zoom.
 - Checks: lint and typecheck clean, Playwright 32/32; 1366×768 screenshots before/after. Not committed.
+
+### 2026-12-09 — Flashcoin mainnet enablement (investigation, real node client, health, scanner) — result: still DISABLED
+- Asked to enable Flashcoin on mainnet. Honest outcome: **not enabled**. 2 of 16 requirements pass (asset identity, precision), 14 blocked, none failing. Full diagnostic, evidence and 16-check table: `docs/flashcoin-mainnet-report-2026-12-09.md`; deployment steps: `docs/flashcoin-node-runbook.md`.
+- Root cause of the "failed" checks: no node/RPC/wallet configured, and `flashcoinGate` checks 2–5 were static text (never probed anything). Real probe from this machine's API code: 32 seed addresses on port 7107, 0 completed a Flashcoin handshake (7 refused, 25 timed out); both DNS seeds resolve to one address; flashcoin.io has an expired certificate; no explorer; no price listing.
+- New (`packages/api/src/modules/flashcoin/`): authenticated allow-listed RPC client (exact ten-decimal money parsing — a test caught plain `JSON.parse` losing digits), real P2P handshake probe, node health service, Base58Check address validation, payment classifier (exact/under/over/late/duplicate/wrong address/reorg → only an exact on-time confirmed payment is ever `CREDIT`), `listsinceblock` scanner with persistent cursor and reorg rewind, DB-backed store. Migration `20261220000000_flashcoin_node` (additive).
+- Gate checks 2–5 now use a stored real health check (≤30 min old); attestation can no longer substitute for evidence; checks 6–10 and 15 stay BLOCKED until run on a real node. Admin: `POST /admin/payments/flashcoin/health-check` (no input, rate limited, audited), richer Flashcoin panel; cron logs node problems without ever failing MTN/Telecel work. New env: `FLASH_RPC_URL/USER/PASSWORD`, `FLASH_P2P_PORT`, `FLASH_NODE_HEALTH_INTERVAL`; `pnpm --filter @lazaada/api flashcoin:check`.
+- NOT built on purpose: checkout address allocation, quote/QR and settlement wiring (provider client still refuses). No node deployed (no reachable peers to sync from).
+- Source corrections: 31 seed IPs + 2 DNS seeds (not 10); RPC port 9332; `flashcore-node` last commit 2019-05-09.
+- Checks: API 321/321, shared 37/37 (simulated tests labelled `SIMULATED`), Playwright 34/34 incl. the new Flashcoin panel on desktop and phone (console clean), lint and typecheck clean. Not committed.

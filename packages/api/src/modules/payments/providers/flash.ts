@@ -1,4 +1,5 @@
 import { FLASH_FACTS, type FlashcoinVerificationReport, type FlashRequirement } from "@lazaada/shared";
+import type { NodeHealth } from "../../flashcoin/health.js";
 import type { FlashConfig } from "../config.js";
 import { ProviderError, type ProviderClient, type ProviderResult } from "./types.js";
 
@@ -26,13 +27,23 @@ function requirement(id: string, requirement: string, status: FlashRequirement_S
 }
 type FlashRequirement_Status = FlashRequirement["status"];
 
-export function flashcoinGate(cfg: FlashConfig, live: boolean, now = new Date()): FlashGateResult {
+/**
+ * `health` is the latest REAL node/network check (see modules/flashcoin/health.ts), or null when none has run.
+ * Checks 2 to 5 take their status only from it. An operator flag can add a requirement but can never replace evidence.
+ */
+/** A check older than this no longer describes the node, so the gate treats it as if none had run. */
+export const HEALTH_MAX_AGE_MS = 30 * 60_000;
+
+export function flashcoinGate(cfg: FlashConfig, live: boolean, now = new Date(), latest: NodeHealth | null = null): FlashGateResult {
+  const age = latest ? now.getTime() - new Date(latest.checkedAt).getTime() : null;
+  const stale = age !== null && age > HEALTH_MAX_AGE_MS;
+  const health = latest && !stale ? latest : null;
   const addressLooksValid = cfg.address.length >= 26 && cfg.address.length <= 64 && /^[A-Za-z0-9]+$/.test(cfg.address);
 
   const f = FLASH_FACTS;
-  const nodeConfigured = cfg.baseUrl.length > 0;
+  const noCheck = stale ? `The last node health check is ${Math.round((age ?? 0) / 60_000)} minutes old, which is too old to rely on. Run a fresh one.` : "No node health check has run yet. Run one from this panel (it reads the real node and the real network) or from the server with `pnpm --filter @lazaada/api flashcoin:check`.";
   const notBuilt = (what: string): string =>
-    `Not built or tested: ${what} is written only once a live original-network node is available to test it against. A mocked test would prove nothing about the real network.`;
+    `Implemented (modules/flashcoin) and covered by SIMULATED tests only: ${what}. It is not accepted until it has been run against a real synchronised node, which does not exist yet. Simulated tests are not evidence about the real network.`;
 
   const requirements: FlashRequirement[] = [
     requirement(
@@ -44,33 +55,16 @@ export function flashcoinGate(cfg: FlashConfig, live: boolean, now = new Date())
     requirement(
       "network",
       "2. The authentic blockchain network",
-      cfg.attested ? "PASS" : "BLOCKED",
-      cfg.attested
-        ? "Operator attested FLASH_ASSET_ATTESTATION=original-flash-coin-utxo."
-        : `Needs a node whose first block hash equals ${f.mainnet.genesisHash}, then FLASH_ASSET_ATTESTATION=original-flash-coin-utxo. No node has been checked.`,
+      health === null ? "BLOCKED" : health.verdicts.network.status === "PASS" && cfg.attested ? "PASS" : health.verdicts.network.status === "PASS" ? "BLOCKED" : health.verdicts.network.status,
+      health === null
+        ? noCheck
+        : health.verdicts.network.status === "PASS" && !cfg.attested
+          ? `${health.verdicts.network.evidence} The operator sign-off FLASH_ASSET_ATTESTATION=original-flash-coin-utxo is still missing.`
+          : health.verdicts.network.evidence,
     ),
-    requirement(
-      "connection",
-      "3. A verifiable current network connection",
-      "BLOCKED",
-      "Not shown. On 2026-12-09 this audit's computer could not open a TCP connection on port 7107 to any of 10 hard-coded seed nodes, nor to the one address dnsseed.flashcointools.com returned (6 second timeout; the same computer reached google.com). That could be a local firewall, so it proves nothing either way. The flashcoin.io website also failed with an expired TLS certificate.",
-    ),
-    requirement(
-      "node",
-      "4. A working, synchronised node (or an independently verified data source)",
-      "BLOCKED",
-      nodeConfigured
-        ? "FLASH_API_BASE_URL is set, but nothing checks that this node is on the real chain and fully synchronised, so it is not accepted yet."
-        : "FLASH_API_BASE_URL is not set. The last commit to the node software's default branch was 2019-11-22 and the explorer API (insight-flash-api) was last updated 2019-06-27, so a public explorer cannot be assumed to exist.",
-    ),
-    requirement(
-      "address",
-      "5. Receiving addresses whose keys Lazaada controls",
-      "BLOCKED",
-      addressLooksValid
-        ? "FLASH_ADDRESS is set, but nothing proves Lazaada holds its private key or that it is a valid original-network address (prefix byte 68), so it is not accepted yet."
-        : "FLASH_ADDRESS is missing or does not look like an on-chain address.",
-    ),
+    requirement("connection", "3. A verifiable current network connection", health?.verdicts.connection.status ?? "BLOCKED", health?.verdicts.connection.evidence ?? noCheck),
+    requirement("node", "4. A working, synchronised node (or an independently verified data source)", health?.verdicts.node.status ?? "BLOCKED", health?.verdicts.node.evidence ?? noCheck),
+    requirement("address", "5. Receiving addresses whose keys Lazaada controls", health?.verdicts.address.status ?? "BLOCKED", health?.verdicts.address.evidence ?? (addressLooksValid ? "FLASH_ADDRESS is set, but no node wallet has confirmed it holds the key." : "FLASH_ADDRESS is not set. " + noCheck)),
     requirement("detect", "6. Detect incoming transactions", "BLOCKED", notBuilt("the incoming-transaction watcher")),
     requirement("details", "7. Retrieve transaction details", "BLOCKED", notBuilt("the transaction lookup")),
     requirement(
@@ -99,7 +93,7 @@ export function flashcoinGate(cfg: FlashConfig, live: boolean, now = new Date())
       "BLOCKED",
       cfg.priceSourceUrl.length > 0
         ? "FLASH_PRICE_SOURCE_URL is set, but a URL is not evidence of a trustworthy price or real liquidity. Passes only after a person completes the risk review (FLASH_RISK_REVIEW=completed)."
-        : "FLASH_PRICE_SOURCE_URL is not set, and no exchange or market for FLASH has been verified. No price is invented.",
+        : "FLASH_PRICE_SOURCE_URL is not set, and no exchange or market for FLASH has been verified. A CoinGecko search for \"flashcoin\" on 2026-12-09 returned no matching coin, so there is no public price to quote against. No price is invented.",
     ),
     requirement(
       "treasury",

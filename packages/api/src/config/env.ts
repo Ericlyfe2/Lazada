@@ -79,6 +79,12 @@ const schema = z.object({
   // Operator attestation that the configured node is the ORIGINAL Flashcoin Core network, not an
   // EVM/ERC-20 token that happens to share the ticker.
   FLASH_ASSET_ATTESTATION: z.string().optional(),
+  // The dedicated Flashcoin node (never the browser, never public). RPC must be https or on a private network.
+  FLASH_RPC_URL: z.string().optional(),
+  FLASH_RPC_USER: z.string().optional(),
+  FLASH_RPC_PASSWORD: z.string().optional(),
+  FLASH_P2P_PORT: z.string().optional(),
+  FLASH_NODE_HEALTH_INTERVAL: z.string().optional(),
 });
 
 export const facebookConfigured = (e: Env): boolean => Boolean(e.FACEBOOK_APP_ID && e.FACEBOOK_APP_SECRET);

@@ -5,6 +5,6 @@ export default defineConfig({
     testTimeout: 30_000,
     hookTimeout: 30_000,
     globalSetup: ["./tests/globalSetup.ts"],
-    env: { NODE_ENV: "test", NEON_AUTH_BASE_URL: "http://localhost:9998/neondb/auth" },
+    env: { NODE_ENV: "test", FLASH_P2P_PROBE: "off", NEON_AUTH_BASE_URL: "http://localhost:9998/neondb/auth" },
   },
 });

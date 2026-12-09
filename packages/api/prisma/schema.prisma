@@ -570,3 +570,46 @@ model FlashcoinPayment {
 
   @@map("flashcoin_payments")
 }
+
+/// Latest Flashcoin node health check (real RPC and peer-to-peer reads). Append-only evidence.
+model FlashcoinHealthCheck {
+  id          String   @id @default(uuid())
+  checkedAt   DateTime @default(now()) @map("checked_at")
+  trigger     String // SCHEDULED | ADMIN | CLI
+  nodeReached Boolean  @map("node_reached")
+  result      Json
+
+  @@index([checkedAt])
+  @@map("flashcoin_health_checks")
+}
+
+/// Where the incoming-payment scanner stopped. One row per network.
+model FlashcoinScanCursor {
+  network       String   @id
+  lastBlockHash String?  @map("last_block_hash")
+  lastHeight    Int?     @map("last_height")
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("flashcoin_scan_cursors")
+}
+
+/// Every on-chain output the node wallet has seen for a Lazaada address. Unique on (txid, vout): the same
+/// output can be recorded, re-read after a reorg and updated, but never twice.
+model FlashcoinOutput {
+  id            String   @id @default(uuid())
+  txid          String
+  vout          Int
+  address       String
+  amountAtomic  String   @map("amount_atomic")
+  confirmations Int
+  blockHash     String?  @map("block_hash")
+  state         String   @default("DETECTED")
+  generated     Boolean  @default(false)
+  reason        String?
+  firstSeenAt   DateTime @map("first_seen_at")
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@unique([txid, vout])
+  @@index([address])
+  @@map("flashcoin_outputs")
+}

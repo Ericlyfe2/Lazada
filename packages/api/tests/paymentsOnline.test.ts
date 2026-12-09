@@ -414,6 +414,33 @@ describe("admin payment visibility", () => {
     }
     expect(report.body.requirements.some((r: { status: string }) => r.status === "BLOCKED")).toBe(true);
     expect(report.body.summary).toMatch(/disabled|not|blocked/i);
+    expect(report.body.setup.p2pPort).toBe(7107);
+    process.env["FLASH_RPC_PASSWORD"] = "hunter2-test-secret-value";
+    process.env["FLASH_RPC_USER"] = "rpc-user-test-value";
+    try {
+      const again = await admin("get", "/admin/payments/flashcoin").expect(200);
+      expect(JSON.stringify(again.body)).not.toContain("hunter2-test-secret-value"); // the report names missing settings, never values
+      expect(JSON.stringify(again.body)).not.toContain("rpc-user-test-value");
+    } finally {
+      delete process.env["FLASH_RPC_PASSWORD"];
+      delete process.env["FLASH_RPC_USER"];
+    }
+  });
+
+  it("runs a fresh Flashcoin check on request, takes no input, and cannot be talked into a pass", async () => {
+    // no node is configured in tests, so the honest answer is "not reached" and every node check stays blocked
+    const res = await admin("post", "/admin/payments/flashcoin/health-check").send({ verdicts: { network: { status: "PASS" } }, enabled: true }).expect(200);
+    expect(res.body.enabled).toBe(false);
+    expect(res.body.node).toMatchObject({ nodeReached: false });
+    for (const id of ["network", "node", "address"]) expect(res.body.requirements.find((r: { id: string }) => r.id === id).status).toBe("BLOCKED");
+    expect(res.body.failedChecks).toContain("network");
+    await buyer("post", "/admin/payments/flashcoin/health-check").expect(403);
+  });
+
+  it("keeps MTN MoMo available while Flashcoin has no node (a Flashcoin outage cannot take other methods down)", async () => {
+    const providers = await admin("get", "/admin/payments/providers").expect(200);
+    expect(providers.body.providers.find((p: { provider: string }) => p.provider === "MTN_MOMO").available).toBe(true);
+    expect(providers.body.providers.find((p: { provider: string }) => p.provider === "FLASH").available).toBe(false);
   });
 
   it("shows the attempt feed with masked numbers and lets finance staff open the event history", async () => {

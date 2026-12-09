@@ -2,6 +2,7 @@ import { prisma } from "../db/prisma.js";
 import { releaseUnpaidOrder } from "../modules/orders/fulfilment.js";
 import { expireStaleAttempts, reconcilePending } from "../modules/payments/service.js";
 import { buildReconciliationReport } from "../modules/payments/reconciliation.js";
+import { checkNodeHealth, runScan } from "../modules/flashcoin/service.js";
 
 export interface MaintenanceResult {
   reconciled: { checked: number; settled: number; failed: number };
@@ -44,6 +45,26 @@ async function releaseStale(): Promise<number> {
 }
 
 /**
+ * Flashcoin node monitoring. Runs only when a node is configured, and can never fail the rest of the run: a
+ * Flashcoin outage must not stop MTN MoMo or Telecel Cash reconciliation. It logs one structured line per problem
+ * so a log alert can notify an operator; it does not retry in a loop (the next run is the retry).
+ */
+async function monitorFlashcoinNode(): Promise<void> {
+  if (!process.env["FLASH_RPC_URL"]) return;
+  try {
+    const h = await checkNodeHealth("SCHEDULED");
+    const bad = Object.entries(h.verdicts).filter(([, v]) => v.status !== "PASS").map(([k]) => k);
+    if (bad.length > 0) console.warn(JSON.stringify({ event: "flashcoin.node_unhealthy", nodeReached: h.nodeReached, failing: bad, rpcError: h.rpc.errorKind ?? null }));
+    if (h.nodeReached) {
+      const scan = await runScan();
+      if (scan && (scan.removed > 0 || scan.rewound)) console.warn(JSON.stringify({ event: "flashcoin.reorg_seen", removed: scan.removed, rewound: scan.rewound }));
+    }
+  } catch (err) {
+    console.warn(JSON.stringify({ event: "flashcoin.monitor_failed", error: err instanceof Error ? err.name : "unknown" }));
+  }
+}
+
+/**
  * The scheduled payments run: ask providers about attempts that ran out of time, close abandoned ones, optionally
  * release long-unpaid online orders, then compare all payment records. Discrepancies are written to the log as one
  * structured line (never customer or wallet details) so a log alert can page someone.
@@ -52,6 +73,7 @@ export async function runPaymentsMaintenance(): Promise<MaintenanceResult> {
   const reconciled = await reconcilePending(50);
   const expired = await expireStaleAttempts(100);
   const released = await releaseStale();
+  await monitorFlashcoinNode();
   const report = await buildReconciliationReport();
   const counts = Object.fromEntries(Object.entries(report.counts).filter(([, n]) => n > 0));
   const high = report.findings.filter((f) => f.severity === "high").length;

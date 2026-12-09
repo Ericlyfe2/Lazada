@@ -155,6 +155,31 @@ export interface FlashcoinVerificationReport {
   requirements: FlashRequirement[];
 }
 
+/** One real node check, as the admin screen shows it. Fields the node could not supply are absent, never zero. */
+export interface FlashNodeHealthView {
+  checkedAt: string;
+  durationMs: number;
+  nodeReached: boolean;
+  rpc: { configured: boolean; missing: string[]; ok: boolean; errorKind?: string; message?: string };
+  node?: {
+    version: number; subversion: string; protocolVersion: number; connections: number; chain: string; blocks: number; headers: number;
+    bestBlockHash: string; verificationProgress: number; tipTime: number | null; tipAgeSeconds: number | null; genesisHash: string; genesisMatches: boolean;
+  };
+  peers?: { count: number; reportedHeights: number[]; subversions: string[] };
+  p2p: { tried: number; handshakes: number; refused: number; timedOut: number; wrongNetwork: number; dnsOk: number; dnsTotal: number; reportedHeights: number[]; userAgents: string[] };
+  sync: { state: "SYNCED" | "SYNCING" | "STALLED" | "UNKNOWN"; independentSources: number; independentMaxHeight: number | null; heightGap: number | null };
+  address: { configured: boolean; formatValid: boolean; kind?: string; reason?: string; nodeSaysMine: boolean | null };
+}
+
+/** The Flashcoin panel: the 16-point report plus the latest real node check and the setup problems. */
+export interface FlashcoinAdminReport extends FlashcoinVerificationReport {
+  node: FlashNodeHealthView | null;
+  setup: { rpcMissing: string[]; problems: string[]; p2pPort: number; healthIntervalSeconds: number };
+  /** When a node last answered an RPC call; null if it never has. */
+  lastNodeReachedAt: string | null;
+  failedChecks: string[];
+}
+
 /* ------------------------------------------------------------------ *
  * Ghana wallet numbers
  * ------------------------------------------------------------------ */

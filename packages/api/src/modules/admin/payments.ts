@@ -10,7 +10,7 @@ import {
   type AdminPaymentAttemptDetail,
   type AdminPaymentAttemptList,
   type AdminPaymentDetail,
-  type FlashcoinVerificationReport,
+  type FlashcoinAdminReport,
   type PaymentsSummary,
   type ProviderStatusReport,
   type ReconciliationReport,
@@ -24,6 +24,8 @@ import { dec } from "../catalog/products.js";
 import { PROVIDER_LABELS } from "@lazaada/shared";
 import { maskGhanaPhone } from "@lazaada/shared";
 import { providerStatusReport, flashcoinReport } from "../payments/registry.js";
+import { checkNodeHealth, latestNodeHealth } from "../flashcoin/service.js";
+import { flashNodeConfig } from "../flashcoin/config.js";
 import { reconcileAttempt } from "../payments/service.js";
 import { buildPaymentsSummary, buildReconciliationReport } from "../payments/reconciliation.js";
 
@@ -203,9 +205,31 @@ paymentsRouter.get("/payments/providers", requirePermission("payments:view"), (_
 });
 
 /** The Flashcoin go/no-go report the admin panel renders, including each blocking requirement. */
-paymentsRouter.get("/payments/flashcoin", requirePermission("payments:view"), (_req, res) => {
-  const body: FlashcoinVerificationReport = flashcoinReport();
-  res.json(body);
+async function flashcoinAdminReport(): Promise<FlashcoinAdminReport> {
+  const node = await latestNodeHealth(); // also primes the cache the payment gate reads
+  const cfg = flashNodeConfig();
+  const report = flashcoinReport();
+  const reached = await prisma.flashcoinHealthCheck.findFirst({ where: { nodeReached: true }, orderBy: { checkedAt: "desc" }, select: { checkedAt: true } }).catch(() => null);
+  return {
+    ...report,
+    node: node as FlashcoinAdminReport["node"],
+    setup: { rpcMissing: cfg.missing, problems: cfg.problems, p2pPort: cfg.p2pPort, healthIntervalSeconds: cfg.healthIntervalSeconds },
+    lastNodeReachedAt: reached?.checkedAt.toISOString() ?? null,
+    failedChecks: report.requirements.filter((r) => r.status !== "PASS").map((r) => r.id),
+  };
+}
+
+paymentsRouter.get("/payments/flashcoin", requirePermission("payments:view"), async (_req, res) => {
+  res.json(await flashcoinAdminReport());
+});
+
+/**
+ * Runs a fresh, real check (node RPC plus a bounded peer-to-peer probe). It takes no input, so nobody can supply
+ * a result: statuses come only from what the node and the network answer. A failure is stored and shown as a failure.
+ */
+paymentsRouter.post("/payments/flashcoin/health-check", rateLimit(6, 60_000), requirePermission("payments:manage"), async (_req, res) => {
+  await checkNodeHealth("ADMIN");
+  res.json(await flashcoinAdminReport());
 });
 
 /** Re-queries the provider and applies the verified result. The only privileged attempt mutation. */

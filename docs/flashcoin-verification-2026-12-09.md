@@ -40,7 +40,7 @@ Facts read from the source (they describe what the software says; they were not 
 | Block spacing, halving, maturity | 150 s, every 840,000 blocks, 100 blocks | `chainparams.cpp`, `consensus.h` |
 | Fee limits | at most 0.1 FLASH per transaction; warning above 0.01 FLASH per kB | `consensus.h` |
 | Release | one release, `0.13.3.2`, published 2019-05-16 | GitHub releases |
-| Latest commits | `flash-fullnode` default branch 2019-11-22; `insight-flash-api` 2019-06-27; `flashcore-node` 2020-03-11 | GitHub API |
+| Latest commits | `flash-fullnode` default branch 2019-11-22; `insight-flash-api` 2019-06-27; `flashcore-node 2019-05-09 | GitHub API |
 
 The ten-decimal precision matters: code that assumed the usual eight decimals would charge ten times too little or
 too much. The exact arithmetic, which rounds an amount **up** so a customer never underpays, is in

@@ -5,6 +5,7 @@ import type { ProviderClient } from "./providers/types.js";
 import { createMtnClient } from "./providers/mtn.js";
 import { createTelecelClient } from "./providers/telecel.js";
 import { createFlashClient, flashcoinGate } from "./providers/flash.js";
+import { cachedNodeHealth } from "../flashcoin/service.js";
 
 /** Builds a client only when the provider is actually available. */
 export function clientFor(provider: PaymentProvider): ProviderClient | null {
@@ -17,7 +18,7 @@ function clientForWith(provider: PaymentProvider, cfg: PaymentConfig): ProviderC
   if (provider === "MTN_MOMO") return cfg.mtn.config ? createMtnClient(cfg.mtn.config, httpFetch) : null;
   if (provider === "TELECEL_CASH") return cfg.telecel.config ? createTelecelClient(cfg.telecel.config, httpFetch) : null;
   if (provider === "FLASH") {
-    const gate = flashcoinGate(cfg.flash.config ?? emptyFlash(cfg), cfg.live);
+    const gate = flashcoinGate(cfg.flash.config ?? emptyFlash(cfg), cfg.live, new Date(), cachedNodeHealth());
     return gate.enabled ? createFlashClient() : null;
   }
   return null;
@@ -58,7 +59,7 @@ function detailFor(provider: PaymentProvider, cfg: PaymentConfig, now: Date): Pr
   }
 
   // Flashcoin: the gate is the source of truth.
-  const gate = flashcoinGate(cfg.flash.config ?? emptyFlash(cfg), cfg.live, now);
+  const gate = flashcoinGate(cfg.flash.config ?? emptyFlash(cfg), cfg.live, now, cachedNodeHealth());
   return {
     ...base,
     configured: cfg.flash.config !== null,
@@ -83,7 +84,7 @@ export function providerStatusReport(now = new Date()): ProviderStatusReport {
 
 export function flashcoinReport(now = new Date()) {
   const cfg = paymentConfig();
-  return flashcoinGate(cfg.flash.config ?? emptyFlash(cfg), cfg.live, now).report;
+  return flashcoinGate(cfg.flash.config ?? emptyFlash(cfg), cfg.live, now, cachedNodeHealth()).report;
 }
 
 /** Whether the configured provider can safely be offered right now. */

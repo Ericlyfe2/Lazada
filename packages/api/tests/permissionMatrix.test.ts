@@ -49,6 +49,7 @@ const ROUTES: { verb: Verb; path: string; needs: AdminPermission }[] = [
   { verb: "get", path: "/payments/attempts", needs: "payments:view" },
   { verb: "get", path: "/payments/providers", needs: "payments:view" },
   { verb: "get", path: "/payments/flashcoin", needs: "payments:view" },
+  { verb: "post", path: "/payments/flashcoin/health-check", needs: "payments:manage" },
   { verb: "get", path: "/payments/summary", needs: "payments:view" },
   { verb: "get", path: "/payments/reconciliation", needs: "payments:view" },
   { verb: "get", path: "/payments/export.csv", needs: "payments:view" },
