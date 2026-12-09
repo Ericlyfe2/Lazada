@@ -3,6 +3,7 @@ import { currencyCodeSchema } from "./index.js";
 import { ADMIN_ROLES } from "../permissions.js";
 
 const decimal = z.string().regex(/^\d{1,9}(\.\d{1,2})?$/, "Enter an amount like 45.50");
+const positive = decimal.refine((v) => Number(v) > 0, "Enter an amount above zero");
 const stock = z.number().int().min(0).max(1_000_000);
 const slug = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Lowercase letters, numbers and dashes");
 
@@ -10,8 +11,8 @@ export const adminProductCreateSchema = z.object({
   title: z.string().trim().min(2).max(200),
   categoryId: z.string().uuid(),
   sellerId: z.string().uuid(),
-  price: decimal,
-  compareAt: decimal.nullable().optional(),
+  price: positive,
+  compareAt: positive.nullable().optional(),
   freeShipping: z.boolean().default(false),
   coinEligible: z.boolean().default(false),
   imageUrl: z.string().url().optional(),
@@ -20,8 +21,8 @@ export const adminProductCreateSchema = z.object({
 
 export const adminProductPatchSchema = z.object({
   title: z.string().trim().min(2).max(200).optional(),
-  price: decimal.optional(),
-  compareAt: decimal.nullable().optional(),
+  price: positive.optional(),
+  compareAt: positive.nullable().optional(),
   status: z.enum(["DRAFT", "ACTIVE", "ARCHIVED"]).optional(),
   freeShipping: z.boolean().optional(),
   coinEligible: z.boolean().optional(),
@@ -102,7 +103,8 @@ export const adminPaymentQuerySchema = z
     verification: z.enum(["verified", "manual", "unverified"]).optional(),
     q: z.string().trim().min(1).max(120).optional(),
     from: z.coerce.date().optional(),
-    to: z.coerce.date().optional(),
+    // a day without a time means the whole of that day
+    to: z.preprocess((v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T23:59:59.999Z` : v), z.coerce.date().optional()),
     page: z.coerce.number().int().min(1).max(10_000).default(1),
     take: z.coerce.number().int().min(1).max(100).default(25),
   })
@@ -121,6 +123,6 @@ export const adminUserPatchSchema = z
 /** Search and paging for the admin lists. Each route picks its own page size when none is asked for. */
 export const adminListQuerySchema = z.object({
   q: z.string().trim().max(100).default(""),
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
   take: z.coerce.number().int().min(1).max(200).optional(),
 });

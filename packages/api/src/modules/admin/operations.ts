@@ -14,11 +14,11 @@ import { recordRefund, refundDue, refundedOn } from "../payouts/refunds.js";
 export const operationsRouter = Router();
 const LOW_STOCK = 5;
 
-async function activity(take: number): Promise<AdminActivityEntry[]> {
-  const rows = await prisma.adminAction.findMany({ orderBy: { createdAt: "desc" }, take });
+export async function activity(take: number, where: Prisma.AdminActionWhereInput = {}): Promise<AdminActivityEntry[]> {
+  const rows = await prisma.adminAction.findMany({ where, orderBy: { createdAt: "desc" }, take });
   const admins = await prisma.user.findMany({ where: { id: { in: rows.map((r) => r.actorId) } }, select: { id: true, email: true } });
   return rows.map((r) => ({
-    id: r.id, admin: admins.find((a) => a.id === r.actorId)?.email ?? r.actorId, action: r.action, changes: r.changes, status: r.status, at: r.createdAt.toISOString(),
+    id: r.id, admin: admins.find((a) => a.id === r.actorId)?.email ?? r.actorId, role: r.actorRole, action: r.action, changes: r.changes, before: r.before, status: r.status, at: r.createdAt.toISOString(),
   }));
 }
 

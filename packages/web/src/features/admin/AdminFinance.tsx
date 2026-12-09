@@ -3,13 +3,15 @@ import type { Finance } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { ErrorCard } from "../../components/ui/States";
 import { Table, TextCell } from "./cells";
+import { useCan } from "./hooks";
 
 export function AdminFinance() {
   const qc = useQueryClient();
+  const mayManage = useCan("finance:manage");
   const q = useQuery({ queryKey: ["admin", "finance"], queryFn: () => api<Finance>("/admin/finance") });
   const rate = useMutation({
     mutationFn: (v: { path: string; percent: number | null }) => api(`/admin/commission${v.path}`, { method: "PUT", body: { percent: v.percent } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin", "finance"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin"] }),
   });
   if (q.isError) return <ErrorCard onRetry={() => void q.refetch()} />;
   if (!q.data) return <div className="skeleton h-40 rounded-card" aria-hidden="true" />;
@@ -38,6 +40,7 @@ export function AdminFinance() {
         ))}
       </ul>
       <p className="t-meta px-1 text-ink-600">Payments marked paid by hand are not verified. Check them against your Mobile Money statement.</p>
+      <fieldset disabled={!mayManage} className="min-w-0 space-y-3">
       <div className="t-body flex items-center gap-2 rounded-card bg-surface p-3">
         <span>Platform commission %</span>
         <div className="w-24"><TextCell mono label="platform commission" value={String(commissionPercent)} onSave={(v) => save("", v)} /></div>
@@ -56,6 +59,7 @@ export function AdminFinance() {
           ))}
         </Table>
       ) : null}
+      </fieldset>
       {sales.length ? (
         <Table caption="Successful sales" head={["Date", "Shop", "Items GH₵", "Commission GH₵", "Seller GH₵", "Payment"]}>
           {sales.map((s) => (

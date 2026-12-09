@@ -84,6 +84,11 @@ export async function recordPayout(sellerId: string, amount: string, reference: 
     const b = await balance(tx, sellerId);
     if (b.owedMinor <= 0n) throw new AppError(409, "NOTHING_DUE", "Nothing is owed to this shop");
     if (dec(b.owedMinor) !== amount) throw new AppError(409, "AMOUNT_CHANGED", `This shop is now owed ${dec(b.owedMinor)}; reload and check`);
+    // one transfer pays one shop once; the lock covers two shops being recorded at the same moment
+    await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(${reference}))) AS held`;
+    if (await tx.payout.findFirst({ where: { reference }, select: { id: true } })) {
+      throw new AppError(409, "REFERENCE_USED", "That reference was already used for a payout");
+    }
     const payout = await tx.payout.create({
       data: { sellerId, amountMinor: b.owedMinor, reference, recordedBy: adminId },
       include: { seller: { select: { name: true } } },

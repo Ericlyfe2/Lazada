@@ -995,3 +995,42 @@ Branch `overview-figures`, on top of the three unpushed commits on `refund-recor
 - New tests failed before and pass after. Lint, typecheck, 146 unit/API tests pass; browser tests 14/15
   (known `admin.spec.ts` failure). Paging was also checked in a browser at phone size.
 - No migration. Owner approved shipping.
+
+### 2026-12-08 — admin list paging shipped
+- [PR #17](https://github.com/Ericlyfe2/Lazada/pull/17) merged (`f54971b`); production deploy succeeded, `/health` 200. The signed-in
+  screens were not opened on the live site.
+
+### 2026-12-08 — shop page and fuller audit log (not shipped)
+- Branch `shop-detail-audit`. New page per shop (`/admin/sellers/:id`): details, product and order counts, and,
+  by permission, commission, money owed and the shop's change history.
+- Admin log entries now keep the role held, the record changed and the sent fields as they were before. The
+  "before" values are read as the request arrives, not inside the change's transaction. Older entries have none.
+- Migration `20261218000000_audit_detail` (four nullable columns). It must be applied to live Neon BEFORE
+  merging, with the owner's approval. Applied to the local database only.
+- Lint, typecheck, 151 unit/API tests pass; browser tests 14/15 (known `admin.spec.ts` failure). The shop
+  page was viewed at phone size.
+- Not on the page: approve and suspend buttons (still on the list), documents, logo, banner, seller notices.
+- One API test (cart totals) failed on the worn local database, where repeated runs had sold products out.
+  All 127 pass on a freshly migrated and seeded local database.
+
+### 2026-12-08 — admin QA audit (not shipped)
+- Branch `shop-detail-audit`. Fixed: refunded orders could still be sent; payout references could be reused;
+  Marketing could not add products; blank number boxes saved 0; view-only roles saw edit controls; stale
+  figures; `pnpm build` failed; smaller API and UI faults.
+- Lint, typecheck, build, 158 unit/API tests and 15/15 browser tests pass on a clean local database. The
+  earlier "known" `admin.spec.ts` failure was worn local data.
+- Full report and open items: `docs/lazaada-admin-qa-report-2026-12-08.md` (local only).
+
+### 2026-12-09 — independent admin audit (not shipped)
+- Branch `shop-detail-audit`. Full report: `docs/lazaada-admin-independent-qa-2026-12-09.md` (local only).
+- Fixed: a signed-in person was signed out whenever `/me` failed for any reason (429, 500, offline), now only a 401 does;
+  a whole-order refund left the order "processing" with its stock reserved, now unsent parcels are cancelled and restocked;
+  a price of 0.00 was accepted; the "role cannot open this section" screen had no menu; the admin log showed a wrong
+  "before" for refunds; the current FX rate was undefined when two rows shared a moment; refund/shipment transactions got
+  the 20 s budget.
+- New tests: permission matrix (29 routes × 7 roles + customer, shop owner, anonymous), audit findings, admin sweep (all
+  sections, all roles, phone and desktop), session resilience. Lint, typecheck, build, shared 20, web 5, API 155, browser 27/27.
+- Money recomputed by hand and by plain SQL against the stored rows: no mismatches.
+- Open: no payment provider; shop confirms its own delivery; no FX sanity limit; `/me` limited per IP; dark mode, charts,
+  date filters, product moderation not built. Migration `20261218000000_audit_detail` still to be applied to Neon before merge.
+- Running `pnpm seed` wipes local users and orders. Local Postgres/Redis containers left running.

@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router";
+import { Link, type LinkProps } from "react-router";
+import { can, type AdminPermission } from "@lazaada/shared";
+import { useAuth } from "../../providers/AuthProvider";
 import type { AdminOverview as Overview } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { ErrorCard } from "../../components/ui/States";
@@ -29,6 +31,19 @@ const describe = (action: string): string => {
   const [method, path = ""] = action.split(" ");
   return WHAT.find(([m, p]) => m === method && p.test(path))?.[2] ?? action;
 };
+
+const NEEDS: Record<string, AdminPermission> = {
+  orders: "orders:view", sellers: "shops:view", products: "products:view", users: "customers:view",
+  payments: "payments:view", finance: "finance:view", payouts: "payouts:view",
+};
+/** A figure the role may see but not open stays on the page as plain text. */
+function Tile({ section, className, children }: { section: string; className: string; children: LinkProps["children"] }) {
+  const { user } = useAuth();
+  const needs = NEEDS[section];
+  return needs && !can(user?.adminRole, needs)
+    ? <div className={className.replace(/admin-lift|hover:\S+/g, "")}>{children}</div>
+    : <Link to={`/admin/${section}`} className={className}>{children}</Link>;
+}
 
 const Panel = ({ title, children, order }: { title: string; children: React.ReactNode; order: number }) => (
   <section className="admin-rise rounded-card bg-surface p-4" style={{ animationDelay: `${order * 90}ms` }}>
@@ -77,17 +92,17 @@ export function AdminOverview() {
     <div className="space-y-3">
       {m ? (
         <section className="admin-rise admin-money overflow-hidden rounded-card text-white">
-          <Link to="/admin/payments" className="block p-5 pb-3">
+          <Tile section="payments" className="block p-5 pb-3">
             <p className="t-body text-white/85">Payments recorded</p>
             <p className="text-4xl font-bold tabular-nums md:text-5xl">GH₵ {m.collected}</p>
-          </Link>
+          </Tile>
           <ul className="grid grid-cols-2 gap-px bg-white/15 sm:grid-cols-3 lg:grid-cols-5">
             {money.map(([label, value, to]) => (
               <li key={label} className="bg-black/20 last:col-span-2 sm:last:col-span-1">
-                <Link to={`/admin/${to}`} className="block h-full px-4 py-3 transition-colors hover:bg-white/10">
+                <Tile section={to} className="block h-full px-4 py-3 transition-colors hover:bg-white/10">
                   <p className="t-meta text-white/80">{label}</p>
                   <p className="t-title tabular-nums">{value}</p>
-                </Link>
+                </Tile>
               </li>
             ))}
           </ul>
@@ -98,13 +113,13 @@ export function AdminOverview() {
         <ul className="grid grid-cols-2 gap-2 md:grid-cols-4">
           {waiting.map(([label, value, to, icon]) => (
             <li key={label}>
-              <Link to={`/admin/${to}`} className="admin-lift flex h-full items-start gap-3 rounded-card border border-hairline p-3">
+              <Tile section={to} className="admin-lift flex h-full items-start gap-3 rounded-card border border-hairline p-3">
                 <span className="rounded-full bg-pink-soft p-2 text-pink" aria-hidden="true"><Icon name={icon} size={18} /></span>
                 <span>
                   <span className={`block whitespace-nowrap tabular-nums ${typeof value === "string" ? "t-title" : "t-display"}`}>{value}</span>
                   <span className="t-meta block text-ink-600">{label}</span>
                 </span>
-              </Link>
+              </Tile>
             </li>
           ))}
         </ul>
@@ -114,10 +129,10 @@ export function AdminOverview() {
         <ul className="grid grid-cols-2 gap-2 sm:grid-cols-5">
           {market.map(([label, value, to]) => (
             <li key={label}>
-              <Link to={`/admin/${to}`} className="admin-lift block rounded-card p-2">
+              <Tile section={to} className="admin-lift block rounded-card p-2">
                 <p className="t-display tabular-nums">{value}</p>
                 <p className="t-meta text-ink-600">{label}</p>
-              </Link>
+              </Tile>
             </li>
           ))}
         </ul>

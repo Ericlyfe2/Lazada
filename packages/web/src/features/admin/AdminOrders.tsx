@@ -4,7 +4,7 @@ import type { AdminOrder } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { ErrorCard } from "../../components/ui/States";
 import { Pager, inputCls } from "./cells";
-import { usePagedList } from "./hooks";
+import { useCan, usePagedList } from "./hooks";
 
 const FILTERS = ["", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED", "RETURNED"];
 /** Colour says how far along an order is; the word is always shown too. */
@@ -13,6 +13,8 @@ const NEXT: Record<string, string[]> = { PROCESSING: ["SHIPPED", "CANCELLED"], S
 
 export function AdminOrders() {
   const qc = useQueryClient();
+  const mayShip = useCan("orders:manage");
+  const mayRecord = useCan("payments:manage");
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
   const list = usePagedList<AdminOrder>("orders", { status, q: q.trim() });
@@ -52,10 +54,10 @@ export function AdminOrders() {
             {o.payment ? (
               <p className="t-meta mt-1 flex flex-wrap items-center gap-2">
                 <span>{o.payment.method === "MOMO" ? "Mobile Money" : "Cash"} · {o.payment.status.toLowerCase()}{o.payment.status === "PAID" && !o.payment.verified ? " (recorded by hand, not verified)" : ""} · GH₵ {o.payment.amount}{o.payment.reference ? ` · ${o.payment.reference}` : ""}</span>
-                {o.payment.status === "PENDING" ? <button type="button" onClick={() => setPayment(o.id, "PAID", "Record the payment received.")} className="font-semibold text-pink underline">Mark paid</button> : null}
+                {mayRecord && o.payment.status === "PENDING" ? <button type="button" onClick={() => setPayment(o.id, "PAID", "Record the payment received.")} className="font-semibold text-pink underline">Mark paid</button> : null}
                 {o.refunded !== "0.00" ? <span>refunded GH₵ {o.refunded}</span> : null}
-                {o.refundDue !== "0.00" ? <button type="button" onClick={() => refundDropped(o)} className="font-semibold text-pink underline">Record refund of GH₵ {o.refundDue}</button> : null}
-                {o.payment.status === "PAID" ? (
+                {mayRecord && o.refundDue !== "0.00" ? <button type="button" onClick={() => refundDropped(o)} className="font-semibold text-pink underline">Record refund of GH₵ {o.refundDue}</button> : null}
+                {mayRecord && o.payment.status === "PAID" ? (
                   <button type="button" onClick={() => setPayment(o.id, "REFUNDED", "Refund the whole order: send back everything not yet returned.")}
                     className="font-semibold text-pink underline">Refund whole order</button>
                 ) : null}
@@ -65,7 +67,7 @@ export function AdminOrders() {
               {o.shipments.map((s) => (
                 <li key={s.id} className="t-body flex items-center justify-between gap-2 py-1">
                   <span className="truncate">{s.seller}</span>
-                  <select aria-label={`shipment from ${s.seller} to ${o.email}`} value={s.status} disabled={!NEXT[s.status] || change.isPending}
+                  <select aria-label={`shipment from ${s.seller} to ${o.email}`} value={s.status} disabled={!mayShip || !NEXT[s.status] || change.isPending}
                     onChange={(e) => change.mutate({ path: `shipments/${s.id}`, body: { status: e.target.value } })}
                     className="rounded-badge border border-hairline bg-surface px-1 py-1">
                     {[s.status, ...(NEXT[s.status] ?? [])].map((v) => <option key={v} value={v}>{v.toLowerCase()}</option>)}

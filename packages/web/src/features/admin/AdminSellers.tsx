@@ -1,12 +1,14 @@
 import { useState, type FormEvent } from "react";
 import type { AdminSeller } from "@lazaada/shared";
+import { Link } from "react-router";
 import { ErrorCard } from "../../components/ui/States";
-import { SelectCell, Table, TextCell, ToggleCell, inputCls } from "./cells";
-import { useAdminList, useAdminMutations } from "./hooks";
+import { SelectCell, Table, TextCell, ToggleCell, inputCls, typedNumber } from "./cells";
+import { useAdminList, useAdminMutations, useCan } from "./hooks";
 
 const STATUS = ["PENDING", "APPROVED", "SUSPENDED", "REJECTED"].map((s) => ({ value: s, label: s.toLowerCase() }));
 
 export function AdminSellers() {
+  const mayManage = useCan("shops:manage");
   const list = useAdminList<AdminSeller>("sellers");
   const { patch, create } = useAdminMutations("sellers");
   const [form, setForm] = useState({ name: "", city: "", ownerEmail: "", isMall: false });
@@ -22,6 +24,8 @@ export function AdminSellers() {
   };
   return (
     <>
+      {mayManage ? null : <p className="t-meta text-ink-600">Your role can view shops but not change them.</p>}
+      <fieldset disabled={!mayManage} className="min-w-0 space-y-3">
       <form onSubmit={submit} className="flex flex-wrap items-end gap-2 rounded-card bg-surface p-3" aria-label="Add seller">
         <label className="t-body">Name<input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={`${inputCls} mt-1 block`} /></label>
         <label className="t-body">City<input required value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className={`${inputCls} mt-1 block`} /></label>
@@ -37,6 +41,7 @@ export function AdminSellers() {
             <tr key={s.id}>
               <td>
                 <TextCell label={`name of ${s.name}`} value={s.name} onSave={(v) => patch.mutateAsync({ id: s.id, body: { name: v } })} />
+                <Link to={`/admin/sellers/${s.id}`} aria-label={`Open ${s.name}`} className="t-meta block px-1.5 font-semibold text-pink underline">Open shop page</Link>
                 <details className="t-meta px-1.5 text-ink-600">
                   <summary>Details</summary>
                   <dl>
@@ -49,13 +54,14 @@ export function AdminSellers() {
               <td className="w-32"><SelectCell label={`status of ${s.name}`} value={s.status} options={STATUS} onSave={(v) => setStatus(s.id, v)} /></td>
               <td className="t-meta px-2 text-ink-600">{s.ownerEmail ?? "—"}</td>
               <td><TextCell label={`city of ${s.name}`} value={s.city} onSave={(v) => patch.mutateAsync({ id: s.id, body: { city: v } })} /></td>
-              <td className="w-20"><TextCell mono label={`rating of ${s.name}`} value={s.rating.toFixed(1)} onSave={(v) => patch.mutateAsync({ id: s.id, body: { rating: Number(v) } })} /></td>
+              <td className="w-20"><TextCell mono label={`rating of ${s.name}`} value={s.rating.toFixed(1)} onSave={(v) => patch.mutateAsync({ id: s.id, body: { rating: typedNumber(v) } })} /></td>
               <td className="px-2"><ToggleCell label={`LazMall for ${s.name}`} checked={s.isMall} onSave={(v) => patch.mutateAsync({ id: s.id, body: { isMall: v } })} /></td>
               <td className="t-meta px-2 text-ink-600">{s.productCount}</td>
             </tr>
           ))}
         </Table>
       ) : <div className="skeleton h-32 rounded-card" aria-hidden="true" />}
+      </fieldset>
     </>
   );
 }

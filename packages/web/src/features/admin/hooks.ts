@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { can, type AdminPermission } from "@lazaada/shared";
 import { api } from "../../lib/api";
+import { useAuth } from "../../providers/AuthProvider";
+
+/** Only hides or disables what the server would refuse anyway. */
+export function useCan(permission: AdminPermission): boolean {
+  return can(useAuth().user?.adminRole, permission);
+}
 
 export function useAdminList<T>(path: string, params = "") {
   return useQuery({ queryKey: ["admin", path, params], queryFn: () => api<{ items: T[] }>(`/admin/${path}${params}`) });
@@ -8,7 +15,7 @@ export function useAdminList<T>(path: string, params = "") {
 
 export function useAdminMutations(path: string) {
   const qc = useQueryClient();
-  const done = () => qc.invalidateQueries({ queryKey: ["admin", path] });
+  const done = () => qc.invalidateQueries({ queryKey: ["admin"] });
   return {
     patch: useMutation({ mutationFn: (v: { id: string; body: Record<string, unknown> }) => api(`/admin/${path}/${v.id}`, { method: "PATCH", body: v.body }), onSuccess: done }),
     create: useMutation({ mutationFn: (body: Record<string, unknown>) => api(`/admin/${path}`, { method: "POST", body }), onSuccess: done }),

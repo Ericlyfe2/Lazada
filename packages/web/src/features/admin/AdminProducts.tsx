@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { AdminCategory, AdminProduct, AdminSeller } from "@lazaada/shared";
 import { ErrorCard } from "../../components/ui/States";
-import { Pager, SelectCell, Table, TextCell, ToggleCell, inputCls } from "./cells";
-import { useAdminList, useAdminMutations, usePagedList } from "./hooks";
+import { Pager, SelectCell, Table, TextCell, ToggleCell, inputCls, typedNumber } from "./cells";
+import { useAdminList, useAdminMutations, useCan, usePagedList } from "./hooks";
 
 const STATUS = ["ACTIVE", "DRAFT", "ARCHIVED"].map((s) => ({ value: s, label: s.toLowerCase() }));
 
@@ -10,7 +10,8 @@ export function AdminProducts() {
   const [q, setQ] = useState("");
   const list = usePagedList<AdminProduct>("products", { q: q.trim() });
   const cats = useAdminList<AdminCategory>("categories");
-  const sellers = useAdminList<AdminSeller>("sellers");
+  const sellers = useAdminList<Pick<AdminSeller, "id" | "name">>("products/sellers");
+  const mayManage = useCan("products:manage");
   const { patch, create } = useAdminMutations("products");
   const [form, setForm] = useState({ title: "", price: "", categoryId: "", sellerId: "" });
 
@@ -38,6 +39,8 @@ export function AdminProducts() {
 
   return (
     <>
+      {mayManage ? null : <p className="t-meta text-ink-600">Your role can view products but not change them.</p>}
+      <fieldset disabled={!mayManage} className="min-w-0 space-y-3">
       <form onSubmit={submit} className="space-y-2 rounded-card bg-surface p-3" aria-label="Add product">
         <h2 className="t-title">Add product</h2>
         <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
@@ -56,14 +59,16 @@ export function AdminProducts() {
 
       <input aria-label="Filter products" placeholder="Filter by title…" value={q} onChange={(e) => setQ(e.target.value)} className={`${inputCls} w-full bg-surface`} />
       {list.isError ? <ErrorCard onRetry={() => void list.refetch()} /> : null}
+      </fieldset>
       {list.data ? (
+        <fieldset disabled={!mayManage} className="min-w-0">
         <Table caption="Products" head={["Title", "Price GH₵", "Compare-at GH₵", "Stock", "Status", "Category", "Seller", "Free ship", "Coins", "Sold"]}>
           {list.data.items.map((p) => (
             <tr key={p.id}>
               <td className="min-w-48"><TextCell label={`title of ${p.title}`} value={p.title} onSave={(v) => save(p.id, { title: v })} /></td>
               <td className="w-28"><TextCell mono label={`price of ${p.title}`} value={p.price} onSave={(v) => save(p.id, { price: v })} /></td>
               <td className="w-28"><TextCell mono label={`compare-at price of ${p.title}`} value={p.compareAt ?? ""} onSave={(v) => save(p.id, { compareAt: v.trim() === "" ? null : v })} /></td>
-              <td className="w-20"><TextCell mono label={`stock of ${p.title}`} value={String(p.stock)} onSave={(v) => save(p.id, { stock: Number(v) })} /></td>
+              <td className="w-20"><TextCell mono label={`stock of ${p.title}`} value={String(p.stock)} onSave={(v) => save(p.id, { stock: typedNumber(v) })} /></td>
               <td className="w-28"><SelectCell label={`status of ${p.title}`} value={p.status} options={STATUS} onSave={(v) => save(p.id, { status: v })} /></td>
               <td className="w-36"><SelectCell label={`category of ${p.title}`} value={p.categoryId} options={catOpts} onSave={(v) => save(p.id, { categoryId: v })} /></td>
               <td className="w-40"><SelectCell label={`seller of ${p.title}`} value={p.sellerId} options={sellerOpts} onSave={(v) => save(p.id, { sellerId: v })} /></td>
@@ -73,6 +78,7 @@ export function AdminProducts() {
             </tr>
           ))}
         </Table>
+        </fieldset>
       ) : (
         <div className="skeleton h-40 rounded-card" aria-hidden="true" />
       )}

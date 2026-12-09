@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { AdminActivityEntry } from "@lazaada/shared";
+import { ROLE_LABELS, type AdminActivityEntry, type AdminRole } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { ErrorCard } from "../../components/ui/States";
 import { Table } from "./cells";
@@ -11,14 +11,21 @@ export function AdminActivity() {
   if (list.isError) return <ErrorCard onRetry={() => void list.refetch()} />;
   if (!list.data) return <div className="skeleton h-32 rounded-card" aria-hidden="true" />;
   if (list.data.items.length === 0) return <p className="t-body p-3 text-center text-ink-600">No admin changes recorded yet.</p>;
+  return <History caption="Latest admin changes" items={list.data.items} />;
+}
+
+const sent = (value: unknown) => (value ? JSON.stringify(value) : "");
+
+export function History({ caption, items }: { caption: string; items: AdminActivityEntry[] }) {
   return (
-    <Table caption="Latest admin changes" head={["When", "Admin", "Action", "Sent", "Result"]}>
-      {list.data.items.map((e) => (
+    <Table caption={caption} head={["When", "Admin", "Action", "Before", "Sent", "Result"]}>
+      {items.map((e) => (
         <tr key={e.id}>
           <td className="px-2">{new Date(e.at).toLocaleString()}</td>
-          <td className="px-2">{e.admin}</td>
+          <td className="px-2">{e.admin}{e.role ? <span className="t-meta block text-ink-600">{ROLE_LABELS[e.role as AdminRole] ?? e.role}</span> : null}</td>
           <td className="px-2">{e.action}</td>
-          <td className="px-2 break-all text-ink-600">{e.changes ? JSON.stringify(e.changes) : ""}</td>
+          <td className="px-2 break-all text-ink-600">{sent(e.before)}</td>
+          <td className="px-2 break-all text-ink-600">{sent(e.changes)}</td>
           <td className="px-2">{outcome(e.status)}</td>
         </tr>
       ))}
