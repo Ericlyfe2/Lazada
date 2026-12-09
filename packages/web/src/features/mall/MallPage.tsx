@@ -34,7 +34,7 @@ export function MallPage() {
     <div>
       <header className="sticky top-0 z-30 overflow-hidden md:top-14" style={{ background: "var(--brand-pink-grad)" }}>
         <HeroFx />
-        <div className="relative flex items-center gap-2 px-3 py-2">
+        <div className="relative mx-auto flex max-w-5xl items-center gap-2 px-3 py-2 lg:gap-4 lg:py-3">
           <Link to="/mall" className="flex items-center gap-1 font-extrabold text-mall" aria-label="Lazaada Mall home">
             <Icon name="mall" size={28} /><span className="t-title">Lazaada<br />Mall</span>
           </Link>
@@ -46,7 +46,7 @@ export function MallPage() {
             All Brands <Icon name="menu" size={18} />
           </button>
         </div>
-        <div className="relative flex justify-end px-3 pb-2"><CurrencySwitcher compact /></div>
+        <div className="relative mx-auto flex max-w-5xl justify-end px-3 pb-2"><CurrencySwitcher compact /></div>
       </header>
 
       {mall.isError ? <ErrorCard onRetry={() => void mall.refetch()} message="Couldn't load the mall." /> : null}
@@ -59,7 +59,7 @@ export function MallPage() {
           <Section>
             <HorizontalRail>
               {d.banners.map((p) => (
-                <RailItem key={p.id} className="relative w-32">
+                <RailItem key={p.id} className="relative w-32 lg:w-52">
                   <Link to={`/p/${p.slug}`} className="block rounded-card border border-hairline p-1">
                     <img src={p.imageUrl ?? ""} alt="" loading="lazy" className="aspect-square w-full rounded-card object-cover" />
                     <PriceTag price={p.price} discountPct={p.discountPct} accent="mall" />
@@ -77,19 +77,19 @@ export function MallPage() {
                 </RailItem>
               ))}
             </HorizontalRail>
-            <ul className="t-meta flex items-center justify-between bg-ink-900 px-3 py-2 text-white">
+            <ul className="t-meta flex items-center justify-between bg-ink-900 px-3 py-2 text-white lg:justify-center lg:gap-12 lg:py-2.5">
               {d.trustBar.map((t) => <li key={t} className="flex items-center gap-1"><Icon name="check" size={14} />{t}</li>)}
             </ul>
           </Section>
 
           <Section>
-            <div className="flex items-center justify-between px-3 pt-3"><h2 className="t-title text-mall">Trending Now</h2></div>
-            <div className="grid grid-cols-2 gap-2 p-3">
+            <div className="flex items-center justify-between px-3 pt-3 lg:px-4 lg:pt-4"><h2 className="t-title text-mall">Trending Now</h2></div>
+            <div className="grid grid-cols-2 gap-2 p-3 lg:gap-4 lg:p-4">
               {d.trends.map((t) => (
-                <div key={t.title} className="rounded-card bg-pink-soft p-2">
+                <div key={t.title} className="rounded-card bg-pink-soft p-2 transition-shadow duration-200 hover:shadow-md lg:p-4">
                   <p className="t-body text-center font-semibold">{t.title}</p>
                   <p className="t-meta line-clamp-1 text-center text-ink-600">{t.hashtags.join(" ")}</p>
-                  <div className="mt-1 grid grid-cols-2 gap-1">
+                  <div className="mx-auto mt-1 grid max-w-sm grid-cols-2 gap-1 lg:mt-2 lg:gap-2">
                     {t.items.map((p, i) => (
                       <Link key={p.id} to={`/p/${p.slug}`} className="relative block">
                         <span className="t-badge absolute left-0 top-0 z-10 rounded-badge bg-accent-yellow px-1">TOP {i + 1}</span>
@@ -102,7 +102,7 @@ export function MallPage() {
             </div>
           </Section>
 
-          <div role="tablist" aria-label="Mall sections" className="no-scrollbar sticky top-[89px] z-20 flex gap-5 overflow-x-auto bg-surface px-3 md:top-[145px]">
+          <div role="tablist" aria-label="Mall sections" className="no-scrollbar sticky top-[89px] z-20 flex gap-5 overflow-x-auto bg-surface px-3 md:top-[145px] lg:gap-8 lg:px-4">
             {d.tabs.map((t) => (
               <button
                 key={t.key}

@@ -1441,3 +1441,8 @@ remain admin-recorded, not provider-triggered, with no separate reason field.
 - Cart and checkout: centred columns (`max-w-4xl` / `max-w-3xl`) with matching bottom bars.
 - Bug found and fixed on the way: `Section` was not positioned, so the home hero gradient painted over the category row (categories were washed out/hidden, on phones too). `Section` is now `relative`, so it paints above the gradient.
 - Checks: lint and typecheck clean, build OK, Playwright 32/32; 1366×768 screenshots of home, search, product and cart, plus a phone check of home and product. Mall, orders, account, messages and the checkout steps were not individually screenshotted at laptop size. Not committed.
+
+### 2026-12-09 — Mall page laptop pass (≥1024px; phone layout unchanged)
+- `MallPage`: header content (logo, search, All Brands, currency) limited to `max-w-5xl` and centred instead of stretching edge to edge; featured product cards `lg:w-52`; trust bar centred with wider gaps; Trending Now cards get more padding, a hover shadow and smaller photos (inner grid `max-w-sm`, was ~570px squares); tab bar roomier.
+- `HorizontalRail`: new `spread` prop (`lg:justify-between`). `BrandStrip` uses it, so the Official Brands (and home Top Brands) row spreads across the full width with larger circles and a hover zoom.
+- Checks: lint and typecheck clean, Playwright 32/32; 1366×768 screenshots before/after. Not committed.

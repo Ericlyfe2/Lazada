@@ -8,6 +8,7 @@ export function HorizontalRail({
   seeAllLabel = "See all",
   right,
   wrap = true,
+  spread = false,
   children,
 }: {
   title?: ReactNode;
@@ -16,6 +17,8 @@ export function HorizontalRail({
   right?: ReactNode;
   /** on a laptop the items wrap into rows instead of scrolling sideways */
   wrap?: boolean;
+  /** on a laptop, spread the items across the full width */
+  spread?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -28,7 +31,7 @@ export function HorizontalRail({
           ) : null}
         </div>
       ) : null}
-      <div className={`no-scrollbar flex snap-x snap-mandatory scroll-px-3 gap-2 overflow-x-auto px-3 pb-3 pr-8 lg:px-4 lg:pb-4 lg:pr-4 lg:pt-3 ${wrap ? "lg:flex-wrap lg:gap-x-3 lg:gap-y-4 lg:overflow-visible" : ""}`}>{children}</div>
+      <div className={`no-scrollbar flex snap-x snap-mandatory scroll-px-3 gap-2 overflow-x-auto px-3 pb-3 pr-8 lg:px-4 lg:pb-4 lg:pr-4 lg:pt-3 ${wrap ? "lg:flex-wrap lg:gap-x-3 lg:gap-y-4 lg:overflow-visible" : ""} ${spread ? "lg:justify-between" : ""}`}>{children}</div>
     </div>
   );
 }
