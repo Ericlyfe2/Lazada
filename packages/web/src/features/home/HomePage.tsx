@@ -41,11 +41,11 @@ export function HomePage() {
 
   return (
     <div className="relative">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[210px] overflow-hidden" style={{ background: "var(--brand-pink-grad)" }} aria-hidden="true">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[210px] overflow-hidden lg:h-[250px]" style={{ background: "var(--brand-pink-grad)" }} aria-hidden="true">
         <HeroFx />
       </div>
       <header className={`sticky top-0 z-30 md:top-14 ${scrolled ? "bg-surface shadow-sm" : "bg-transparent"}`}>
-        <form onSubmit={submit} role="search" className="flex items-center gap-2 px-3 pb-1 pt-3">
+        <form onSubmit={submit} role="search" className="mx-auto flex max-w-3xl items-center gap-2 px-3 pb-1 pt-3 lg:pt-5">
           <div className="flex flex-1 items-center rounded-pill border-2 border-pink bg-surface pl-3">
             <input
               value={q}
@@ -58,9 +58,9 @@ export function HomePage() {
             <button type="submit" className="rounded-pill bg-pink px-4 py-1.5 t-body font-semibold text-white">Search</button>
           </div>
         </form>
-        <div className="flex items-center justify-end px-3 pb-2"><CurrencySwitcher compact /></div>
+        <div className="mx-auto flex max-w-3xl items-center justify-end px-3 pb-2"><CurrencySwitcher compact /></div>
         {!scrolled ? (
-          <div className="no-scrollbar min-h-[34px] flex gap-2 overflow-x-auto px-3 pb-2" aria-label="Trending searches">
+          <div className="no-scrollbar min-h-[34px] flex gap-2 overflow-x-auto px-3 pb-2 lg:justify-center" aria-label="Trending searches">
             {(d?.trending ?? []).map((t) => (
               <Link key={t} to={`/search?q=${encodeURIComponent(t)}`} className="t-meta shrink-0 rounded-badge bg-surface-alt px-2 py-1 text-ink-600">{t}</Link>
             ))}
@@ -82,8 +82,8 @@ export function HomePage() {
               </RailItem>
               {d.categories.map((c) => (
                 <RailItem key={c.id}>
-                  <Link to={`/c/${c.slug}`} className="flex w-16 flex-col items-center gap-1 text-center">
-                    <span className="h-14 w-14 overflow-hidden rounded-full bg-surface-alt">{c.iconUrl ? <img src={c.iconUrl} alt="" loading="lazy" className="h-full w-full object-cover" /> : null}</span>
+                  <Link to={`/c/${c.slug}`} className="group flex w-16 flex-col items-center gap-1 text-center lg:w-24">
+                    <span className="h-14 w-14 overflow-hidden rounded-full bg-surface-alt transition-transform duration-200 group-hover:scale-110 lg:h-16 lg:w-16">{c.iconUrl ? <img src={c.iconUrl} alt="" loading="lazy" className="h-full w-full object-cover" /> : null}</span>
                     <span className="t-meta line-clamp-2 text-ink-900">{c.name}</span>
                   </Link>
                 </RailItem>
@@ -93,6 +93,7 @@ export function HomePage() {
 
           <Section><PromoBanners /></Section>
 
+          <div className="lg:grid lg:grid-cols-2 lg:gap-2">
           <Section>
             <HorizontalRail title={<><span>New User</span> <span className="text-pink">Promo</span></>} seeAllTo="/register" seeAllLabel="View">
               {d.promos.products.map((p) => (
@@ -132,6 +133,7 @@ export function HomePage() {
               ))}
             </HorizontalRail>
           </Section>
+          </div>
         </>
       ) : !home.isError ? (
         <div className="mt-2" aria-hidden="true">

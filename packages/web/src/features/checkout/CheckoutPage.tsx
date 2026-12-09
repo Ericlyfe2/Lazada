@@ -451,7 +451,7 @@ export function CheckoutPage() {
 
   // ---- checkout form ----------------------------------------------------------
   return (
-    <form onSubmit={submit} className="pb-28" data-testid="checkout-form" noValidate>
+    <form onSubmit={submit} className="pb-28 lg:mx-auto lg:max-w-3xl" data-testid="checkout-form" noValidate>
       <header className="sticky top-0 z-30 flex items-center justify-between overflow-hidden px-3 py-3 md:top-14" style={{ background: "var(--brand-pink-grad)" }}>
         <HeroFx />
         <h1 className="t-display relative">Checkout</h1>
@@ -754,7 +754,7 @@ export function CheckoutPage() {
           {place.isError ? <p role="alert" className="t-body m-3 text-mall">{place.error.message}</p> : null}
           {retry.isError ? <p role="alert" className="t-body m-3 text-mall">{retry.error.message}</p> : null}
 
-          <div className="fixed bottom-14 left-1/2 z-30 flex w-full max-w-[430px] -translate-x-1/2 items-center justify-between gap-2 border-t border-hairline bg-surface p-3 md:bottom-0">
+          <div className="fixed bottom-14 left-1/2 z-30 flex w-full max-w-[430px] -translate-x-1/2 items-center justify-between gap-2 border-t border-hairline bg-surface p-3 md:bottom-0 lg:max-w-3xl lg:px-6">
             {step !== "customer" ? (
               <button type="button" onClick={goBack} className="t-body rounded-pill border border-hairline px-4 py-2.5">
                 Back

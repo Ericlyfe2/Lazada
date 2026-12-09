@@ -53,7 +53,8 @@ export function ProductPage() {
 
   return (
     <div className="pb-16">
-      <div className="relative bg-surface">
+      <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6 lg:p-6">
+      <div className="relative bg-surface lg:sticky lg:top-20 lg:col-start-1 lg:row-span-8 lg:row-start-1 lg:overflow-hidden lg:rounded-card">
         <div
           onScroll={(e) => setDot(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
           className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto"
@@ -71,7 +72,7 @@ export function ProductPage() {
         </button>
       </div>
 
-      <Section className="relative space-y-2 overflow-hidden bg-[image:var(--brand-pink-grad)] p-3 [&>*:not(.fx-layer)]:relative">
+      <Section className="relative space-y-2 overflow-hidden bg-[image:var(--brand-pink-grad)] p-3 lg:order-1 lg:col-start-2 lg:rounded-card lg:p-5 [&>*:not(.fx-layer)]:relative">
         <HeroFx />
         <PriceTag price={price} compareAt={p.compareAt} discountPct={p.discountPct} />
         <h1 className="t-body">
@@ -82,7 +83,7 @@ export function ProductPage() {
         <p className="t-meta text-accent-green">{p.freeShipping ? "Free shipping" : "Shipping calculated at checkout"}</p>
       </Section>
 
-      <Section className="p-3">
+      <Section className="p-3 lg:order-2 lg:col-start-2 lg:rounded-card lg:p-5">
         <h2 className="t-body mb-2 font-semibold">Variant</h2>
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Variant">
           {p.variants.map((v) => (
@@ -101,7 +102,7 @@ export function ProductPage() {
         </div>
       </Section>
 
-      <Section className="flex items-center justify-between p-3">
+      <Section className="flex items-center justify-between p-3 lg:order-4 lg:col-start-2 lg:rounded-card lg:p-5">
         <Link to={`/search?seller=${p.seller.slug}`} className="flex items-center gap-2">
           <span className="flex h-10 w-10 items-center justify-center rounded-full bg-pink-soft font-bold text-pink">{p.seller.name.charAt(0)}</span>
           <span>
@@ -112,7 +113,7 @@ export function ProductPage() {
         <Icon name="chevron" size={16} />
       </Section>
 
-      <Section className="p-3">
+      <Section className="p-3 lg:order-5 lg:col-start-2 lg:rounded-card lg:p-5">
         <h2 className="t-body mb-2 font-semibold">Specifications</h2>
         <dl className="t-body grid grid-cols-[110px_1fr] gap-y-1">
           {p.specs.map((s) => (
@@ -122,7 +123,7 @@ export function ProductPage() {
         <p className="t-body mt-2 text-ink-600">{p.description}</p>
       </Section>
 
-      <Section className="p-3">
+      <Section className="p-3 lg:order-6 lg:col-start-2 lg:rounded-card lg:p-5">
         <h2 className="t-body mb-2 font-semibold">Ratings &amp; Reviews ({p.reviewSummary.count})</h2>
         {p.reviewSummary.latest.length === 0 ? (
           <p className="t-meta text-ink-400">No reviews yet.</p>
@@ -135,7 +136,7 @@ export function ProductPage() {
         )}
       </Section>
 
-      <div className="fixed bottom-14 left-1/2 z-30 flex w-full max-w-[430px] -translate-x-1/2 items-center gap-2 border-t border-hairline bg-surface p-2 md:bottom-0">
+      <div className="fixed bottom-14 left-1/2 z-30 flex w-full max-w-[430px] -translate-x-1/2 items-center gap-2 border-t border-hairline bg-surface p-2 md:bottom-0 lg:static lg:z-auto lg:order-3 lg:col-start-2 lg:mb-2 lg:max-w-none lg:translate-x-0 lg:rounded-card lg:border lg:p-4">
         <button
           type="button"
           aria-label="Add to wishlist"
@@ -163,6 +164,7 @@ export function ProductPage() {
       {add.isError ? (
         <p role="alert" className="t-meta fixed bottom-28 left-1/2 -translate-x-1/2 rounded-badge bg-ink-900 px-3 py-1 text-white">{add.error.message}</p>
       ) : null}
+      </div>
       <MoreProducts title="You may also like" />
     </div>
   );

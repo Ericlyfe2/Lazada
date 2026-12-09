@@ -8,7 +8,7 @@ import { RatingStars } from "./RatingStars";
 export function ProductCard({ product, variant = "feed", priority = "none" }: { product: Card; variant?: "feed" | "mall"; priority?: "high" | "eager" | "none" }) {
   const accent = variant === "mall" ? "mall" : "pink";
   return (
-    <article className="relative mb-2 break-inside-avoid overflow-hidden rounded-card bg-surface" data-testid="product-card">
+    <article className="relative mb-2 break-inside-avoid overflow-hidden rounded-card bg-surface transition-shadow duration-200 hover:shadow-lg lg:mb-3" data-testid="product-card">
       <Link to={`/p/${product.slug}`} className="block">
         <div className="relative aspect-square w-full bg-surface-alt">
           {product.imageUrl ? <img

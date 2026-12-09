@@ -1431,3 +1431,13 @@ remain admin-recorded, not provider-triggered, with no separate reason field.
 - Fix (`web/src/main.tsx`): a `vite:preloadError` listener reloads the page once to pick up the new build; if another failure happens within 15 s (sessionStorage guard) it stops and shows the normal error screen, so it cannot loop. Checked on a production build with the Mall chunk blocked once: the page reloaded once and rendered no error screen. Limitation: the reload lands on the page the person was on, not the one they clicked.
 - Laptop layout: the admin area now uses a wider shell (`lg:max-w-[1360px]`, `2xl:max-w-[1640px]`) via `AppShell` (path starts with `/admin`); shop pages keep their width. Sidebar `lg:w-56`; roomier page padding and table cells at ≥1024px; status/category/seller pill selects no longer cut off their text; every admin input and select gets the same border and focus glow; "Add"-style buttons in admin pages use the `admin-btn` look; colour pools calmer. Storefront pages were not changed.
 - Checks: lint and typecheck clean, web unit test passes, Playwright 32/32; screenshots at 1366×768 of Sellers and Products looked right. Not committed.
+
+### 2026-12-09 — Storefront laptop pass (≥1024px; phone layout unchanged)
+- `AppShell`: shop pages get `lg:max-w-7xl` (1280px); admin keeps its wider shell.
+- Home: search bar and trending chips centred (max-w-3xl); hero a little taller; categories wrap into a grid instead of a sideways scroll; five promo banners share one row; New User Promo and Flash Sale sit side by side; banners and category icons lift/zoom on hover.
+- `HorizontalRail`: new `wrap` prop (default true) — on laptops rails wrap into rows; banners pass `wrap={false}`.
+- Product feed: 5 columns at ≥1024px (was 4), roomier gaps; product cards get a hover shadow.
+- Product page: two columns on laptops — sticky image gallery on the left, price, variants, Add to Cart / Buy Now, seller, specs and reviews on the right (the buy bar is no longer a fixed 430px strip). Phones keep the fixed bottom bar.
+- Cart and checkout: centred columns (`max-w-4xl` / `max-w-3xl`) with matching bottom bars.
+- Bug found and fixed on the way: `Section` was not positioned, so the home hero gradient painted over the category row (categories were washed out/hidden, on phones too). `Section` is now `relative`, so it paints above the gradient.
+- Checks: lint and typecheck clean, build OK, Playwright 32/32; 1366×768 screenshots of home, search, product and cart, plus a phone check of home and product. Mall, orders, account, messages and the checkout steps were not individually screenshotted at laptop size. Not committed.

@@ -47,5 +47,5 @@ export function Section({
   ...rest
 }: { children: ReactNode; className?: string } & Omit<HTMLAttributes<HTMLElement>, "children" | "className">) {
   // data-* and aria-* attributes (test ids, live regions) reach the element instead of being dropped
-  return <section className={`mb-2 bg-surface ${className}`} {...rest}>{children}</section>;
+  return <section className={`relative mb-2 bg-surface ${className}`} {...rest}>{children}</section>;
 }

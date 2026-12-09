@@ -15,10 +15,10 @@ const PERKS = ["100% Original", "Free shipping over GH₵200", "Pay on delivery"
 export function PromoBanners() {
   return (
     <div>
-      <HorizontalRail>
+      <HorizontalRail wrap={false}>
         {BANNERS.map((b) => (
-          <RailItem key={b.title} className="w-[78%] max-w-[320px]">
-            <Link to={b.to} className="relative flex h-28 flex-col justify-center overflow-hidden rounded-card p-4 text-white" style={{ background: b.bg }}>
+          <RailItem key={b.title} className="w-[78%] max-w-[320px] lg:w-auto lg:max-w-none lg:flex-1">
+            <Link to={b.to} className="relative flex h-28 flex-col justify-center overflow-hidden rounded-card p-4 text-white transition-transform duration-200 hover:-translate-y-0.5 lg:h-32" style={{ background: b.bg }}>
               <span className="t-meta font-bold tracking-wider opacity-90">{b.kicker}</span>
               <span className="text-xl font-extrabold leading-tight">{b.title}</span>
               <span className="t-meta opacity-95">{b.sub}</span>
@@ -28,7 +28,7 @@ export function PromoBanners() {
           </RailItem>
         ))}
       </HorizontalRail>
-      <div className="no-scrollbar flex gap-4 overflow-x-auto bg-ink-900 px-3 py-1.5 text-white">
+      <div className="no-scrollbar flex gap-4 overflow-x-auto bg-ink-900 px-3 py-1.5 text-white lg:justify-center lg:gap-10 lg:py-2">
         {PERKS.map((p) => <span key={p} className="t-meta shrink-0">✓ {p}</span>)}
       </div>
     </div>
