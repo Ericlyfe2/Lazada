@@ -1,12 +1,17 @@
 import { AppError } from "../../../lib/errors.js";
 import { decimalToMinor } from "../money.js";
 import { safeFetch } from "../ssrf.js";
+import { child, childrenNamed, parseXml, textOf, type XmlNode } from "../xml.js";
 import { NO_CAPABILITIES, type AdapterContext, type ListOptions, type ListPage, type SourceProduct, type SourceVariant, type SupplierAdapter } from "../types.js";
 
 /**
  * Lazaada's documented supplier feed, in CSV or JSON. Ghanaian wholesalers who have no API can publish (or upload)
  * a file in this format and go through exactly the same validation and import rules as an API supplier.
  *
+ * XML: <feed><product><id/><title/><description/><brand/><barcode/><category/><currency/><source_url/><origin_country/>
+ *   <ship_days_min/><ship_days_max/><images><image>https://…</image></images><variants><variant><id/><sku/><name/><barcode/>
+ *   <price/><stock/><weight_grams/><image/><options><option name="Colour">Black</option></options></variant></variants></product></feed>
+ *   DOCTYPE and ENTITY declarations are refused (see xml.ts).
  * CSV columns (one row per variant; rows with the same `id` form one product):
  *   id, title, description, brand, barcode, category, currency, image_urls (separated by |), source_url,
  *   origin_country, ship_days_min, ship_days_max, variant_id, variant_sku, variant_name, variant_barcode, price,
@@ -100,10 +105,15 @@ export function productsFromJson(text: string): SourceProduct[] {
   } catch {
     throw new AppError(400, "FEED_JSON_INVALID", "The feed is not valid JSON");
   }
-  const list = Array.isArray(data) ? data : (data as { products?: unknown }).products;
+  const list = Array.isArray(data) ? data : (data as { products?: unknown } | null)?.products;
   if (!Array.isArray(list)) throw new AppError(400, "FEED_JSON_SHAPE", 'Expected { "products": [...] }');
+  return productsFromRecords(list as Record<string, unknown>[]);
+}
+
+/** The shared mapping from a JSON-shaped record (what JSON feeds and converted XML feeds both produce) to a product. */
+function productsFromRecords(list: Record<string, unknown>[]): SourceProduct[] {
   const s = (v: unknown): string | undefined => (typeof v === "string" && v.trim() !== "" ? v : typeof v === "number" ? String(v) : undefined);
-  return list.slice(0, MAX_ROWS).map((raw: Record<string, unknown>) => ({
+  return list.slice(0, MAX_ROWS).filter((raw) => raw && typeof raw === "object").map((raw) => ({
     externalId: s(raw["id"]) ?? "", title: s(raw["title"]) ?? "", description: s(raw["description"]) ?? "", brand: s(raw["brand"]), barcode: s(raw["barcode"]),
     categoryPath: s(raw["category"]), sourceUrl: s(raw["source_url"]), currency: (s(raw["currency"]) ?? "").toUpperCase(),
     images: Array.isArray(raw["images"]) ? (raw["images"] as unknown[]).filter((x): x is string => typeof x === "string") : [], attributes: {},
@@ -120,17 +130,57 @@ export function productsFromJson(text: string): SourceProduct[] {
   }));
 }
 
-export function createFeedAdapter(format: "csv" | "json"): SupplierAdapter {
+const asNumber = (t: string | undefined): number | string | undefined => (t !== undefined && /^\d{1,9}$/.test(t) ? Number(t) : t);
+
+function recordFromXml(p: XmlNode): Record<string, unknown> {
+  const rec: Record<string, unknown> = {};
+  for (const c of p.children) if (c.name !== "images" && c.name !== "variants" && c.children.length === 0) rec[c.name] = textOf(c);
+  const imgs = child(p, "images");
+  rec["images"] = imgs ? imgs.children.map(textOf).filter((x): x is string => !!x) : [];
+  const vs = child(p, "variants");
+  rec["variants"] = vs ? childrenNamed(vs, "variant").map((v) => {
+    const r: Record<string, unknown> = {};
+    for (const c of v.children) if (c.name !== "options" && c.children.length === 0) r[c.name] = textOf(c);
+    r["stock"] = asNumber(textOf(child(v, "stock")));
+    r["weight_grams"] = asNumber(textOf(child(v, "weight_grams")));
+    const opts = child(v, "options");
+    r["options"] = opts ? Object.fromEntries(opts.children.map((o) => [o.attrs["name"] ?? o.name, textOf(o) ?? ""]).filter(([k, val]) => !!k && !!val)) : {};
+    return r;
+  }) : [];
+  return rec;
+}
+
+export function productsFromXml(text: string): SourceProduct[] {
+  const root = parseXml(text);
+  const list = root.name === "product" ? [root] : root.children.filter((c) => c.name === "product").length ? childrenNamed(root, "product") : (child(root, "products") ? childrenNamed(child(root, "products")!, "product") : []);
+  if (list.length === 0) throw new AppError(400, "FEED_XML_SHAPE", "Expected <feed><product>…</product></feed>");
+  return productsFromRecords(list.map((p) => {
+    const r = recordFromXml(p);
+    r["ship_days_min"] = asNumber(textOf(child(p, "ship_days_min")));
+    r["ship_days_max"] = asNumber(textOf(child(p, "ship_days_max")));
+    return r;
+  }));
+}
+
+export type FeedFormat = "csv" | "json" | "xml";
+export function parseFeed(format: FeedFormat, text: string): SourceProduct[] {
+  return format === "csv" ? productsFromCsv(text) : format === "xml" ? productsFromXml(text) : productsFromJson(text);
+}
+
+export function createFeedAdapter(format: FeedFormat): SupplierAdapter {
   async function load(ctx: AdapterContext): Promise<SourceProduct[]> {
+    // a file an admin uploaded wins over the URL: it is what they chose to publish, and the screen says which one is in use
+    const upload = await ctx.loadUpload?.();
+    if (upload) return parseFeed(upload.format, upload.text);
     const url = ctx.supplier.endpointUrl;
-    if (!url) throw new AppError(400, "FEED_URL_MISSING", "This supplier has no feed URL. Upload a file instead.");
-    const headers: Record<string, string> = { accept: format === "csv" ? "text/csv, text/plain" : "application/json" };
+    if (!url) throw new AppError(400, "FEED_URL_MISSING", "This supplier has no feed URL and no uploaded file. Add a feed URL or upload a file.");
+    const headers: Record<string, string> = { accept: format === "csv" ? "text/csv, text/plain" : format === "xml" ? "application/xml, text/xml" : "application/json" };
     if (ctx.credentials["bearerToken"]) headers["authorization"] = `Bearer ${ctx.credentials["bearerToken"]}`;
     const res = await safeFetch(url, { headers, maxBytes: MAX_FEED_BYTES, resolve: ctx.resolve, fetchImpl: ctx.fetchImpl });
     if (res.status === 401 || res.status === 403) throw new AppError(502, "SUPPLIER_AUTH", "The supplier refused the feed credentials");
     if (res.status >= 400) throw new AppError(502, "SUPPLIER_ERROR", `The supplier feed answered HTTP ${res.status}`);
     const text = res.body.toString("utf8");
-    return format === "csv" ? productsFromCsv(text) : productsFromJson(text);
+    return parseFeed(format, text);
   }
   return {
     capabilities: { ...NO_CAPABILITIES, healthCheck: true, listProducts: true, stock: true, incrementalSync: false },

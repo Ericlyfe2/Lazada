@@ -181,6 +181,19 @@ ordersRouter.get("/me/addresses", async (req, res) => {
   res.json({ items });
 });
 
+/** Tracking for the parcels suppliers have sent. Only fields a customer needs; a link is passed on only if it is https. */
+async function parcelsFor(orderIds: string[]): Promise<Map<string, NonNullable<OrderPayload["parcels"]>>> {
+  const out = new Map<string, NonNullable<OrderPayload["parcels"]>>();
+  if (orderIds.length === 0) return out;
+  const rows = await prisma.supplierShipment.findMany({ where: { supplierOrder: { orderId: { in: orderIds } } }, orderBy: { createdAt: "asc" }, include: { supplierOrder: { select: { orderId: true } } } });
+  for (const r of rows) {
+    const list = out.get(r.supplierOrder.orderId) ?? [];
+    list.push({ carrier: r.carrier, trackingNumber: r.trackingNumber, trackingUrl: r.trackingUrl?.startsWith("https://") ? r.trackingUrl : null, status: r.status, estimatedDelivery: r.estimatedDelivery?.toISOString() ?? null });
+    out.set(r.supplierOrder.orderId, list);
+  }
+  return out;
+}
+
 ordersRouter.post("/orders/:id/cancel", async (req, res) => {
   const userId = requireUser(req);
   await cancelOrder(param(req, "id"), userId);
@@ -195,7 +208,8 @@ ordersRouter.get("/orders", async (req, res) => {
     include: orderInclude,
     take: 50,
   });
-  res.json({ orders: rows.map(toOrderPayload) });
+  const parcels = await parcelsFor(rows.map((r) => r.id));
+  res.json({ orders: rows.map((r) => ({ ...toOrderPayload(r), ...(parcels.has(r.id) ? { parcels: parcels.get(r.id) } : {}) })) });
 });
 
 /**

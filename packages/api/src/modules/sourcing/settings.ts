@@ -17,12 +17,16 @@ export interface SourcingSettings {
   priceReviewBps: number;
   discoverIntervalHours: number;
   stockIntervalHours: number;
+  /** How often placed supplier orders are asked for their status and tracking. */
+  orderSyncIntervalHours: number;
+  /** Copy imported products' pictures into Lazaada's own storage (when storage is set up). */
+  mirrorImages: boolean;
   rule: PricingRule;
 }
 
 export const DEFAULT_SETTINGS: SourcingSettings = {
   importsPaused: false, autoImport: false, maxImportsPerRun: 25, stockFreshHours: 24, stockBuffer: 1, priceReviewBps: 2000,
-  discoverIntervalHours: 24, stockIntervalHours: 6, rule: DEFAULT_RULE,
+  discoverIntervalHours: 24, stockIntervalHours: 6, orderSyncIntervalHours: 2, mirrorImages: true, rule: DEFAULT_RULE,
 };
 
 const KEY = "global";
@@ -44,6 +48,12 @@ export async function updateSettings(patch: Loose<Omit<SourcingSettings, "rule">
   const next: SourcingSettings = { ...cur, ...definedOnly(patch), rule: { ...cur.rule, ...definedOnly(patch.rule) } };
   await prisma.sourcingSetting.upsert({ where: { key: KEY }, create: { key: KEY, value: next as unknown as Prisma.InputJsonValue }, update: { value: next as unknown as Prisma.InputJsonValue } });
   return next;
+}
+
+/** A sync interval for one supplier: its own setting when it has one, otherwise the global one. */
+export function supplierInterval(settings: SourcingSettings, supplierSettings: unknown, key: "discoverIntervalHours" | "stockIntervalHours" | "orderSyncIntervalHours"): number {
+  const own = (supplierSettings as Record<string, unknown> | null)?.[key];
+  return typeof own === "number" && Number.isInteger(own) && own >= 1 ? own : settings[key];
 }
 
 /** The pricing rule for one supplier: the global rule with that supplier's own overrides on top. */

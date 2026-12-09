@@ -3,10 +3,11 @@ import { useSearchParams } from "react-router";
 import { ErrorCard } from "../../../components/ui/States";
 import { Pager, inputCls } from "../cells";
 import { useCan, usePagedList } from "../hooks";
-import { Badge, Btn, Card, Loading, Note, StatusBadge, Tabs, money, useAction, when } from "./common";
+import { Badge, Btn, Card, Loading, Note, StatusBadge, Tabs, label, money, useAction, when } from "./common";
 
 interface Row {
   id: string; orderId: string; status: string; manual: boolean; items: { title: string; qty: number }[]; costMinor: string | null; currency: string | null; externalOrderId: string | null; trackingNumber: string | null; carrier: string | null; trackingUrl: string | null;
+  shipments?: { id: string; trackingNumber: string; carrier: string | null; trackingUrl: string | null; status: string; estimatedDelivery: string | null }[]; lastSyncedAt?: string | null;
   rejectionReason: string | null; submittedAt: string | null; shippedAt: string | null; deliveredAt: string | null; supplier: { name: string; integration: string };
 }
 const NEXT: Record<string, [string, string][]> = {
@@ -26,6 +27,14 @@ function OrderCard({ o, mayManage }: { o: Row; mayManage: boolean }) {
       <ul className="t-meta mt-1 text-ink-600">{o.items.map((i, n) => <li key={n}>{i.qty} × {i.title}</li>)}</ul>
       <p className="t-meta mt-1 text-ink-600">Supplier cost {money(o.costMinor, o.currency ?? "GHS")} · ordered {when(o.submittedAt)}{o.shippedAt ? ` · shipped ${when(o.shippedAt)}` : ""}{o.deliveredAt ? ` · delivered ${when(o.deliveredAt)}` : ""}</p>
       {o.trackingNumber ? <p className="t-meta">Tracking {o.trackingUrl ? <a href={o.trackingUrl} target="_blank" rel="noreferrer noopener" className="text-pink underline">{o.trackingNumber}</a> : o.trackingNumber}{o.carrier ? ` (${o.carrier})` : ""}</p> : null}
+      {o.shipments && o.shipments.length > 0 ? (
+        <ul aria-label="Parcels" className="t-meta mt-1 space-y-0.5">
+          {o.shipments.map((p) => (
+            <li key={p.id}>Parcel {p.trackingUrl?.startsWith("https://") ? <a href={p.trackingUrl} target="_blank" rel="noreferrer noopener" className="text-pink underline">{p.trackingNumber}</a> : p.trackingNumber}{p.carrier ? ` (${p.carrier})` : ""} · {label(p.status)}{p.estimatedDelivery && p.status !== "DELIVERED" ? ` · supplier estimate ${new Date(p.estimatedDelivery).toLocaleDateString()}` : ""}</li>
+          ))}
+        </ul>
+      ) : null}
+      {!o.manual && o.lastSyncedAt ? <p className="t-meta text-ink-600">Status last checked with the supplier {when(o.lastSyncedAt)}</p> : null}
       {o.rejectionReason ? <p className="t-meta text-mall">{o.rejectionReason}</p> : null}
       {mayManage && !["DELIVERED", "CANCELLED", "REJECTED"].includes(o.status) ? (
         <div className="mt-2 space-y-2">

@@ -1,12 +1,15 @@
 import type { Prisma, Supplier, SupplierSyncJob, SyncJobKind } from "@prisma/client";
 import { AppError } from "../../lib/errors.js";
 import { prisma } from "../../db/prisma.js";
-import { decryptCredentials } from "./crypto.js";
+import { buildContext } from "./context.js";
 import { logEvent } from "./events.js";
 import { applyPricingAndStock, importProduct, ingestProduct, type ImportResult } from "./importer.js";
 import { getAdapter } from "./registry.js";
-import { getSettings, type SourcingSettings } from "./settings.js";
-import type { AdapterContext, SupplierAdapter } from "./types.js";
+import { mirrorProductImages, requestImageMirror } from "./mirror.js";
+import { syncSupplierOrder } from "./orders.js";
+import { getSettings, supplierInterval, type SourcingSettings } from "./settings.js";
+import { storageConfigured } from "../uploads/storage.js";
+import type { SupplierAdapter } from "./types.js";
 
 /**
  * The job system. Vercel has no long-running worker, so jobs live in a table and are worked in short, bounded steps:
@@ -19,15 +22,16 @@ const LOCK_STALE_MS = 10 * 60_000;
 const PAGE = 50;
 const STOCK_BATCH = 40;
 const IMPORT_BATCH = 8;
+const MIRROR_BATCH = 4;
+const ORDER_BATCH = 15;
+/** Kinds that must not run twice at once for the same supplier. */
+const EXCLUSIVE: SyncJobKind[] = ["DISCOVER", "STOCK_SYNC", "ORDER_SYNC", "IMAGE_MIRROR"];
+const KIND_LABEL: Partial<Record<SyncJobKind, string>> = { DISCOVER: "catalogue", STOCK_SYNC: "stock", ORDER_SYNC: "order status", IMAGE_MIRROR: "image copy" };
 
-export function buildContext(s: Supplier, now: Date): AdapterContext {
-  return {
-    supplier: { id: s.id, name: s.name, endpointUrl: s.endpointUrl, settings: (s.settings ?? {}) as Record<string, unknown>, destinations: s.destinations },
-    credentials: decryptCredentials(s.credentialsEnc), now,
-  };
-}
+export { buildContext };
 
 const ACTIVE = ["QUEUED", "RUNNING"] as const;
+export const OPEN_ORDER = ["SUBMITTED", "CONFIRMED", "SHIPPED"] as const;
 
 export async function enqueueJob(input: { kind: SyncJobKind; supplierId: string; params?: Record<string, unknown>; adminId?: string | null }): Promise<SupplierSyncJob> {
   const supplier = await prisma.supplier.findUnique({ where: { id: input.supplierId } });
@@ -39,9 +43,10 @@ export async function enqueueJob(input: { kind: SyncJobKind; supplierId: string;
     if (supplier.verification === "SUSPENDED") throw new AppError(409, "SUPPLIER_SUSPENDED", "This supplier is suspended");
     if (supplier.connection === "DISCONNECTED") throw new AppError(409, "SUPPLIER_DISCONNECTED", "This supplier is disconnected");
   }
-  if (input.kind === "DISCOVER" || input.kind === "STOCK_SYNC") {
+  if (input.kind === "IMAGE_MIRROR" && !storageConfigured()) throw new AppError(503, "STORAGE_DISABLED", "Object storage is not set up, so images cannot be copied");
+  if (EXCLUSIVE.includes(input.kind)) {
     const running = await prisma.supplierSyncJob.findFirst({ where: { supplierId: supplier.id, kind: input.kind, status: { in: [...ACTIVE] } }, select: { id: true } });
-    if (running) throw new AppError(409, "JOB_ALREADY_RUNNING", `A ${input.kind === "DISCOVER" ? "catalogue" : "stock"} sync is already queued or running for this supplier`);
+    if (running) throw new AppError(409, "JOB_ALREADY_RUNNING", `A ${KIND_LABEL[input.kind] ?? "sync"} job is already queued or running for this supplier`);
   }
   const job = await prisma.supplierSyncJob.create({ data: { supplierId: supplier.id, kind: input.kind, params: (input.params ?? {}) as Prisma.InputJsonValue, createdById: input.adminId ?? null } });
   await logEvent({ level: "INFO", kind: "JOB_QUEUED", message: `${input.kind} queued for ${supplier.name}`, supplierId: supplier.id, jobId: job.id });
@@ -60,7 +65,7 @@ export async function retryJob(id: string): Promise<SupplierSyncJob> {
   const job = await prisma.supplierSyncJob.findUnique({ where: { id } });
   if (!job) throw new AppError(404, "NOT_FOUND", "Job not found");
   if (job.status !== "FAILED" && job.status !== "CANCELLED") throw new AppError(409, "JOB_NOT_RETRYABLE", "Only failed or cancelled jobs can be retried");
-  if (job.supplierId && (job.kind === "DISCOVER" || job.kind === "STOCK_SYNC")) {
+  if (job.supplierId && EXCLUSIVE.includes(job.kind)) {
     const running = await prisma.supplierSyncJob.findFirst({ where: { supplierId: job.supplierId, kind: job.kind, status: { in: [...ACTIVE] } }, select: { id: true } });
     if (running) throw new AppError(409, "JOB_ALREADY_RUNNING", "Another job of this kind is already queued or running for this supplier");
   }
@@ -181,6 +186,53 @@ async function stepStock(job: SupplierSyncJob, supplier: Supplier, adapter: Supp
   return { done: rows.length < STOCK_BATCH, cursor: { after: rows[rows.length - 1]!.id }, addDone: ok };
 }
 
+/** Copies pictures for a few imported products per step; a product with a failed picture is retried by the next sweep. */
+async function stepMirror(job: SupplierSyncJob, supplier: Supplier): Promise<StepResult> {
+  if (!storageConfigured()) throw new AppError(503, "STORAGE_DISABLED", "Object storage is not set up, so images cannot be copied");
+  const after = ((job.cursor ?? {}) as { after?: string }).after;
+  const rows = await prisma.supplierProduct.findMany({
+    where: { supplierId: supplier.id, productId: { not: null }, imagesCheckedAt: null, status: { notIn: ["ARCHIVED", "SUSPENDED"] }, ...(after ? { id: { gt: after } } : {}) },
+    orderBy: { id: "asc" }, take: MIRROR_BATCH, select: { id: true },
+  });
+  if (rows.length === 0) return { done: true };
+  let ok = 0; let bad = 0;
+  for (const r of rows) {
+    try {
+      const out = await mirrorProductImages(r.id);
+      if (out.failed > 0) bad += 1; else ok += 1;
+    } catch (e) {
+      if (e instanceof AppError && e.code === "STORAGE_DISABLED") throw e;
+      bad += 1;
+      await logEvent({ level: "WARN", kind: "IMAGE_COPY_ERROR", message: e instanceof Error ? e.message : String(e), supplierId: supplier.id, jobId: job.id, supplierProductId: r.id });
+    }
+  }
+  return { done: rows.length < MIRROR_BATCH, cursor: { after: rows[rows.length - 1]!.id }, addDone: ok, addFailed: bad };
+}
+
+/** Asks the supplier for the status and tracking of orders that were placed through its API, a batch per step. */
+async function stepOrderSync(job: SupplierSyncJob, supplier: Supplier, adapter: SupplierAdapter, now: Date): Promise<StepResult> {
+  if (!adapter.getOrder) throw new AppError(501, "NOT_SUPPORTED", "This integration cannot report order status");
+  const after = ((job.cursor ?? {}) as { after?: string }).after;
+  const rows = await prisma.supplierOrder.findMany({
+    where: { supplierId: supplier.id, manual: false, externalOrderId: { not: null }, status: { in: [...OPEN_ORDER] }, ...(after ? { id: { gt: after } } : {}) },
+    orderBy: { id: "asc" }, take: ORDER_BATCH, select: { id: true },
+  });
+  if (rows.length === 0) return { done: true };
+  let ok = 0; let bad = 0;
+  for (const r of rows) {
+    try {
+      await syncSupplierOrder(r.id, now);
+      ok += 1;
+    } catch (e) {
+      // a rejected login stops the whole job; one order the supplier cannot find does not
+      if (e instanceof AppError && (e.code === "SUPPLIER_AUTH" || e.code === "SUPPLIER_RATE_LIMITED" || e.code === "CREDENTIALS_MISSING")) throw e;
+      bad += 1;
+      await logEvent({ level: "WARN", kind: "ORDER_SYNC_ERROR", message: e instanceof Error ? e.message : String(e), supplierId: supplier.id, jobId: job.id });
+    }
+  }
+  return { done: rows.length < ORDER_BATCH, cursor: { after: rows[rows.length - 1]!.id }, addDone: ok, addFailed: bad };
+}
+
 async function stepImport(job: SupplierSyncJob): Promise<StepResult> {
   const p = (job.params ?? {}) as { ids?: string[]; publish?: boolean };
   const ids = p.ids ?? [];
@@ -233,7 +285,7 @@ async function work(job: SupplierSyncJob, now: Date, settings: SourcingSettings)
       return;
     }
     const adapter = getAdapter(supplier.integration);
-    const step: StepResult = job.kind === "DISCOVER" ? await stepDiscover(fresh, supplier, adapter, now, settings) : job.kind === "STOCK_SYNC" ? await stepStock(fresh, supplier, adapter, now, settings) : await stepImport(fresh);
+    const step: StepResult = job.kind === "DISCOVER" ? await stepDiscover(fresh, supplier, adapter, now, settings) : job.kind === "STOCK_SYNC" ? await stepStock(fresh, supplier, adapter, now, settings) : job.kind === "ORDER_SYNC" ? await stepOrderSync(fresh, supplier, adapter, now) : job.kind === "IMAGE_MIRROR" ? await stepMirror(fresh, supplier) : await stepImport(fresh);
     await prisma.supplierSyncJob.update({
       where: { id: job.id },
       data: { done: { increment: step.addDone ?? 0 }, failed: { increment: step.addFailed ?? 0 }, ...(step.cursor !== undefined ? { cursor: step.cursor } : {}), ...(step.total !== undefined ? { total: step.total } : {}), ...(step.done ? { status: "SUCCEEDED", finishedAt: new Date(), lockedAt: null, error: null } : { status: "QUEUED", lockedAt: null, runAfter: new Date() }) },
@@ -243,7 +295,7 @@ async function work(job: SupplierSyncJob, now: Date, settings: SourcingSettings)
     const code = e instanceof AppError ? e.code : "ERROR";
     const message = (e instanceof Error ? e.message : String(e)).slice(0, 400);
     const attempts = job.attempts + 1;
-    const permanent = code === "SUPPLIER_AUTH" || code === "CREDENTIALS_MISSING" || code === "NOT_SUPPORTED" || code === "INTEGRATION_NOT_AVAILABLE" || code === "NOT_FOUND";
+    const permanent = code === "SUPPLIER_AUTH" || code === "CREDENTIALS_MISSING" || code === "NOT_SUPPORTED" || code === "INTEGRATION_NOT_AVAILABLE" || code === "NOT_FOUND" || code === "STORAGE_DISABLED";
     const dead = permanent || attempts >= job.maxAttempts;
     const delayMs = code === "SUPPLIER_RATE_LIMITED" ? 15 * 60_000 : Math.min(2 ** attempts * 60_000, 30 * 60_000);
     await prisma.supplierSyncJob.update({ where: { id: job.id }, data: dead ? { status: "FAILED", attempts, error: message, finishedAt: new Date(), lockedAt: null } : { status: "QUEUED", attempts, error: message, lockedAt: null, runAfter: new Date(Date.now() + delayMs) } });
@@ -268,20 +320,34 @@ export async function runDueJobs(opts: { budgetMs?: number; now?: () => Date } =
   return { steps, recovered };
 }
 
-/** Queues the scheduled work that is due. Only suppliers an admin explicitly switched to automatic are touched. */
+/**
+ * Queues the scheduled work that is due. Catalogue and stock syncs only touch suppliers an admin explicitly switched
+ * to automatic. Order-status polling is read-only and applies to every connected supplier that has orders in flight,
+ * because a placed order has to be followed whether or not catalogue syncing is on. Each supplier can set its own
+ * intervals; anything it leaves blank uses the global value.
+ */
 export async function scheduleDueJobs(now: Date): Promise<number> {
   const settings = await getSettings();
   if (settings.importsPaused) return 0;
   const suppliers = await prisma.supplier.findMany({ where: { paused: false, connection: "CONNECTED", verification: { not: "SUSPENDED" } } });
   let queued = 0;
+  const last = async (supplierId: string, kind: SyncJobKind) => prisma.supplierSyncJob.findFirst({ where: { supplierId, kind, status: { in: ["SUCCEEDED", "FAILED", "QUEUED", "RUNNING"] } }, orderBy: { createdAt: "desc" }, select: { createdAt: true, status: true } });
+  const due = (l: { createdAt: Date; status: string } | null, hours: number) => !l || (!ACTIVE.includes(l.status as "QUEUED") && now.getTime() - l.createdAt.getTime() >= hours * 3_600_000);
+  const queue = async (kind: SyncJobKind, supplierId: string) => { try { await enqueueJob({ kind, supplierId }); queued += 1; } catch { /* already running or not allowed right now */ } };
   for (const s of suppliers) {
-    const conf = (s.settings ?? {}) as { autoSync?: boolean };
-    if (!conf.autoSync) continue;
     const caps = getAdapter(s.integration).capabilities;
-    const last = async (kind: SyncJobKind) => (await prisma.supplierSyncJob.findFirst({ where: { supplierId: s.id, kind, status: { in: ["SUCCEEDED", "FAILED", "QUEUED", "RUNNING"] } }, orderBy: { createdAt: "desc" }, select: { createdAt: true, status: true } }));
-    const due = (l: { createdAt: Date; status: string } | null, hours: number) => !l || (!ACTIVE.includes(l.status as "QUEUED") && now.getTime() - l.createdAt.getTime() >= hours * 3_600_000);
-    if (caps.listProducts && due(await last("DISCOVER"), settings.discoverIntervalHours)) { try { await enqueueJob({ kind: "DISCOVER", supplierId: s.id }); queued += 1; } catch { /* already running */ } }
-    if (caps.stock && due(await last("STOCK_SYNC"), settings.stockIntervalHours)) { try { await enqueueJob({ kind: "STOCK_SYNC", supplierId: s.id }); queued += 1; } catch { /* already running */ } }
+    const conf = (s.settings ?? {}) as { autoSync?: boolean };
+    if (caps.orderStatus) {
+      const open = await prisma.supplierOrder.count({ where: { supplierId: s.id, manual: false, externalOrderId: { not: null }, status: { in: [...OPEN_ORDER] } } });
+      if (open > 0 && due(await last(s.id, "ORDER_SYNC"), supplierInterval(settings, s.settings, "orderSyncIntervalHours"))) await queue("ORDER_SYNC", s.id);
+    }
+    if (settings.mirrorImages && storageConfigured()) {
+      const waiting = await prisma.supplierProduct.count({ where: { supplierId: s.id, productId: { not: null }, imagesCheckedAt: null, status: { notIn: ["ARCHIVED", "SUSPENDED"] } } });
+      if (waiting > 0 && due(await last(s.id, "IMAGE_MIRROR"), 1)) { if (await requestImageMirror(s.id)) queued += 1; }
+    }
+    if (!conf.autoSync) continue;
+    if (caps.listProducts && due(await last(s.id, "DISCOVER"), supplierInterval(settings, s.settings, "discoverIntervalHours"))) await queue("DISCOVER", s.id);
+    if (caps.stock && due(await last(s.id, "STOCK_SYNC"), supplierInterval(settings, s.settings, "stockIntervalHours"))) await queue("STOCK_SYNC", s.id);
   }
   return queued;
 }

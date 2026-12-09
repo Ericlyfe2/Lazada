@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { prisma } from "../../db/prisma.js";
 import { cacheGet, cacheSet, feedVersion } from "../../db/redis.js";
 import { AppError } from "../../lib/errors.js";
+import { sourcedDeliverySpecs } from "../sourcing/delivery.js";
 import { cardFromRaw, cardInclude, toCard, toRaw, toSeller, type RawCard } from "./mapper.js";
 
 interface Cursor {
@@ -164,7 +165,8 @@ export async function getProductDetail(slug: string, ctx: RateContext): Promise<
     specs: [
       { label: "Category", value: row.category.name },
       { label: "Sold by", value: row.seller.name },
-      { label: "Ships from", value: row.seller.city },
+      // a sourced product ships from its supplier, so only what the supplier has stated is shown
+      ...(row.source === "SOURCED" ? await sourcedDeliverySpecs(row.id) : [{ label: "Ships from", value: row.seller.city }]),
       { label: "Shipping", value: row.freeShipping ? "Free" : "Calculated at checkout" },
     ],
     reviewSummary: {

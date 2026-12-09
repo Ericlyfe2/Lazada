@@ -152,6 +152,6 @@ describe("capability registry", () => {
     }
     expect(integrationInfo("WOOCOMMERCE").capabilities.placeOrder).toBe(false);
     expect(integrationInfo("CJ_DROPSHIPPING").note).toMatch(/NOT yet run against a live/);
-    expect(all.map((i) => i.integration).sort()).toEqual(["CJ_DROPSHIPPING", "CSV_FEED", "DAWUROBO", "JSON_FEED", "MANUAL", "SHOPIFY", "WOOCOMMERCE"]);
+    expect(all.map((i) => i.integration).sort()).toEqual(["CJ_DROPSHIPPING", "CSV_FEED", "DAWUROBO", "JSON_FEED", "MANUAL", "SHOPIFY", "WOOCOMMERCE", "XML_FEED"]);
   });
 });

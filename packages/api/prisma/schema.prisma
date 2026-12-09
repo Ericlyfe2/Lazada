@@ -631,6 +631,7 @@ enum SupplierKind {
 enum SupplierIntegration {
   CSV_FEED
   JSON_FEED
+  XML_FEED
   CJ_DROPSHIPPING
   SHOPIFY
   WOOCOMMERCE
@@ -673,6 +674,8 @@ enum SyncJobKind {
   DISCOVER
   IMPORT
   STOCK_SYNC
+  ORDER_SYNC
+  IMAGE_MIRROR
 }
 
 enum SyncJobStatus {
@@ -681,6 +684,49 @@ enum SyncJobStatus {
   SUCCEEDED
   FAILED
   CANCELLED
+}
+
+enum SupplierShipmentStatus {
+  PENDING
+  IN_TRANSIT
+  DELIVERED
+  EXCEPTION
+}
+
+/// One parcel of a supplier order. A supplier order can ship in several parcels, each with its own tracking number.
+model SupplierShipment {
+  id                String                 @id @default(uuid())
+  supplierOrderId   String                 @map("supplier_order_id")
+  trackingNumber    String                 @map("tracking_number")
+  carrier           String?
+  trackingUrl       String?                @map("tracking_url")
+  status            SupplierShipmentStatus @default(PENDING)
+  estimatedDelivery DateTime?              @map("estimated_delivery")
+  shippedAt         DateTime?              @map("shipped_at")
+  deliveredAt       DateTime?              @map("delivered_at")
+  lastCheckedAt     DateTime?              @map("last_checked_at")
+  createdAt         DateTime               @default(now()) @map("created_at")
+  updatedAt         DateTime               @default(now()) @updatedAt @map("updated_at")
+  supplierOrder     SupplierOrder          @relation(fields: [supplierOrderId], references: [id], onDelete: Cascade)
+
+  @@unique([supplierOrderId, trackingNumber])
+  @@map("supplier_shipments")
+}
+
+/// The latest feed file an admin uploaded for a supplier (CSV, JSON or XML). Kept whole so every sync re-reads it.
+model SupplierFeedUpload {
+  id         String   @id @default(uuid())
+  supplierId String   @unique @map("supplier_id")
+  filename   String
+  format     String
+  sizeBytes  Int      @map("size_bytes")
+  products   Int
+  content    Bytes
+  uploadedBy String?  @map("uploaded_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+  supplier   Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+
+  @@map("supplier_feed_uploads")
 }
 
 enum SupplierOrderStatus {
@@ -733,6 +779,7 @@ model Supplier {
   jobs             SupplierSyncJob[]
   categoryMaps     SupplierCategoryMap[]
   orders           SupplierOrder[]
+  feedUpload       SupplierFeedUpload?
 
   @@index([kind, connection])
   @@map("suppliers")
@@ -740,33 +787,36 @@ model Supplier {
 
 /// What one supplier lists. Never shown to customers; the retail Product is a separate record.
 model SupplierProduct {
-  id            String                @id @default(uuid())
-  supplierId    String                @map("supplier_id")
-  externalId    String                @map("external_id")
-  externalSku   String?               @map("external_sku")
-  title         String
-  description   String                @default("")
-  brand         String?
-  barcode       String?
-  categoryPath  String?               @map("category_path")
-  sourceUrl     String?               @map("source_url")
-  currency      String
-  images        Json                  @default("[]")
-  attributes    Json                  @default("{}")
-  raw           Json?
-  contentHash   String                @map("content_hash")
-  status        SupplierProductStatus @default(DISCOVERED)
-  statusReason  String?               @map("status_reason")
-  productId     String?               @map("product_id")
-  originCountry String?               @map("origin_country")
-  shipDaysMin   Int?                  @map("ship_days_min")
-  shipDaysMax   Int?                  @map("ship_days_max")
-  lastSyncedAt  DateTime              @default(now()) @map("last_synced_at")
-  createdAt     DateTime              @default(now()) @map("created_at")
-  updatedAt     DateTime              @default(now()) @updatedAt @map("updated_at")
-  supplier      Supplier              @relation(fields: [supplierId], references: [id], onDelete: Cascade)
-  variants      SupplierVariant[]
-  duplicates    SupplierDuplicate[]
+  id              String                @id @default(uuid())
+  supplierId      String                @map("supplier_id")
+  externalId      String                @map("external_id")
+  externalSku     String?               @map("external_sku")
+  title           String
+  description     String                @default("")
+  brand           String?
+  barcode         String?
+  categoryPath    String?               @map("category_path")
+  sourceUrl       String?               @map("source_url")
+  currency        String
+  images          Json                  @default("[]")
+  attributes      Json                  @default("{}")
+  raw             Json?
+  contentHash     String                @map("content_hash")
+  status          SupplierProductStatus @default(DISCOVERED)
+  statusReason    String?               @map("status_reason")
+  productId       String?               @map("product_id")
+  originCountry   String?               @map("origin_country")
+  shipDaysMin     Int?                  @map("ship_days_min")
+  shipDaysMax     Int?                  @map("ship_days_max")
+  /// original supplier image URL -> the copy in Lazaada's own storage (only images that were copied)
+  imageMap        Json                  @default("{}") @map("image_map")
+  imagesCheckedAt DateTime?             @map("images_checked_at")
+  lastSyncedAt    DateTime              @default(now()) @map("last_synced_at")
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @default(now()) @updatedAt @map("updated_at")
+  supplier        Supplier              @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  variants        SupplierVariant[]
+  duplicates      SupplierDuplicate[]
 
   @@unique([supplierId, externalId])
   @@index([supplierId, status])
@@ -954,6 +1004,8 @@ model SupplierOrder {
   createdAt         DateTime            @default(now()) @map("created_at")
   updatedAt         DateTime            @default(now()) @updatedAt @map("updated_at")
   supplier          Supplier            @relation(fields: [supplierId], references: [id])
+  shipments         SupplierShipment[]
+  lastSyncedAt      DateTime?           @map("last_synced_at")
 
   @@unique([orderId, supplierId])
   @@index([status])

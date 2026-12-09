@@ -9,7 +9,8 @@ const PASSWORD = "Passw0rd!23";
 const stamp = Date.now();
 const tag = `e2e${stamp.toString(36)}`;
 const email = `sourcing-${stamp}@lazaada.test`;
-const seed = (mode: "seed" | "clean") => execSync(`pnpm --filter @lazaada/api exec tsx src/scripts/sourcingE2eSeed.ts ${mode} ${tag}`, { stdio: "pipe", timeout: 120_000 });
+const seed = (mode: "seed" | "clean") => execSync(`pnpm --filter @lazaada/api exec tsx src/scripts/sourcingE2eSeed.ts ${mode} ${tag} ${email}`, { stdio: "pipe", timeout: 120_000 }).toString();
+let liveSlug = "";
 
 const SECTIONS: [path: string, menu: string, heading: RegExp][] = [
   ["sourcing", "Sourcing overview", /Needs a decision/],
@@ -64,7 +65,8 @@ test.beforeAll(async () => {
   const { token } = (await (await fetch(`${AUTH}/token`, { headers: { cookie } })).json()) as { token: string };
   expect((await fetch("http://localhost:4000/api/v1/me", { headers: { Authorization: `Bearer ${token}` } })).ok).toBeTruthy();
   execSync(`pnpm --workspace-root make-admin ${email}`, { stdio: "pipe" });
-  seed("seed");
+  liveSlug = /live-slug (\S+)/.exec(seed("seed"))?.[1] ?? "";
+  expect(liveSlug).not.toBe("");
 });
 test.afterAll(() => { try { seed("clean"); } catch { /* the next run cleans by tag anyway */ } });
 
@@ -230,5 +232,114 @@ test("supplier orders: a manual order moves through its steps and tracking is re
   await expect(card.getByText(/Enter the tracking number/)).toBeVisible();
   await card.getByLabel("Tracking number").fill("TRK-E2E-1");
   await card.getByRole("button", { name: "Mark shipped" }).click();
-  await expect(card.getByText("TRK-E2E-1")).toBeVisible();
+  await expect(card.getByText("Tracking TRK-E2E-1")).toBeVisible();
+  // the shipment is also recorded as its own parcel
+  await expect(card.getByRole("list", { name: "Parcels" })).toContainText("TRK-E2E-1");
+});
+
+const atlas = (page: Page) => page.getByRole("listitem").filter({ hasText: `${tag} Atlas Traders` });
+const FEED_JSON = JSON.stringify({ products: [
+  { id: "up-1", title: "Uploaded Torch", currency: "USD", category: "Gadgets > Lighting", images: ["https://cdn.example.com/t1.jpg"], variants: [{ id: "u1", name: "One", price: "5.00", stock: 3 }] },
+  { id: "up-2", title: "Uploaded Lamp", currency: "USD", category: "Gadgets > Lighting", images: ["https://cdn.example.com/t2.jpg"], variants: [{ id: "u2", name: "One", price: "8.00", stock: 9 }] },
+] });
+
+test("feed file: a JSON file uploads and is counted, XML with an entity declaration is refused, a big file is stopped, the file can be removed", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/admin/sourcing/suppliers");
+  const card = atlas(page);
+  await card.getByRole("button", { name: "Details and controls" }).click();
+  const input = card.getByLabel("Feed file (CSV, JSON or XML, up to 4 MB)");
+  await input.setInputFiles({ name: "atlas.json", mimeType: "application/json", buffer: Buffer.from(FEED_JSON) });
+  await card.getByRole("button", { name: "Upload file" }).click();
+  await expect(card.getByText(/atlas\.json uploaded: 2 products found/)).toBeVisible();
+  await expect(card.getByText(/Products are read from the uploaded file atlas\.json/)).toBeVisible();
+  // an XML file that declares an entity is refused for safety and nothing changes
+  const evil = `<?xml version="1.0"?><!DOCTYPE feed [<!ENTITY x "boom">]><feed><product><id>1</id><title>&x;</title></product></feed>`;
+  await input.setInputFiles({ name: "evil.xml", mimeType: "application/xml", buffer: Buffer.from(evil) });
+  await card.getByRole("button", { name: "Upload file" }).click();
+  await expect(card.getByText(/DOCTYPE or ENTITY/)).toBeVisible();
+  await expect(card.getByText(/Products are read from the uploaded file atlas\.json/)).toBeVisible();
+  // over 4 MB is refused in the browser before anything is sent
+  await input.setInputFiles({ name: "huge.csv", mimeType: "text/csv", buffer: Buffer.alloc(4 * 1024 * 1024 + 10, "a") });
+  await expect(card.getByText(/The limit is 4 MB/)).toBeVisible();
+  await expect(card.getByRole("button", { name: "Upload file" })).toBeDisabled();
+  await card.getByRole("button", { name: "Remove uploaded file" }).click();
+  await expect(card.getByText("Uploaded file removed.")).toBeVisible();
+  await expect(card.getByText(/Products are read from the uploaded file/)).toHaveCount(0);
+});
+
+test("per-supplier rules: a value saves and survives a reload, a bad one is refused, and the global values can be restored", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/admin/sourcing/suppliers");
+  let card = atlas(page);
+  await card.getByRole("button", { name: "Details and controls" }).click();
+  await card.getByText("Pricing and sync for this supplier").click();
+  const markup = card.getByLabel("Markup on landed cost (%)");
+  await markup.fill("abc");
+  await expect(card.getByRole("alert").filter({ hasText: /Check Markup on landed cost/ })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Save for this supplier" })).toBeDisabled();
+  await markup.fill("35");
+  await card.getByLabel("Stock sync every (hours)").fill("3");
+  await card.getByRole("button", { name: "Save for this supplier" }).click();
+  await expect(card.getByText("Saved for this supplier.")).toBeVisible();
+  await page.reload();
+  card = atlas(page);
+  await card.getByRole("button", { name: "Details and controls" }).click();
+  await card.getByText("Pricing and sync for this supplier").click();
+  await expect(card.getByLabel("Markup on landed cost (%)")).toHaveValue("35");
+  await expect(card.getByLabel("Stock sync every (hours)")).toHaveValue("3");
+  await card.getByRole("button", { name: "Use the global values" }).click();
+  await expect(card.getByText("Back to the global values.")).toBeVisible();
+  await expect(card.getByLabel("Markup on landed cost (%)")).toHaveValue("");
+  await expect(card.getByLabel("Markup on landed cost (%)")).toHaveAttribute("placeholder", /^Global: /);
+});
+
+test("sourcing settings: the order-status interval and the image-copy switch save and reload", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/admin/sourcing/settings");
+  const hours = page.getByLabel("Order status check every (hours)");
+  const copy = page.getByLabel("Copy supplier pictures into Lazaada's own storage");
+  const before = { hours: await hours.inputValue(), copy: await copy.isChecked() };
+  try {
+    await hours.fill("5");
+    await copy.setChecked(!before.copy);
+    await page.getByRole("button", { name: "Save settings" }).click();
+    await expect(page.getByText("Settings saved.")).toBeVisible();
+    await page.reload();
+    await expect(page.getByLabel("Order status check every (hours)")).toHaveValue("5");
+    expect(await page.getByLabel("Copy supplier pictures into Lazaada's own storage").isChecked()).toBe(!before.copy);
+  } finally {
+    await page.getByLabel("Order status check every (hours)").fill(before.hours);
+    await page.getByLabel("Copy supplier pictures into Lazaada's own storage").setChecked(before.copy);
+    await page.getByRole("button", { name: "Save settings" }).click();
+    await expect(page.getByText("Settings saved.")).toBeVisible();
+  }
+});
+
+test("a shipped supplier order shows its parcel to the admin and its tracking to the customer, with only confirmed information", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/admin/sourcing/orders");
+  const parcels = page.getByRole("list", { name: "Parcels" }).filter({ hasText: `${tag}-PARCEL-1` });
+  await expect(parcels).toBeVisible();
+  await expect(parcels).toContainText("DHL Express");
+  // the customer sees the same parcel: state, carrier, number, a link only because it is https, and an estimate
+  await page.goto("/orders");
+  await page.getByRole("button").filter({ hasText: `${tag} Parcel Lamp` }).click();
+  const box = page.getByLabel("Parcel tracking");
+  await expect(box).toBeVisible();
+  await expect(box).toContainText("On its way");
+  await expect(box).toContainText("DHL Express");
+  await expect(box).toContainText(`${tag}-PARCEL-1`);
+  await expect(box).toContainText("Estimated delivery:");
+  await expect(box.getByRole("link", { name: "Track" })).toHaveAttribute("href", "https://tracking.example.com/p1");
+  // nothing about the supplier leaks into what a customer reads
+  expect((await page.getByRole("dialog", { name: "Order details" }).innerText()).toLowerCase()).not.toContain("supplier");
+});
+
+test("a sourced product page states delivery from confirmed values only", async ({ page }) => {
+  await page.goto(`/p/${liveSlug}`);
+  const row = (label: string) => page.getByText(label, { exact: true }).locator("xpath=..");
+  await expect(row("Estimated delivery")).toContainText("9 to 15 days after dispatch (estimate)");
+  await expect(row("Ships from")).toContainText("China");
+  expect((await page.locator("main").innerText()).toLowerCase()).not.toContain("supplier");
 });

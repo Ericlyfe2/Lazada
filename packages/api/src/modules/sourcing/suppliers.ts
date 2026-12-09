@@ -24,7 +24,7 @@ export function supplierView(s: Supplier) {
   };
 }
 
-const SETTING_KEYS = ["currency", "fromCountry", "autoSync", "rule"] as const;
+const SETTING_KEYS = ["currency", "fromCountry", "autoSync", "rule", "discoverIntervalHours", "stockIntervalHours", "orderSyncIntervalHours"] as const;
 export function pickSettings(raw: unknown): Record<string, unknown> {
   const o = (raw ?? {}) as Record<string, unknown>;
   return Object.fromEntries(SETTING_KEYS.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
@@ -65,7 +65,12 @@ export async function updateSupplier(id: string, patch: { [K in keyof SupplierIn
   const { settings, ...rest } = patch;
   const data: Prisma.SupplierUpdateInput = {};
   for (const [k, v] of Object.entries(rest)) if (v !== undefined) (data as Record<string, unknown>)[k] = v;
-  if (settings) data.settings = { ...((s.settings ?? {}) as object), ...pickSettings(settings) } as Prisma.InputJsonValue;
+  if (settings) {
+    // null clears an override, so the supplier goes back to the global value
+    const merged: Record<string, unknown> = { ...((s.settings ?? {}) as object), ...pickSettings(settings) };
+    for (const k of Object.keys(merged)) if (merged[k] === null) delete merged[k];
+    data.settings = merged as Prisma.InputJsonValue;
+  }
   return prisma.supplier.update({ where: { id }, data });
 }
 

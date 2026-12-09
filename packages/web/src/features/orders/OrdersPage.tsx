@@ -12,6 +12,7 @@ import { Icon } from "../../components/ui/Icon";
 import { EmptyState, ErrorCard } from "../../components/ui/States";
 
 const TABS = ["ALL", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED"] as const;
+const PARCEL_STATE = { PENDING: "Being prepared", IN_TRANSIT: "On its way", DELIVERED: "Delivered", EXCEPTION: "Problem with this parcel" } as const;
 const PAID_STATE = { PENDING: "to pay on delivery", PAID: "paid", REFUNDED: "refunded", VOID: "nothing to pay" } as const;
 const ONLINE = new Set(["MTN_MOMO", "TELECEL_CASH", "FLASH"]);
 /** An online order that is not paid yet is waiting for the wallet, not for the rider. */
@@ -86,6 +87,20 @@ export function OrdersPage() {
             <ul className="t-meta mt-1 text-ink-600">
               {open.shipments.map((s, i) => <li key={i}>{s.seller}: {s.status.toLowerCase()}</li>)}
             </ul>
+            {open.parcels && open.parcels.length > 0 ? (
+              <div className="mt-3 rounded-card bg-surface-alt p-3" aria-label="Parcel tracking">
+                <h3 className="t-body font-semibold">Tracking</h3>
+                <ul className="t-meta mt-1 space-y-1">
+                  {open.parcels.map((p) => (
+                    <li key={p.trackingNumber}>
+                      <span className="font-medium">{PARCEL_STATE[p.status]}</span>{p.carrier ? ` · ${p.carrier}` : ""} · {p.trackingNumber}
+                      {p.trackingUrl ? <> · <a href={p.trackingUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Track</a></> : null}
+                      {p.estimatedDelivery && p.status !== "DELIVERED" ? <span className="block text-ink-600">Estimated delivery: {new Date(p.estimatedDelivery).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span> : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             <p className="t-meta mt-2 text-ink-600">{open.settlementNote}</p>
             <p className="t-meta text-ink-400">Rate frozen at {open.frozenRate} ({open.displayCurrency} per GH₵1)</p>
             {cancel.isError ? <p role="alert" className="t-meta mt-2 text-mall">{cancel.error.message}</p> : null}

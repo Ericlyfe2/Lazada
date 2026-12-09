@@ -20,6 +20,7 @@ const manual: SupplierAdapter = {
 const adapters: Partial<Record<SupplierIntegration, () => SupplierAdapter>> = {
   CSV_FEED: () => createFeedAdapter("csv"),
   JSON_FEED: () => createFeedAdapter("json"),
+  XML_FEED: () => createFeedAdapter("xml"),
   WOOCOMMERCE: () => createWooAdapter(),
   CJ_DROPSHIPPING: () => createCjAdapter(),
   MANUAL: () => manual,
@@ -52,6 +53,7 @@ const info = (kind: SupplierIntegration): SupplierAdapter | null => {
 const META: Record<SupplierIntegration, Omit<IntegrationInfo, "integration" | "capabilities">> = {
   CSV_FEED: { label: "CSV feed", status: "IMPLEMENTED", credentialFields: ["bearerToken"], docsUrl: null, note: "Lazaada's documented CSV format, fetched from a public https URL or uploaded by an admin. Optional bearer token. Tested with simulated feeds." },
   JSON_FEED: { label: "JSON feed", status: "IMPLEMENTED", credentialFields: ["bearerToken"], docsUrl: null, note: "Lazaada's documented JSON format, fetched from a public https URL or uploaded by an admin. Tested with simulated feeds." },
+  XML_FEED: { label: "XML feed", status: "IMPLEMENTED", credentialFields: ["bearerToken"], docsUrl: null, note: "Lazaada's documented XML format, fetched from a public https URL or uploaded by an admin. DOCTYPE and ENTITY declarations are refused. Tested with simulated feeds." },
   WOOCOMMERCE: { label: "WooCommerce store", status: "IMPLEMENTED", credentialFields: ["consumerKey", "consumerSecret"], docsUrl: "https://woocommerce.github.io/woocommerce-rest-api-docs/", note: "REST API v3, read-only (catalogue and stock). No order placement: WooCommerce has no dropshipping order contract. Tested with simulated responses; not run against a live store." },
   CJ_DROPSHIPPING: { label: "CJdropshipping", status: "IMPLEMENTED", credentialFields: ["apiKey"], docsUrl: "https://developers.cjdropshipping.com/", note: "Official Open API 2.0 (catalogue, stock, freight to Ghana, order creation, tracking). Needs an API key from the CJ account. Tested with simulated responses; NOT yet run against a live CJ account." },
   SHOPIFY: { label: "Shopify store", status: "AWAITING_VERIFICATION", credentialFields: ["accessToken"], docsUrl: "https://shopify.dev/docs/api/admin-graphql", note: "Shopify's REST product API is deprecated; the GraphQL Admin API is required and needs an app installed by the store owner. Adapter not built yet." },

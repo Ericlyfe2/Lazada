@@ -2,10 +2,22 @@ import type { Prisma, SupplierOrder, SupplierOrderStatus } from "@prisma/client"
 import { AppError } from "../../lib/errors.js";
 import { prisma } from "../../db/prisma.js";
 import { logEvent } from "./events.js";
-import { buildContext } from "./jobs.js";
+import { buildContext } from "./context.js";
 import { getAdapter } from "./registry.js";
 import { sellableStock } from "./inventory.js";
 import { getSettings } from "./settings.js";
+
+/** Keeps the parcel records in step with the supplier order: one row per tracking number. */
+async function recordShipment(so: SupplierOrder, now: Date, previousTracking?: string | null): Promise<void> {
+  if (previousTracking && previousTracking !== so.trackingNumber) await prisma.supplierShipment.deleteMany({ where: { supplierOrderId: so.id, trackingNumber: previousTracking } }); // a corrected tracking number replaces the wrong one
+  if (so.trackingNumber) {
+    const status = so.status === "DELIVERED" ? "DELIVERED" : so.status === "SHIPPED" ? "IN_TRANSIT" : "PENDING";
+    const fields = { carrier: so.carrier, trackingUrl: so.trackingUrl, status, estimatedDelivery: so.estimatedDelivery, shippedAt: so.shippedAt, deliveredAt: so.deliveredAt, lastCheckedAt: now } as const;
+    await prisma.supplierShipment.upsert({ where: { supplierOrderId_trackingNumber: { supplierOrderId: so.id, trackingNumber: so.trackingNumber } }, create: { supplierOrderId: so.id, trackingNumber: so.trackingNumber, ...fields }, update: fields });
+  }
+  if (so.status === "DELIVERED") await prisma.supplierShipment.updateMany({ where: { supplierOrderId: so.id, status: { not: "DELIVERED" } }, data: { status: "DELIVERED", deliveredAt: so.deliveredAt ?? now } });
+  if (so.status === "CANCELLED" || so.status === "REJECTED") await prisma.supplierShipment.updateMany({ where: { supplierOrderId: so.id, status: { notIn: ["DELIVERED", "EXCEPTION"] } }, data: { status: "EXCEPTION" } });
+}
 
 interface Line { orderItemId: string; productVariantId: string; supplierVariantId: string; externalId: string; sku: string | null; qty: number; costMinor: string; currency: string; title: string }
 
@@ -123,7 +135,9 @@ export async function updateSupplierOrder(id: string, patch: SupplierOrderPatch,
   if (patch.trackingUrl !== undefined) data.trackingUrl = patch.trackingUrl;
   if (patch.estimatedDelivery !== undefined) data.estimatedDelivery = patch.estimatedDelivery;
   if (patch.rejectionReason !== undefined) data.rejectionReason = patch.rejectionReason;
-  return prisma.supplierOrder.update({ where: { id }, data });
+  const row = await prisma.supplierOrder.update({ where: { id }, data });
+  await recordShipment(row, now, so.trackingNumber);
+  return row;
 }
 
 /** Pulls status and tracking from the supplier's API for an order that was placed through it. */
@@ -137,11 +151,16 @@ export async function syncSupplierOrder(id: string, now = new Date()): Promise<S
   const order: SupplierOrderStatus[] = ["PENDING", "SUBMITTED", "CONFIRMED", "SHIPPED", "DELIVERED"];
   const forward = order.indexOf(t.status as SupplierOrderStatus) > order.indexOf(so.status) || t.status === "CANCELLED" || t.status === "REJECTED";
   const data: Prisma.SupplierOrderUpdateInput = { ...(t.trackingNumber ? { trackingNumber: t.trackingNumber } : {}), ...(t.carrier ? { carrier: t.carrier } : {}), ...(t.trackingUrl ? { trackingUrl: t.trackingUrl } : {}) };
-  if (forward && NEXT[so.status].includes(t.status as SupplierOrderStatus)) {
+  // a poll that missed the "shipped" step can find a parcel already delivered; that is accepted, with the ship time set too
+  const skipsShipped = t.status === "DELIVERED" && (so.status === "SUBMITTED" || so.status === "CONFIRMED");
+  if (forward && (NEXT[so.status].includes(t.status as SupplierOrderStatus) || skipsShipped)) {
     data.status = t.status as SupplierOrderStatus;
+    if (skipsShipped && !so.shippedAt) data.shippedAt = now;
     if (t.status === "SHIPPED") data.shippedAt = now;
     if (t.status === "DELIVERED") data.deliveredAt = now;
     if (t.status === "CONFIRMED") data.confirmedAt = now;
   }
-  return prisma.supplierOrder.update({ where: { id }, data });
+  const row = await prisma.supplierOrder.update({ where: { id }, data: { ...data, lastSyncedAt: now } });
+  await recordShipment(row, now, so.trackingNumber);
+  return row;
 }

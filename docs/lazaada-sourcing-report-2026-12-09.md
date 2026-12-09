@@ -20,7 +20,7 @@ no import policy, no landed-cost pricing, no stock sync, no supplier-order flow,
 
 | Adapter | What it does | Tested how |
 |---|---|---|
-| CSV / JSON feed (URL) | Discovery from a supplier-published feed, RFC 4180 CSV, blank stock = unknown | simulated |
+| CSV / JSON / XML feed (URL or uploaded file) | Discovery from a supplier-published feed or a file an admin uploads (up to 4 MB), RFC 4180 CSV, blank stock = unknown. XML is read by a strict in-house parser that refuses any DOCTYPE or ENTITY declaration (XXE and entity-expansion attacks) and caps size, depth, element and attribute counts | simulated and unit tests, including hostile XML |
 | WooCommerce REST v3 | Read-only catalogue and stock with consumer key and secret | simulated |
 | CJ Dropshipping (official Open API 2.0) | Token, catalogue, stock, `createOrderV2`, order status | simulated, never run against a live CJ account |
 | Manual supplier | Admin-entered products and orders, no API | real (browser and API tests) |
@@ -59,10 +59,18 @@ Sourced products belong to one platform shop (`isPlatform`, no owner, slug `laza
 stock, jobs and events, supplier orders, settings), plus `GET /api/v1/internal/sourcing` (cron, bearer `CRON_SECRET`).
 Permissions: `sourcing:view` and `sourcing:manage`. Non-GET admin calls are audited automatically.
 
+## Added after the first build (2026-12-09, second pass)
+
+- **Images (section 13).** Approved supplier pictures are copied into our own object storage under `sourced/` (content-addressed, JPEG, PNG or WebP only, found by their first bytes, 5 MB cap, fetched through the SSRF guard). The product keeps the supplier URL until the copy exists, so a failed copy never leaves a product without a picture. Controlled by the "Copy supplier pictures" setting, and the `IMAGE_MIRROR` job refuses to run when storage is not configured. Pictures are **not resized or re-encoded**.
+- **XML feeds (section 4)** and **uploaded feed files (section 4)**: see the adapter table. An upload is parsed when it is received, so a bad file is refused with a reason; one file is kept per supplier and it takes precedence over the feed address until removed. Transport is a raw `application/octet-stream` body with a 4 MB limit (Vercel's request cap is about 4.5 MB); larger feeds must be hosted at a URL.
+- **Customer-facing delivery (sections 17 and 23).** A sourced product's page shows "Ships from" and "Estimated delivery" only when **every** active offer states them; otherwise "Not confirmed" / "Not confirmed yet". Nothing is averaged or invented, and the words and ids of the supplier never reach the public JSON. Checkout shipping is still the flat `SHIPPING_MINOR` constant.
+- **Supplier shipments (section 10) and order status sync (section 16).** `SupplierShipment` holds one row per tracking number (a corrected number replaces the old one). The new `ORDER_SYNC` job asks API suppliers about orders in flight, records carrier, tracking and estimate, and moves the supplier order to SHIPPED or DELIVERED; it runs for any connected supplier with open API orders even when catalogue auto-sync is off. Customers see parcels (state, carrier, number, an https-only tracking link and an estimate) on their orders; admins see them on Supplier orders with the time of the last check. Nothing here is linked to the customer's platform `Shipment` status (see open work).
+- **Per-supplier rules (section 20).** Each supplier card has "Pricing and sync for this supplier": the twelve price-rule fields and three sync intervals can be overridden per supplier; a blank box means the global value (shown as the placeholder). Unknown keys are refused by the API.
+
 ## 9. Background jobs
 
-`SupplierSyncJob` table, kinds DISCOVER, STOCK_SYNC, IMPORT and others. Atomic claim, 10 minute stale-lock recovery, bounded steps,
-retry with backoff, FAILED acts as the dead-letter state, cancel and retry from the admin, no overlapping DISCOVER or STOCK_SYNC
+`SupplierSyncJob` table, kinds DISCOVER, STOCK_SYNC, ORDER_SYNC, IMAGE_MIRROR, IMPORT and others. Atomic claim, 10 minute stale-lock recovery, bounded steps,
+retry with backoff, FAILED acts as the dead-letter state, cancel and retry from the admin, no overlapping DISCOVER, STOCK_SYNC, ORDER_SYNC or IMAGE_MIRROR
 per supplier. The daily cron schedules due jobs and works the queue for up to 45 seconds. Admins can also press "run now".
 Hobby cron is daily, so sync freshness is bounded by how often the cron or an admin runs it. A faster cadence needs a paid Vercel plan or an external scheduler.
 
@@ -85,7 +93,8 @@ Mapping and duplicates, Pricing and rates, Stock sync, Supplier orders, Jobs and
 Sourced products appear in the existing storefront as products of the platform shop. Seller-owned products and the seller dashboard are unchanged.
 Supplier-private data (cost, supplier name, supplier ids, raw payloads) is never returned by seller or public endpoints; the admin detail route strips the raw payload.
 The platform shop is excluded from "owed to shops" and cannot be paid out (409 `PLATFORM_SHOP`).
-**Not built:** shipping quotes shown to customers at checkout for sourced items.
+Delivery estimates and parcel tracking are shown to customers from supplier-confirmed values only (see the second-pass notes).
+**Not built:** shipping quotes shown to customers at checkout for sourced items (checkout uses the flat constant).
 
 ## 19. Security
 
@@ -100,19 +109,20 @@ The platform shop is excluded from "owed to shops" and cannot be paid out (409 `
 |---|---|
 | `pnpm typecheck` | clean |
 | `pnpm lint` | clean |
-| `cd packages/api && unset PORT && npx vitest run` | 39 files, 385 tests passed (64 new sourcing tests plus 43 permission-matrix rows; adapter tests are labelled SIMULATED) |
+| `cd packages/api && unset PORT && npx vitest run` | 40 files, 415 tests passed (94 sourcing tests plus the permission-matrix rows; adapter tests are labelled SIMULATED; storage and image tests use an in-memory stand-in, never the real bucket) |
 | `cd packages/shared && npx vitest run` | 5 files, 37 passed |
-| `cd packages/web && npx playwright test` | 46 passed, 0 failed (12 new in `e2e/sourcing.spec.ts`) |
+| `cd packages/web && npx playwright test` | 51 passed, 0 failed (17 in `e2e/sourcing.spec.ts`) |
 
 Failures found and fixed during the work: the catalogue e2e fixture used a near-duplicate title, so the system correctly held it as a likely duplicate and never produced a price hold (fixture corrected, the product code was right);
 the new nav group pushed "FX rates" below the fold at 1280x800 (group moved to the end).
+Second pass: `checkoutFlow.test.ts` had a flaky pre-existing test (in the last-item race the loser keeps the sold-out item in their cart, so later orders from that shopper failed whenever they lost); it now clears that cart item. An ESLint irregular-whitespace error from a literal byte-order mark in `xml.ts` was replaced by a code-point check. The e2e fixtures for the product page and the parcel order use their own distinct products because a similar title or brand is (correctly) held for duplicate review and never imported.
 **Blocked by external credentials:** every live supplier call (CJ, WooCommerce, feeds). None was run.
 
 ## 24 and 25. Browser and network results
 
 `e2e/sourcing.spec.ts` opens all nine Sourcing screens at 1280, 820 and 390 px and fails on any console error, uncaught exception, failed or 4xx/5xx API request, or broken image.
 All passed. Functional browser tests cover supplier registration, credential save (secret never shown back), catalogue filters and import,
-a held price change, failed-listing handling, category mapping and duplicate merge, the pricing simulator, the emergency stop, job retry, and a manual supplier order with tracking.
+a held price change, failed-listing handling, category mapping and duplicate merge, the pricing simulator, the emergency stop, job retry, and a manual supplier order with tracking. Second pass adds: feed-file upload (JSON accepted and counted, XML with an entity declaration refused, a file over 4 MB stopped in the browser, removal), per-supplier rules (bad input refused, save survives a reload, back to global values), the new settings, parcels on the admin list and in the customer's order (including that the word "supplier" never appears), and the delivery lines on a sourced product page.
 Fixtures are created by `src/scripts/sourcingE2eSeed.ts`, which refuses to run unless the database is localhost.
 No pre-existing console errors appeared in these screens.
 
@@ -121,7 +131,8 @@ No pre-existing console errors appeared in these screens.
 - Real supplier accounts, API approval and contracts (CJ at minimum); a live test per adapter before any is marked VERIFIED in production.
 - Ghana shipping lines, costs and delivery times per supplier, confirmed with the supplier. The system stores supplier-stated values and shows "not confirmed" otherwise.
 - Business decisions: markup and minimum margin, duty and fee assumptions, price-review threshold, stock buffer, auto-publish policy.
-- Not built: Shopify and Dawurobo adapters, XML feeds, copying images into controlled storage (images are hotlinked), large file upload (feeds are by URL, the JSON body limit is 100 KB), customer shipping quotes, automatic scheduled supplier-order status sync, per-supplier price rules in the UI (the API supports `settings.rule`).
+- Not built: Shopify and Dawurobo adapters; customer shipping quotes at checkout; linking a supplier parcel's status to the customer's platform shipment and order status (parcels are shown beside it, they do not drive it); resizing or re-encoding copied images; feed uploads above 4 MB (host those at a URL).
+- Not tested: any real supplier, and the real storage bucket (tests use an in-memory stand-in, so the S3 calls are exercised only by the code path shared with product photo uploads). The order-status job runs when the daily cron or an admin triggers the queue, so on Vercel Hobby it is at best daily; faster needs a paid plan or an external scheduler.
 
 ## 27. Environment variables
 
@@ -132,6 +143,7 @@ No pre-existing console errors appeared in these screens.
 ## 28. Deployment
 
 1. Set `SUPPLIER_CREDENTIAL_KEY` and confirm `CRON_SECRET` in Vercel. 2. Deploy; the build runs `prisma migrate deploy` which applies `20261221000000_sourcing`. 3. `vercel.json` adds the daily cron `/api/v1/internal/sourcing` at 07:00 UTC.
+3b. The second pass adds migration `20261222000000_sourcing_feeds_shipments` (new enum values, tables `supplier_shipments` and `supplier_feed_uploads`, new columns on `supplier_products` and `supplier_orders`); it is additive. Image copying needs the Neon Object Storage variables already used for product photos.
 4. As super admin open Admin > Sourcing > Settings and review the global defaults (price rule, stock buffer, price-review threshold, auto-publish); unverified suppliers are never auto-published regardless.
 5. Register a supplier, save credentials, "Test connection", run a small discovery, review mapping and duplicates, import a few products as drafts, check prices and the landed-cost breakdown, then verify the supplier. Do not mark a supplier VERIFIED before a live test passes.
 6. Roll back: use the emergency stop (pauses imports and syncs); products can be archived or taken off sale per item. The migration only adds tables and columns.

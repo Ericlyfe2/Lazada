@@ -8,6 +8,7 @@ import { compare } from "./dedupe.js";
 import { logEvent } from "./events.js";
 import { getFx } from "./fx.js";
 import { sellableStock } from "./inventory.js";
+import { requestImageMirror } from "./mirror.js";
 import { normaliseProduct } from "./normalise.js";
 import { ensurePlatformSeller } from "./platform.js";
 import { priceMovedBps, priceOffer } from "./pricing.js";
@@ -158,6 +159,7 @@ export async function importProduct(supplierProductId: string, opts: { publish: 
     return created;
   });
   await bumpFeedVersion();
+  if (settings.mirrorImages) await requestImageMirror(sp.supplierId); // pictures are copied to our own storage in the background
   await logEvent({ level: "INFO", kind: wantLive ? "PUBLISHED" : "IMPORTED", message: `${sp.title} ${wantLive ? "published" : "imported as a draft"} (${good.length} of ${priced.length} variants priced)`, supplierId: sp.supplierId, supplierProductId: sp.id });
   return { supplierProductId: sp.id, status: wantLive ? "PUBLISHED" : "IMPORTED", productId: product.id };
 }

@@ -12,7 +12,7 @@ import { createSupplierOrders } from "../modules/sourcing/orders.js";
 import { createSupplier, setVerification } from "../modules/sourcing/suppliers.js";
 import type { SourceProduct } from "../modules/sourcing/types.js";
 
-const [mode, tag] = [process.argv[2], process.argv[3]];
+const [mode, tag, customerEmail] = [process.argv[2], process.argv[3], process.argv[4]];
 const url = process.env["DATABASE_URL"] ?? "";
 if (!/@(localhost|127\.0\.0\.1)[:/]/.test(url) || process.env["NODE_ENV"] === "production") {
   console.error("Refusing to run: this script only works against a local database.");
@@ -40,7 +40,8 @@ async function clean(): Promise<void> {
   await prisma.order.deleteMany({ where: { id: { in: orderIds } } });
   await prisma.supplier.deleteMany({ where: { id: { in: ids } } });
   await prisma.product.deleteMany({ where: { id: { in: sps.map((s) => s.productId).filter((x): x is string => !!x) } } });
-  await prisma.user.deleteMany({ where: { id: { in: orderRows.map((o) => o.userId) } } });
+  // only fixture accounts go; a customer account passed in by the test is the test's to remove
+  await prisma.user.deleteMany({ where: { id: { in: orderRows.map((o) => o.userId) }, email: { startsWith: tag! } } });
   await prisma.supplierFxRate.deleteMany({ where: { source: { startsWith: tag! } } });
 }
 
@@ -73,7 +74,7 @@ async function seed(): Promise<void> {
   await prisma.supplierSyncJob.create({ data: { supplierId: atlas.id, kind: "STOCK_SYNC", status: "FAILED", attempts: 3, error: "CJdropshipping is rate limiting requests", startedAt: now, finishedAt: now } });
   await prisma.supplierSyncEvent.create({ data: { supplierId: atlas.id, level: "WARN", kind: "FIXTURE", message: `${tag}: fixture warning for the log` } });
 
-  const user = await prisma.user.create({ data: { email: `${tag}-buyer@lazaada.test`, firstName: "Fixture" } });
+  const user = customerEmail ? await prisma.user.findUniqueOrThrow({ where: { email: customerEmail } }) : await prisma.user.create({ data: { email: `${tag}-buyer@lazaada.test`, firstName: "Fixture" } });
   const addr = await prisma.address.create({ data: { userId: user.id, name: "Ama Mensah", phone: "0240000000", line1: "12 Test Road", city: "Accra", region: "Greater Accra" } });
   const sp = await prisma.supplierProduct.findFirstOrThrow({ where: { supplierId: atlas.id, externalId: `${tag}-Live` } });
   const product = await prisma.product.findFirstOrThrow({ where: { id: sp.productId! }, include: { variants: true } });
@@ -82,7 +83,24 @@ async function seed(): Promise<void> {
       items: { create: [{ productId: product.id, titleSnapshot: product.title, qty: 1, unitPriceMinor: 20_000n, variantId: product.variants[0]!.id, sellerId: product.sellerId }] }, payment: { create: { method: "MOMO", status: "PAID", amountMinor: 20_000n } } },
   });
   await createSupplierOrders(order.id);
+  // A second order whose parcel is already on its way, so the customer's tracking block and the admin parcel list have something to show.
+  const parcelItem = await ingestProduct(kumasi, item("Parcel", { externalId: `${tag}-parcel`, title: `${tag} Parcel Lamp`, currency: "GHS", categoryPath: "Lighting", variants: [{ externalId: "p-a", name: "Standard", attributes: {}, costMinor: 20_000n, stock: 9 }] }), new Date(), null);
+  await importProduct(parcelItem.supplierProductId!, { publish: false });
+  const twinProduct = await prisma.product.findFirstOrThrow({ where: { id: (await prisma.supplierProduct.findUniqueOrThrow({ where: { id: parcelItem.supplierProductId! } })).productId! }, include: { variants: true } });
+  const shipped = await prisma.order.create({
+    data: { userId: user.id, addressId: addr.id, status: "SHIPPED", subtotalMinor: 30_000n, shippingMinor: 0n, totalMinor: 30_000n, displayCurrency: "GHS", fxRateScaled: 100_000_000n,
+      items: { create: [{ productId: twinProduct.id, titleSnapshot: twinProduct.title, qty: 1, unitPriceMinor: 30_000n, variantId: twinProduct.variants[0]!.id, sellerId: twinProduct.sellerId }] }, payment: { create: { method: "MOMO", status: "PAID", amountMinor: 30_000n } } },
+  });
+  const made = await createSupplierOrders(shipped.id);
+  if (made.length === 0) throw new Error("the second fixture order made no supplier order");
+  await prisma.supplierOrder.update({ where: { id: made[0]!.id }, data: { status: "SHIPPED" } });
+  await prisma.supplierShipment.create({ data: { supplierOrderId: made[0]!.id, trackingNumber: `${tag}-PARCEL-1`, carrier: "DHL Express", trackingUrl: "https://tracking.example.com/p1", status: "IN_TRANSIT", estimatedDelivery: new Date(Date.now() + 6 * 86_400_000), shippedAt: now } });
   console.log("seeded", tag);
+  // a product with one supplier and stated delivery days, kept apart so no other test changes what its page says
+  const solo = await ingestProduct(atlas, item("Solo", { title: `${tag} Solo Thermal Kettle`, brand: "Kettlo", description: "<p>Stainless travel kettle</p>" }), new Date(), null);
+  await importProduct(solo.supplierProductId!, { publish: true });
+  const soloProduct = await prisma.product.findUniqueOrThrow({ where: { id: (await prisma.supplierProduct.findUniqueOrThrow({ where: { id: solo.supplierProductId! } })).productId! } });
+  console.log(`live-slug ${soloProduct.slug}`);
 }
 
 // exit explicitly: the cache client would otherwise keep the process alive

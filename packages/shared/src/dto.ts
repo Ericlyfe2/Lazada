@@ -140,6 +140,8 @@ export interface OrderPayload {
     expiresAt: string;
   } | null;
   shipments: { seller: string; status: string }[];
+  /** Parcels a supplier has sent for this order. Carrier and tracking only: nothing about who the supplier is. */
+  parcels?: { carrier: string | null; trackingNumber: string; trackingUrl: string | null; status: "PENDING" | "IN_TRANSIT" | "DELIVERED" | "EXCEPTION"; estimatedDelivery: string | null }[];
   canCancel: boolean;
 }
 

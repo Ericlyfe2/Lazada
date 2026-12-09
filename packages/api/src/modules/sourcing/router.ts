@@ -1,4 +1,4 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import type { Prisma, SupplierProductStatus } from "@prisma/client";
 import { z } from "zod";
 import { AppError, param, parse, requireUser } from "../../lib/errors.js";
@@ -13,6 +13,7 @@ import { createSupplierOrders, submitSupplierOrder, syncSupplierOrder, updateSup
 import { DEFAULT_RULE, priceOffer } from "./pricing.js";
 import { listIntegrations } from "./registry.js";
 import { definedOnly, getSettings, updateSettings } from "./settings.js";
+import { cleanFilename, getFeedUploadMeta, guessFormat, MAX_UPLOAD_BYTES, removeFeedUpload, saveFeedUpload } from "./feedUpload.js";
 import { clearCredentials, createSupplier, disconnect, performance, saveCredentials, setPaused, setVerification, supplierView, updateSupplier } from "./suppliers.js";
 import { sellableStock } from "./inventory.js";
 import { ensurePlatformSeller } from "./platform.js";
@@ -68,24 +69,26 @@ const supplierBody = z.object({
   name: z.string().trim().min(2).max(120), businessName: z.string().trim().max(160).optional(), kind: z.enum(["GHANAIAN", "INTERNATIONAL"]), country: z.string().trim().min(2).max(60),
   city: z.string().trim().max(80).optional(), address: z.string().trim().max(240).optional(), category: z.string().trim().max(120).optional(), contactName: z.string().trim().max(120).optional(),
   email: z.string().trim().email().max(160).optional(), phone: z.string().trim().max(40).optional(), website: z.string().trim().url().max(240).optional(),
-  integration: z.enum(["CSV_FEED", "JSON_FEED", "CJ_DROPSHIPPING", "SHOPIFY", "WOOCOMMERCE", "DAWUROBO", "MANUAL"]),
+  integration: z.enum(["CSV_FEED", "JSON_FEED", "XML_FEED", "CJ_DROPSHIPPING", "SHOPIFY", "WOOCOMMERCE", "DAWUROBO", "MANUAL"]),
   endpointUrl: z.string().trim().url().max(500).refine((u) => u.startsWith("https://"), "Must be an https:// address").optional(), authType: z.string().trim().max(60).optional(),
   currencies: z.array(z.string().refine(isSupplierCurrency, "Unsupported currency")).max(5).optional(), destinations: z.array(z.string().length(2)).max(10).optional(),
   agreementStatus: z.string().trim().max(120).optional(), notes: z.string().trim().max(1000).optional(),
 });
 const settingsPatch = z.object({
   currency: z.string().refine(isSupplierCurrency).optional(), fromCountry: z.string().length(2).optional(), autoSync: z.boolean().optional(),
+  discoverIntervalHours: z.number().int().min(1).max(24 * 14).nullable().optional(), stockIntervalHours: z.number().int().min(1).max(24 * 7).nullable().optional(), orderSyncIntervalHours: z.number().int().min(1).max(24 * 7).nullable().optional(),
   rule: z.object({
     markupBps: z.number().int().min(0).max(100_000), fixedMarkupMinor: z.number().int().min(0).max(100_000_000), minProfitMinor: z.number().int().min(0).max(100_000_000), minMarginBps: z.number().int().min(0).max(9_000),
     defaultShippingMinor: z.number().int().min(0).max(100_000_000), customsBps: z.number().int().min(0).max(10_000), otherFeeBps: z.number().int().min(0).max(10_000), fixedFeeMinor: z.number().int().min(0).max(100_000_000),
     roundToMinor: z.number().int().min(0).max(100_000), minRetailMinor: z.number().int().min(0).nullable(), maxRetailMinor: z.number().int().min(0).nullable(), maxFxAgeHours: z.number().int().min(1).max(24 * 30),
-  }).partial().optional(),
+  }).strict().partial().optional(),
 }).strict();
 
 sourcingRouter.get("/sourcing/suppliers", view, async (_req, res) => {
   const rows = await prisma.supplier.findMany({ orderBy: { name: "asc" } });
   const counts = await prisma.supplierProduct.groupBy({ by: ["supplierId"], _count: { _all: true } });
-  res.json(ser({ items: rows.map((s) => ({ ...supplierView(s), products: counts.find((c) => c.supplierId === s.id)?._count._all ?? 0 })) }));
+  const uploads = await prisma.supplierFeedUpload.findMany({ select: { supplierId: true, filename: true, format: true, sizeBytes: true, products: true, createdAt: true } });
+  res.json(ser({ items: rows.map((s) => ({ ...supplierView(s), products: counts.find((c) => c.supplierId === s.id)?._count._all ?? 0, feedUpload: uploads.find((u) => u.supplierId === s.id) ?? null })) }));
 });
 
 sourcingRouter.post("/sourcing/suppliers", manage, async (req, res) => {
@@ -102,6 +105,23 @@ sourcingRouter.get("/sourcing/suppliers/:id", view, async (req, res) => {
 sourcingRouter.patch("/sourcing/suppliers/:id", manage, async (req, res) => {
   const body = parse(supplierBody.partial().extend({ autoPublish: z.boolean().optional(), autoFulfil: z.boolean().optional(), settings: settingsPatch.optional() }).strict(), req.body);
   res.json(ser(supplierView(await updateSupplier(param(req, "id"), body))));
+});
+
+// A feed file is sent as the raw request body (application/octet-stream) so it is not held to the 100 KB JSON limit.
+sourcingRouter.put("/sourcing/suppliers/:id/feed-file", manage, express.raw({ type: "application/octet-stream", limit: MAX_UPLOAD_BYTES }), async (req, res) => {
+  const q = parse(z.object({ filename: z.string().max(200).optional(), format: z.enum(["csv", "json", "xml"]).optional() }), req.query);
+  const filename = cleanFilename(q.filename);
+  const format = guessFormat(filename, q.format);
+  if (!format) throw new AppError(400, "UPLOAD_FORMAT", "Choose the file type: csv, json or xml");
+  if (!Buffer.isBuffer(req.body)) throw new AppError(415, "UPLOAD_CONTENT_TYPE", "Send the file as the request body with Content-Type application/octet-stream");
+  res.json(ser(await saveFeedUpload(param(req, "id"), { filename, format, body: req.body, adminId: requireUser(req) })));
+});
+
+sourcingRouter.get("/sourcing/suppliers/:id/feed-file", view, async (req, res) => res.json({ upload: ser(await getFeedUploadMeta(param(req, "id"))) }));
+
+sourcingRouter.delete("/sourcing/suppliers/:id/feed-file", manage, async (req, res) => {
+  await removeFeedUpload(param(req, "id"));
+  res.json({ ok: true });
 });
 
 sourcingRouter.put("/sourcing/suppliers/:id/credentials", manage, async (req, res) => {
@@ -262,7 +282,7 @@ sourcingRouter.get("/sourcing/settings", view, async (_req, res) => res.json(awa
 
 const settingsBody = z.object({
   importsPaused: z.boolean(), autoImport: z.boolean(), maxImportsPerRun: z.number().int().min(0).max(500), stockFreshHours: z.number().int().min(1).max(24 * 14), stockBuffer: z.number().int().min(0).max(1000),
-  priceReviewBps: z.number().int().min(100).max(10_000), discoverIntervalHours: z.number().int().min(1).max(24 * 14), stockIntervalHours: z.number().int().min(1).max(24 * 7), rule: settingsPatch.shape.rule,
+  priceReviewBps: z.number().int().min(100).max(10_000), discoverIntervalHours: z.number().int().min(1).max(24 * 14), stockIntervalHours: z.number().int().min(1).max(24 * 7), orderSyncIntervalHours: z.number().int().min(1).max(24 * 7), mirrorImages: z.boolean(), rule: settingsPatch.shape.rule,
 }).partial().strict().refine((o) => Object.keys(o).length > 0, "Nothing to change");
 sourcingRouter.put("/sourcing/settings", manage, async (req, res) => {
   const body = parse(settingsBody, req.body);
@@ -325,7 +345,7 @@ sourcingRouter.get("/sourcing/jobs", view, async (req, res) => {
 });
 
 sourcingRouter.post("/sourcing/suppliers/:id/jobs", manage, async (req, res) => {
-  const b = parse(z.object({ kind: z.enum(["HEALTH_CHECK", "DISCOVER", "STOCK_SYNC"]), full: z.boolean().optional(), maxProducts: z.number().int().min(1).max(5000).optional(), keyword: z.string().trim().max(100).optional() }).strict(), req.body);
+  const b = parse(z.object({ kind: z.enum(["HEALTH_CHECK", "DISCOVER", "STOCK_SYNC", "ORDER_SYNC", "IMAGE_MIRROR"]), full: z.boolean().optional(), maxProducts: z.number().int().min(1).max(5000).optional(), keyword: z.string().trim().max(100).optional() }).strict(), req.body);
   const job = await enqueueJob({ kind: b.kind, supplierId: param(req, "id"), params: { ...(b.full !== undefined ? { full: b.full } : {}), ...(b.maxProducts ? { maxProducts: b.maxProducts } : {}), ...(b.keyword ? { keyword: b.keyword } : {}) }, adminId: requireUser(req) });
   res.status(202).json(ser(job));
 });
@@ -350,7 +370,7 @@ sourcingRouter.get("/sourcing/orders", view, async (req, res) => {
   const q = parse(pageQ.extend({ status: z.enum(["PENDING", "SUBMITTED", "CONFIRMED", "REJECTED", "SHIPPED", "DELIVERED", "CANCELLED", "FAILED"]).optional(), shipped: z.enum(["yes"]).optional() }), req.query);
   const where: Prisma.SupplierOrderWhereInput = { ...(q.status ? { status: q.status } : {}), ...(q.shipped ? { status: { in: ["SHIPPED", "DELIVERED"] } } : {}) };
   const [rows, total] = await Promise.all([
-    prisma.supplierOrder.findMany({ where, orderBy: { createdAt: "desc" }, skip: (q.page - 1) * q.take, take: q.take, include: { supplier: { select: { name: true, integration: true } } } }),
+    prisma.supplierOrder.findMany({ where, orderBy: { createdAt: "desc" }, skip: (q.page - 1) * q.take, take: q.take, include: { supplier: { select: { name: true, integration: true } }, shipments: { orderBy: { createdAt: "asc" } } } }),
     prisma.supplierOrder.count({ where }),
   ]);
   res.json(ser({ total, page: q.page, take: q.take, items: rows }));

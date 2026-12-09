@@ -22,16 +22,17 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function api<T>(path: string, init: { method?: string; body?: unknown; file?: Blob } = {}): Promise<T> {
   const headers: Record<string, string> = { "X-Currency": currency };
   if (init.body !== undefined) headers["Content-Type"] = "application/json";
+  if (init.file) headers["Content-Type"] = "application/octet-stream"; // a whole file, sent as it is rather than wrapped in JSON
   const token = signedIn ? await authToken().catch(() => null) : null;
   if (token) headers["Authorization"] = `Bearer ${token}`;
   const res = await fetch(`/api/v1${path}`, {
     method: init.method ?? "GET",
     headers,
     credentials: "include",
-    ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+    ...(init.file ? { body: init.file } : init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
   });
   if (res.status === 204) return undefined as T;
   const data: unknown = await res.json().catch(() => null);

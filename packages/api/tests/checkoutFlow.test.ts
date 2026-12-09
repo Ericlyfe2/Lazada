@@ -186,6 +186,9 @@ describe("a valid, multi-shop checkout", () => {
     const loser = x.status === 409 ? x : y;
     expect(loser.body.error.code).toMatch(/INSUFFICIENT_STOCK|CART_/);
     expect((await prisma.productVariant.findFirstOrThrow({ where: { productId: lastOne } })).stock).toBe(0);
+    // Whoever lost the race still has the sold-out item in their cart; clear it so later tests
+    // (which share these shoppers) do not depend on who happened to win.
+    await prisma.cartItem.deleteMany({ where: { variant: { productId: lastOne } } });
   });
 });
 

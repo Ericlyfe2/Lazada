@@ -76,6 +76,8 @@ export interface AdapterContext {
   fetchImpl?: typeof fetch | undefined;
   /** Test hook: replaces DNS for the SSRF guard. */
   resolve?: ((host: string) => Promise<string[]>) | undefined;
+  /** The file an admin uploaded for a feed supplier, if any (read lazily, only feed adapters call it). */
+  loadUpload?: (() => Promise<{ format: "csv" | "json" | "xml"; text: string } | null>) | undefined;
   now: Date;
 }
 

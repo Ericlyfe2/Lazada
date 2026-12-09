@@ -32,6 +32,15 @@ export function useSend() {
   });
 }
 
+/** Sends one file as the request body (a supplier feed). */
+export function useUpload() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { path: string; file: File }) => api<{ filename: string; products: number; format: string }>(`/admin/sourcing${v.path}`, { method: "PUT", file: v.file }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin"] }),
+  });
+}
+
 /** Runs an action and shows its outcome (or the server's reason) next to the button. */
 export function useAction() {
   const send = useSend();
