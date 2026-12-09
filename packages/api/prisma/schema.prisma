@@ -157,6 +157,8 @@ model Seller {
   address       String?
   returnPolicy  String?      @map("return_policy")
   statusReason  String?      @map("status_reason") // why it was rejected or suspended
+  /// The marketplace's own shop for sourced products. It has no owner account, so no seller can ever reach it.
+  isPlatform    Boolean      @default(false) @map("is_platform")
 
   @@map("sellers")
 }
@@ -190,6 +192,8 @@ model Product {
   freeShipping   Boolean          @default(false) @map("free_shipping")
   coinEligible   Boolean          @default(false) @map("coin_eligible")
   status         ProductStatus    @default(ACTIVE)
+  source         ProductSource    @default(SELLER)
+  brand          String?
   createdAt      DateTime         @default(now()) @map("created_at")
   seller         Seller           @relation(fields: [sellerId], references: [id])
   category       Category         @relation(fields: [categoryId], references: [id])
@@ -612,4 +616,355 @@ model FlashcoinOutput {
   @@unique([txid, vout])
   @@index([address])
   @@map("flashcoin_outputs")
+}
+
+enum ProductSource {
+  SELLER
+  SOURCED
+}
+
+enum SupplierKind {
+  GHANAIAN
+  INTERNATIONAL
+}
+
+enum SupplierIntegration {
+  CSV_FEED
+  JSON_FEED
+  CJ_DROPSHIPPING
+  SHOPIFY
+  WOOCOMMERCE
+  DAWUROBO
+  MANUAL
+}
+
+enum SupplierConnection {
+  DRAFT
+  AWAITING_CREDENTIALS
+  CONNECTED
+  ERROR
+  DISCONNECTED
+}
+
+enum SupplierVerification {
+  UNVERIFIED
+  VERIFIED
+  SUSPENDED
+}
+
+enum SupplierProductStatus {
+  DISCOVERED
+  IMPORT_PENDING
+  IMPORTING
+  IMPORTED
+  NEEDS_REVIEW
+  APPROVED
+  PUBLISHED
+  OUT_OF_STOCK
+  PRICE_REVIEW
+  SUPPLIER_UNAVAILABLE
+  SUSPENDED
+  ARCHIVED
+  IMPORT_FAILED
+}
+
+enum SyncJobKind {
+  HEALTH_CHECK
+  DISCOVER
+  IMPORT
+  STOCK_SYNC
+}
+
+enum SyncJobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+enum SupplierOrderStatus {
+  PENDING
+  SUBMITTED
+  CONFIRMED
+  REJECTED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  FAILED
+}
+
+/// A connected source of products. Credentials are stored encrypted and never returned by any endpoint.
+model Supplier {
+  id               String                @id @default(uuid())
+  name             String
+  businessName     String?               @map("business_name")
+  kind             SupplierKind
+  country          String
+  city             String?
+  address          String?
+  category         String?
+  contactName      String?               @map("contact_name")
+  email            String?
+  phone            String?
+  website          String?
+  integration      SupplierIntegration
+  endpointUrl      String?               @map("endpoint_url")
+  authType         String?               @map("auth_type")
+  credentialsEnc   String?               @map("credentials_enc")
+  credentialsHint  String?               @map("credentials_hint")
+  connection       SupplierConnection    @default(DRAFT)
+  verification     SupplierVerification  @default(UNVERIFIED)
+  currencies       String[]
+  destinations     String[]
+  agreementStatus  String?               @map("agreement_status")
+  notes            String?
+  paused           Boolean               @default(false)
+  autoPublish      Boolean               @default(false) @map("auto_publish")
+  autoFulfil       Boolean               @default(false) @map("auto_fulfil")
+  settings         Json                  @default("{}")
+  lastHealthAt     DateTime?             @map("last_health_at")
+  lastHealthOk     Boolean?              @map("last_health_ok")
+  lastHealthDetail String?               @map("last_health_detail")
+  lastDiscoveredAt DateTime?             @map("last_discovered_at")
+  createdAt        DateTime              @default(now()) @map("created_at")
+  updatedAt        DateTime              @default(now()) @updatedAt @map("updated_at")
+  products         SupplierProduct[]
+  jobs             SupplierSyncJob[]
+  categoryMaps     SupplierCategoryMap[]
+  orders           SupplierOrder[]
+
+  @@index([kind, connection])
+  @@map("suppliers")
+}
+
+/// What one supplier lists. Never shown to customers; the retail Product is a separate record.
+model SupplierProduct {
+  id            String                @id @default(uuid())
+  supplierId    String                @map("supplier_id")
+  externalId    String                @map("external_id")
+  externalSku   String?               @map("external_sku")
+  title         String
+  description   String                @default("")
+  brand         String?
+  barcode       String?
+  categoryPath  String?               @map("category_path")
+  sourceUrl     String?               @map("source_url")
+  currency      String
+  images        Json                  @default("[]")
+  attributes    Json                  @default("{}")
+  raw           Json?
+  contentHash   String                @map("content_hash")
+  status        SupplierProductStatus @default(DISCOVERED)
+  statusReason  String?               @map("status_reason")
+  productId     String?               @map("product_id")
+  originCountry String?               @map("origin_country")
+  shipDaysMin   Int?                  @map("ship_days_min")
+  shipDaysMax   Int?                  @map("ship_days_max")
+  lastSyncedAt  DateTime              @default(now()) @map("last_synced_at")
+  createdAt     DateTime              @default(now()) @map("created_at")
+  updatedAt     DateTime              @default(now()) @updatedAt @map("updated_at")
+  supplier      Supplier              @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  variants      SupplierVariant[]
+  duplicates    SupplierDuplicate[]
+
+  @@unique([supplierId, externalId])
+  @@index([supplierId, status])
+  @@index([status])
+  @@index([productId])
+  @@index([barcode])
+  @@map("supplier_products")
+}
+
+model SupplierVariant {
+  id                String          @id @default(uuid())
+  supplierProductId String          @map("supplier_product_id")
+  externalId        String          @map("external_id")
+  sku               String?
+  barcode           String?
+  name              String
+  attributes        Json            @default("{}")
+  costMinor         BigInt          @map("cost_minor") // supplier price in 1/100 of the supplier currency
+  currency          String
+  stock             Int?
+  stockAt           DateTime?       @map("stock_at")
+  weightGrams       Int?            @map("weight_grams")
+  imageUrl          String?         @map("image_url")
+  updatedAt         DateTime        @default(now()) @updatedAt @map("updated_at")
+  supplierProduct   SupplierProduct @relation(fields: [supplierProductId], references: [id], onDelete: Cascade)
+  offers            SupplierOffer[]
+
+  @@unique([supplierProductId, externalId])
+  @@index([barcode])
+  @@map("supplier_variants")
+}
+
+/// A supplier's current offer for one Lazaada product variant. One variant may have several offers.
+model SupplierOffer {
+  id                String              @id @default(uuid())
+  supplierVariantId String              @map("supplier_variant_id")
+  productVariantId  String              @map("product_variant_id")
+  priority          Int                 @default(0)
+  active            Boolean             @default(true)
+  shippingMinor     BigInt?             @map("shipping_minor") // GHS, only when a real quote exists
+  shipDaysMin       Int?                @map("ship_days_min")
+  shipDaysMax       Int?                @map("ship_days_max")
+  landedMinor       BigInt?             @map("landed_minor")
+  retailMinor       BigInt?             @map("retail_minor")
+  marginBps         Int?                @map("margin_bps")
+  verifiedAt        DateTime?           @map("verified_at")
+  updatedAt         DateTime            @default(now()) @updatedAt @map("updated_at")
+  supplierVariant   SupplierVariant     @relation(fields: [supplierVariantId], references: [id], onDelete: Cascade)
+  calcs             SupplierPriceCalc[]
+
+  @@unique([supplierVariantId, productVariantId])
+  @@index([productVariantId, active])
+  @@map("supplier_offers")
+}
+
+/// Append-only record of every price calculation, so a retail price can always be explained.
+model SupplierPriceCalc {
+  id          String        @id @default(uuid())
+  offerId     String        @map("offer_id")
+  costMinor   BigInt        @map("cost_minor")
+  currency    String
+  fxScaled    BigInt        @map("fx_scaled") // GHS per 1 unit of currency x 1e8
+  fxSource    String        @map("fx_source")
+  fxAt        DateTime      @map("fx_at")
+  landedMinor BigInt        @map("landed_minor")
+  retailMinor BigInt        @map("retail_minor")
+  profitMinor BigInt        @map("profit_minor")
+  marginBps   Int           @map("margin_bps")
+  rule        Json
+  outcome     String // OK | BELOW_MARGIN | NO_FX | STALE_FX
+  createdAt   DateTime      @default(now()) @map("created_at")
+  offer       SupplierOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+
+  @@index([offerId, createdAt(sort: Desc)])
+  @@map("supplier_price_calcs")
+}
+
+/// GHS per one unit of a supplier currency (USD, EUR, CNY...), with where and when it came from.
+model SupplierFxRate {
+  id         BigInt   @id @default(autoincrement())
+  currency   String
+  rateScaled BigInt   @map("rate_scaled")
+  source     String
+  fetchedAt  DateTime @default(now()) @map("fetched_at")
+
+  @@index([currency, fetchedAt(sort: Desc)])
+  @@map("supplier_fx_rates")
+}
+
+model SupplierCategoryMap {
+  id               String   @id @default(uuid())
+  supplierId       String   @map("supplier_id")
+  externalCategory String   @map("external_category")
+  categoryId       String   @map("category_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+  supplier         Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+
+  @@unique([supplierId, externalCategory])
+  @@map("supplier_category_maps")
+}
+
+/// A possible match between a supplier listing and an existing Lazaada product, waiting for a person.
+model SupplierDuplicate {
+  id                 String          @id @default(uuid())
+  supplierProductId  String          @map("supplier_product_id")
+  candidateProductId String          @map("candidate_product_id")
+  confidence         String // EXACT | LIKELY | POSSIBLE
+  score              Int
+  reason             String
+  state              String          @default("PENDING") // PENDING | MERGED | KEPT_SEPARATE | EXCLUDED
+  createdAt          DateTime        @default(now()) @map("created_at")
+  supplierProduct    SupplierProduct @relation(fields: [supplierProductId], references: [id], onDelete: Cascade)
+
+  @@unique([supplierProductId, candidateProductId])
+  @@index([state])
+  @@map("supplier_duplicates")
+}
+
+/// A unit of background work. Rows are claimed with a lease, so a crashed worker's job is picked up again.
+model SupplierSyncJob {
+  id              String        @id @default(uuid())
+  supplierId      String?       @map("supplier_id")
+  kind            SyncJobKind
+  status          SyncJobStatus @default(QUEUED)
+  params          Json          @default("{}")
+  cursor          Json?
+  done            Int           @default(0)
+  failed          Int           @default(0)
+  total           Int?
+  attempts        Int           @default(0)
+  maxAttempts     Int           @default(3) @map("max_attempts")
+  runAfter        DateTime      @default(now()) @map("run_after")
+  lockedAt        DateTime?     @map("locked_at")
+  startedAt       DateTime?     @map("started_at")
+  finishedAt      DateTime?     @map("finished_at")
+  error           String?
+  cancelRequested Boolean       @default(false) @map("cancel_requested")
+  createdById     String?       @map("created_by_id")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  supplier        Supplier?     @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+
+  @@index([status, runAfter])
+  @@index([supplierId, kind, status])
+  @@map("supplier_sync_jobs")
+}
+
+/// Integration log: one row per notable thing that happened to a supplier or one of its products.
+model SupplierSyncEvent {
+  id                String   @id @default(uuid())
+  jobId             String?  @map("job_id")
+  supplierId        String?  @map("supplier_id")
+  supplierProductId String?  @map("supplier_product_id")
+  level             String // INFO | WARN | ERROR
+  kind              String
+  message           String
+  data              Json?
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  @@index([supplierId, createdAt(sort: Desc)])
+  @@index([level, createdAt(sort: Desc)])
+  @@map("supplier_sync_events")
+}
+
+/// What was bought from a supplier to fill a customer order. One row per (order, supplier): the key makes a
+/// second submission impossible.
+model SupplierOrder {
+  id                String              @id @default(uuid())
+  orderId           String              @map("order_id")
+  supplierId        String              @map("supplier_id")
+  status            SupplierOrderStatus @default(PENDING)
+  manual            Boolean             @default(true)
+  items             Json
+  costMinor         BigInt?             @map("cost_minor")
+  currency          String?
+  externalOrderId   String?             @map("external_order_id")
+  trackingNumber    String?             @map("tracking_number")
+  carrier           String?
+  trackingUrl       String?             @map("tracking_url")
+  rejectionReason   String?             @map("rejection_reason")
+  submittedAt       DateTime?           @map("submitted_at")
+  confirmedAt       DateTime?           @map("confirmed_at")
+  shippedAt         DateTime?           @map("shipped_at")
+  deliveredAt       DateTime?           @map("delivered_at")
+  estimatedDelivery DateTime?           @map("estimated_delivery")
+  createdAt         DateTime            @default(now()) @map("created_at")
+  updatedAt         DateTime            @default(now()) @updatedAt @map("updated_at")
+  supplier          Supplier            @relation(fields: [supplierId], references: [id])
+
+  @@unique([orderId, supplierId])
+  @@index([status])
+  @@map("supplier_orders")
+}
+
+/// Global sourcing settings (pricing rules, publishing policy, freshness, the global pause), one JSON value per key.
+model SourcingSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("sourcing_settings")
 }

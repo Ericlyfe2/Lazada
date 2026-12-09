@@ -6,6 +6,7 @@ import { runPaymentsMaintenance } from "../../jobs/paymentsMaintenance.js";
 import { generateProducts, rng } from "../../db/catalog.js";
 import { bumpFeedVersion } from "../../db/redis.js";
 import { prisma } from "../../db/prisma.js";
+import { runDueJobs, scheduleDueJobs } from "../sourcing/jobs.js";
 
 function safeEqual(a: string, b: string): boolean {
   const x = Buffer.from(a);
@@ -44,4 +45,11 @@ export const newArrivalsHandler: RequestHandler = async (req, res) => {
 export const paymentsMaintenanceHandler: RequestHandler = async (req, res) => {
   assertCron(req);
   res.json({ ok: true, ...(await runPaymentsMaintenance()) });
+};
+
+/** Queues the scheduled supplier syncs that are due, then works the job queue for up to ~45 seconds. Safe to call as often as wanted. */
+export const sourcingHandler: RequestHandler = async (req, res) => {
+  assertCron(req);
+  const queued = await scheduleDueJobs(new Date());
+  res.json({ ok: true, queued, ...(await runDueJobs({ budgetMs: 45_000 })) });
 };

@@ -13,6 +13,11 @@ const GROUPS: [title: string, sections: Section[]][] = [
   ["Sales", [["orders", "Orders", "orders:view"]]],
   ["Money", [["payments", "Payments", "payments:view"], ["finance", "Finance", "finance:view"], ["payouts", "Payouts", "payouts:view"], ["fx", "FX rates", "finance:view"]]],
   ["People", [["users", "Accounts", "customers:view"]]],
+  ["Sourcing", [
+    ["sourcing", "Sourcing overview", "sourcing:view"], ["sourcing/suppliers", "Suppliers", "sourcing:view"], ["sourcing/catalogue", "Catalogue and imports", "sourcing:view"],
+    ["sourcing/review", "Mapping and duplicates", "sourcing:view"], ["sourcing/pricing", "Pricing and rates", "sourcing:view"], ["sourcing/stock", "Stock sync", "sourcing:view"],
+    ["sourcing/orders", "Supplier orders", "sourcing:view"], ["sourcing/jobs", "Jobs and logs", "sourcing:view"], ["sourcing/settings", "Sourcing settings", "sourcing:view"],
+  ]],
 ];
 const SECTIONS = GROUPS.flatMap(([, sections]) => sections);
 
@@ -28,7 +33,7 @@ function Sections({ role, onPick }: { role: AdminRole | null | undefined; onPick
             <ul>
               {visible.map(([to, label], i) => (
                 <li key={to} className="admin-nav-item" style={{ "--i": i } as CSSProperties}>
-                  <NavLink to={`/admin/${to}`} onClick={onPick} className={({ isActive }) => `admin-nav-link t-body block rounded-card px-3 py-2 md:py-1.5 ${isActive ? "is-active font-semibold text-pink" : "text-ink-600"}`}>{label}</NavLink>
+                  <NavLink to={`/admin/${to}`} end={to === "sourcing"} onClick={onPick} className={({ isActive }) => `admin-nav-link t-body block rounded-card px-3 py-2 md:py-1.5 ${isActive ? "is-active font-semibold text-pink" : "text-ink-600"}`}>{label}</NavLink>
                 </li>
               ))}
             </ul>

@@ -15,6 +15,10 @@
     {
       "path": "/api/v1/internal/payments-maintenance",
       "schedule": "30 6 * * *"
+    },
+    {
+      "path": "/api/v1/internal/sourcing",
+      "schedule": "0 7 * * *"
     }
   ],
   "rewrites": [

@@ -5,7 +5,7 @@ const env = { NEON_AUTH_BASE_URL: "http://localhost:9998/neondb/auth" };
 // Spec files run in parallel and sign in dozens of accounts a minute from one address, which the API's per-address
 // limits (correctly) refuse. The limits themselves are covered by the API tests, so the browser suite's own API skips them.
 // FLASH_P2P_PROBE=off: browser tests must not open sockets to the public Flashcoin network.
-const apiEnv = { ...env, RATE_LIMIT_OFF: "1", FLASH_P2P_PROBE: "off" };
+const apiEnv = { ...env, RATE_LIMIT_OFF: "1", FLASH_P2P_PROBE: "off", SUPPLIER_CREDENTIAL_KEY: "browser-test-credential-key-0123" };
 
 export default defineConfig({
   testDir: "./e2e",

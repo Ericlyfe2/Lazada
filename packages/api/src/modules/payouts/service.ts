@@ -72,7 +72,7 @@ export async function earnings(sellerId: string): Promise<Earnings> {
 export const signed = (minor: bigint): string => (minor < 0n ? `-${dec(-minor)}` : dec(minor));
 
 export async function owedByShop(): Promise<PayoutOwed[]> {
-  const sellers = await prisma.seller.findMany({ where: { shipments: { some: { reversalPayoutId: null } } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+  const sellers = await prisma.seller.findMany({ where: { isPlatform: false, shipments: { some: { reversalPayoutId: null } } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
   const rows = [];
   for (const s of sellers) {
     const b = await balance(prisma, s.id);
@@ -86,6 +86,8 @@ export async function recordPayout(sellerId: string, amount: string, reference: 
   return prisma.$transaction(async (tx) => {
     // one payout per shop at a time, so nothing is paid twice
     await tx.$queryRaw`SELECT id FROM sellers WHERE id = ${sellerId} FOR UPDATE`;
+    // Lazaada's own shop keeps its sales, so there is nobody to pay
+    if ((await tx.seller.findUnique({ where: { id: sellerId }, select: { isPlatform: true } }))?.isPlatform) throw new AppError(409, "PLATFORM_SHOP", "This is Lazaada's own shop; there is nobody to pay");
     const b = await balance(tx, sellerId);
     if (b.owedMinor <= 0n) throw new AppError(409, "NOTHING_DUE", "Nothing is owed to this shop");
     if (dec(b.owedMinor) !== amount) throw new AppError(409, "AMOUNT_CHANGED", `This shop is now owed ${dec(b.owedMinor)}; reload and check`);

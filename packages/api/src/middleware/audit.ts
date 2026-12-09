@@ -44,6 +44,15 @@ async function previous(req: Request): Promise<Prisma.InputJsonObject | null> {
   return sent.length ? (Object.fromEntries(sent.map((key) => [key, row[key]])) as Prisma.InputJsonObject) : null;
 }
 
+const SECRET_FIELD = /secret|token|password|passcode|api_?key|consumer_?key|credential|authorization/i;
+
+/** Never write a credential into the audit trail: anything that looks like a secret is replaced before it is stored. */
+export function redactSecrets(v: unknown, depth = 0): unknown {
+  if (depth > 5 || v === null || typeof v !== "object") return v;
+  if (Array.isArray(v)) return v.map((x) => redactSecrets(x, depth + 1));
+  return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, SECRET_FIELD.test(k) ? "[redacted]" : redactSecrets(x, depth + 1)]));
+}
+
 /** Logs every admin change. The row is written first, so nothing can change without one. */
 export const auditAdmin: RequestHandler = async (req, res, next) => {
   if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return next();
@@ -58,7 +67,7 @@ export const auditAdmin: RequestHandler = async (req, res, next) => {
       action: `${req.method} ${req.path}`,
       entityType: type,
       entityId,
-      ...(req.body ? { changes: req.body } : {}),
+      ...(req.body ? { changes: redactSecrets(req.body) as Prisma.InputJsonValue } : {}),
       ...(before ? { before } : {}),
     },
   });
