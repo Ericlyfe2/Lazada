@@ -102,7 +102,28 @@ ordersRouter.post("/orders", rateLimit(30, 60_000), async (req, res) => {
 
   const subtotal = items.reduce((a, i) => a + i.unitPriceMinor * BigInt(i.qty), 0n);
   const allFree = items.every((i) => i.variant.product.freeShipping);
-  const shipping = allFree && body.shippingMethod === "standard" ? 0n : SHIPPING_MINOR[body.shippingMethod];
+  const sourcedQuote = await (async (): Promise<bigint | null> => {
+    if (items.length === 0 || !items.every((i) => i.variant.product.source === "SOURCED")) return null;
+    const offers = await prisma.supplierOffer.findMany({
+      where: { productVariantId: { in: items.map((i) => i.variantId) }, active: true },
+      orderBy: { priority: "asc" },
+      select: { productVariantId: true, shippingMinor: true },
+    });
+    const byVariant = new Map<string, bigint | null>();
+    for (const o of offers) if (!byVariant.has(o.productVariantId)) byVariant.set(o.productVariantId, o.shippingMinor);
+    let sum = 0n;
+    for (const i of items) {
+      const q = byVariant.get(i.variantId);
+      if (q === null || q === undefined) return null;
+      sum += q * BigInt(i.qty);
+    }
+    return sum;
+  })();
+  const EXPRESS_UPLIFT = SHIPPING_MINOR.express - SHIPPING_MINOR.standard;
+  let shipping: bigint;
+  if (allFree && body.shippingMethod === "standard") shipping = 0n;
+  else if (sourcedQuote !== null) shipping = body.shippingMethod === "standard" ? sourcedQuote : sourcedQuote + EXPRESS_UPLIFT;
+  else shipping = SHIPPING_MINOR[body.shippingMethod];
   const ctx = req.currency;
   // Freeze the rate used right now onto the order.
   const frozen = ctx.code === "GHS" ? RATE_SCALE : ctx.rateScaled;

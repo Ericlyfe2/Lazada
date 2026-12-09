@@ -4,6 +4,8 @@ import { AppError } from "../../lib/errors.js";
 import { prisma } from "../../db/prisma.js";
 import { bumpFeedVersion } from "../../db/redis.js";
 import { resolveCategory } from "./categories.js";
+import { buildContext } from "./context.js";
+import { getAdapter } from "./registry.js";
 import { compare } from "./dedupe.js";
 import { logEvent } from "./events.js";
 import { getFx } from "./fx.js";
@@ -69,6 +71,24 @@ export async function ingestProduct(supplier: Pick<Supplier, "id" | "kind">, raw
   return { outcome: existing.contentHash === p.contentHash ? "UNCHANGED" : "UPDATED", supplierProductId: sp.id };
 }
 
+/** Best-effort shipping quote (GHS minor) for one supplier variant. Returns null when the adapter cannot or does not quote. */
+async function quoteShippingMinor(supplier: Supplier, variantExternalId: string, qty: number, currency: string, now: Date): Promise<bigint | null> {
+  let adapter;
+  try { adapter = getAdapter(supplier.integration); } catch { return null; }
+  if (!adapter?.capabilities?.shippingQuote || !adapter.quoteShipping) return null;
+  const ctx = buildContext(supplier, now);
+  try {
+    const q = await adapter.quoteShipping(ctx, variantExternalId, qty, "GH");
+    if (!q || q.amount <= 0n) return null;
+    if (q.currency === "GHS") return q.amount;
+    const ofx = await getFx(q.currency);
+    if (!ofx || ofx.scaled <= 0n) return null;
+    return (q.amount * ofx.scaled + 50_000_000n) / 100_000_000n;
+  } catch {
+    return null;
+  }
+}
+
 export interface ImportResult { supplierProductId: string; status: SupplierProductStatus; productId: string | null; reason?: string }
 
 async function setStatus(id: string, status: SupplierProductStatus, reason: string | null, extra: Prisma.SupplierProductUncheckedUpdateInput = {}): Promise<void> {
@@ -123,7 +143,10 @@ export async function importProduct(supplierProductId: string, opts: { publish: 
   // Price every variant before anything is created.
   const fx = await getFx(sp.currency);
   const rule = supplierRule(settings, sp.supplier.settings);
-  const priced = sp.variants.map((v) => ({ v, r: priceOffer({ costMinor: v.costMinor, currency: sp.currency, fxScaled: fx?.scaled ?? null, fxAt: fx?.at ?? null, now }, rule) }));
+  // Real shipping quotes from the supplier (best-effort; null means "use the estimate").
+  const quotes = new Map<string, bigint | null>();
+  await Promise.all(sp.variants.map(async (v) => { quotes.set(v.externalId, await quoteShippingMinor(sp.supplier, v.externalId, 1, sp.currency, now)); }));
+  const priced = sp.variants.map((v) => ({ v, r: priceOffer({ costMinor: v.costMinor, currency: sp.currency, fxScaled: fx?.scaled ?? null, fxAt: fx?.at ?? null, shippingMinor: quotes.get(v.externalId) ?? null, now }, rule) }));
   const good = priced.filter((x) => x.r.outcome === "OK");
   if (good.length === 0) {
     const why = priced[0]?.r.outcome ?? "INVALID";
@@ -149,7 +172,7 @@ export async function importProduct(supplierProductId: string, opts: { publish: 
         data: { productId: created.id, name: x.v.name, sku: `SRC-${short()}-${short()}`.toUpperCase(), priceDeltaMinor: x.r.retailMinor! - base, stock: sellableStock(x.v.stock, x.v.stockAt, now, settings) },
       });
       const offer = await tx.supplierOffer.create({
-        data: { supplierVariantId: x.v.id, productVariantId: pv.id, priority: 0, active: true, shipDaysMin: sp.shipDaysMin, shipDaysMax: sp.shipDaysMax, landedMinor: x.r.landedMinor, retailMinor: x.r.retailMinor, marginBps: x.r.marginBps, verifiedAt: now },
+        data: { supplierVariantId: x.v.id, productVariantId: pv.id, priority: 0, active: true, shipDaysMin: sp.shipDaysMin, shipDaysMax: sp.shipDaysMax, shippingMinor: x.r.shippingMinor, landedMinor: x.r.landedMinor, retailMinor: x.r.retailMinor, marginBps: x.r.marginBps, verifiedAt: now },
       });
       await tx.supplierPriceCalc.create({
         data: { offerId: offer.id, costMinor: x.v.costMinor, currency: sp.currency, fxScaled: x.r.fxScaled ?? 0n, fxSource: fx?.source ?? "none", fxAt: x.r.fxAt ?? now, landedMinor: x.r.landedMinor, retailMinor: x.r.retailMinor!, profitMinor: x.r.profitMinor ?? 0n, marginBps: x.r.marginBps ?? 0, rule: rule as unknown as Prisma.InputJsonValue, outcome: x.r.outcome },
@@ -183,7 +206,7 @@ export async function applyPricingAndStock(supplierProductId: string, opts: { no
 
   const retailByPv = new Map<string, bigint>();
   const stockByPv = new Map<string, number>(pvs.map((p) => [p.id, 0]));
-  const updates: { offerId: string; res: ReturnType<typeof priceOffer>; cost: bigint; currency: string; fxSource: string }[] = [];
+  const updates: { offerId: string; res: ReturnType<typeof priceOffer>; cost: bigint; currency: string; fxSource: string; shipInput: bigint | null }[] = [];
   let held: string | null = null;
   let priceTrouble: string | null = null;
 
@@ -192,7 +215,9 @@ export async function applyPricingAndStock(supplierProductId: string, opts: { no
     const off = !o.active || sv.supplierProduct.supplier.paused || sv.supplierProduct.supplier.verification === "SUSPENDED" || ["SUPPLIER_UNAVAILABLE", "SUSPENDED", "ARCHIVED"].includes(sv.supplierProduct.status);
     if (!off) stockByPv.set(o.productVariantId, (stockByPv.get(o.productVariantId) ?? 0) + sellableStock(sv.stock, sv.stockAt, now, settings));
     const ofx = sv.supplierProduct.id === sp.id ? fx : await getFx(sv.currency);
-    const res = priceOffer({ costMinor: sv.costMinor, currency: sv.currency, fxScaled: ofx?.scaled ?? null, fxAt: ofx?.at ?? null, shippingMinor: o.shippingMinor, now }, rule);
+    const quotedShip = await quoteShippingMinor(sv.supplierProduct.supplier, sv.externalId, 1, sv.currency, now);
+    const shipInput = quotedShip ?? o.shippingMinor;
+    const res = priceOffer({ costMinor: sv.costMinor, currency: sv.currency, fxScaled: ofx?.scaled ?? null, fxAt: ofx?.at ?? null, shippingMinor: shipInput, now }, rule);
     if (res.outcome !== "OK" || res.retailMinor === null) {
       priceTrouble = res.outcome === "NO_FX" ? `No exchange rate for ${sv.currency}` : res.outcome === "STALE_FX" ? `The ${sv.currency} exchange rate is stale` : "The price rule cannot reach the minimum margin";
       if (o.retailMinor !== null && !off) retailByPv.set(o.productVariantId, o.retailMinor > (retailByPv.get(o.productVariantId) ?? 0n) ? o.retailMinor : (retailByPv.get(o.productVariantId) ?? 0n));
@@ -206,14 +231,14 @@ export async function applyPricingAndStock(supplierProductId: string, opts: { no
         continue;
       }
     }
-    updates.push({ offerId: o.id, res, cost: sv.costMinor, currency: sv.currency, fxSource: ofx?.source ?? "none" });
+    updates.push({ offerId: o.id, res, cost: sv.costMinor, currency: sv.currency, fxSource: ofx?.source ?? "none", shipInput });
     if (!off) retailByPv.set(o.productVariantId, res.retailMinor > (retailByPv.get(o.productVariantId) ?? 0n) ? res.retailMinor : (retailByPv.get(o.productVariantId) ?? 0n));
   }
 
   await prisma.$transaction(async (tx) => {
     for (const u of updates) {
       const cur = await tx.supplierOffer.findUnique({ where: { id: u.offerId }, select: { retailMinor: true, landedMinor: true } });
-      await tx.supplierOffer.update({ where: { id: u.offerId }, data: { landedMinor: u.res.landedMinor, retailMinor: u.res.retailMinor, marginBps: u.res.marginBps, verifiedAt: now } });
+      await tx.supplierOffer.update({ where: { id: u.offerId }, data: { shippingMinor: u.shipInput, landedMinor: u.res.landedMinor, retailMinor: u.res.retailMinor, marginBps: u.res.marginBps, verifiedAt: now } });
       if (cur?.retailMinor !== u.res.retailMinor || cur?.landedMinor !== u.res.landedMinor) {
         await tx.supplierPriceCalc.create({ data: { offerId: u.offerId, costMinor: u.cost, currency: u.currency, fxScaled: u.res.fxScaled ?? 0n, fxSource: u.fxSource, fxAt: u.res.fxAt ?? now, landedMinor: u.res.landedMinor, retailMinor: u.res.retailMinor!, profitMinor: u.res.profitMinor ?? 0n, marginBps: u.res.marginBps ?? 0, rule: rule as unknown as Prisma.InputJsonValue, outcome: u.res.outcome } });
       }
@@ -267,7 +292,7 @@ export async function mergeIntoProduct(supplierProductId: string, candidateProdu
   }
   if (unmatched.length) throw new AppError(422, "VARIANTS_UNMATCHED", `Match these variants by hand: ${unmatched.join(", ")}`);
   await prisma.$transaction(async (tx) => {
-    for (const p of pairs) await tx.supplierOffer.create({ data: { supplierVariantId: p.svId, productVariantId: p.pvId, priority: 1, active: true } });
+    for (const p of pairs) await tx.supplierOffer.create({ data: { supplierVariantId: p.svId, productVariantId: p.pvId, priority: 1, active: true, shippingMinor: null } });
     await tx.supplierProduct.update({ where: { id: sp.id }, data: { productId: target.id, status: "IMPORTED", statusReason: null } });
     await tx.supplierDuplicate.updateMany({ where: { supplierProductId: sp.id, candidateProductId: target.id }, data: { state: "MERGED" } });
     await tx.supplierDuplicate.updateMany({ where: { supplierProductId: sp.id, state: "PENDING", NOT: { candidateProductId: target.id } }, data: { state: "EXCLUDED" } });

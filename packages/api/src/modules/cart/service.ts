@@ -103,8 +103,32 @@ export async function buildCartPayload(cartId: string, ctx: RateContext & { stal
     groups.set(p.sellerId, group);
   });
   const allFree = items.length > 0 && items.every((i) => i.variant.product.freeShipping);
+  // Real shipping quotes for sourced products: when every line is sourced and every variant has a real quoted shipping
+  // cost on an active supplier offer, use the sum of those quotes instead of the flat SHIPPING_MINOR constant.
+  const sourcedQuote = await (async (): Promise<bigint | null> => {
+    if (items.length === 0) return null;
+    if (!items.every((i) => i.variant.product.source === "SOURCED")) return null;
+    const offers = await prisma.supplierOffer.findMany({
+      where: { productVariantId: { in: items.map((i) => i.variantId) }, active: true },
+      orderBy: { priority: "asc" },
+      select: { productVariantId: true, shippingMinor: true },
+    });
+    const byVariant = new Map<string, bigint | null>();
+    for (const o of offers) if (!byVariant.has(o.productVariantId)) byVariant.set(o.productVariantId, o.shippingMinor);
+    let sum = 0n;
+    for (const i of items) {
+      const q = byVariant.get(i.variantId);
+      if (q === null || q === undefined) return null;
+      sum += q * BigInt(i.qty);
+    }
+    return sum;
+  })();
+  const EXPRESS_UPLIFT = SHIPPING_MINOR.express - SHIPPING_MINOR.standard;
   const shippingOptions = ((["standard", "express"] as const)).map((method: ShippingMethod) => {
-    const shipBase = method === "standard" && allFree ? 0n : SHIPPING_MINOR[method];
+    let shipBase: bigint;
+    if (method === "standard" && allFree) shipBase = 0n;
+    else if (sourcedQuote !== null) shipBase = method === "standard" ? sourcedQuote : sourcedQuote + EXPRESS_UPLIFT;
+    else shipBase = SHIPPING_MINOR[method];
     const conv = convertCart([...baseLines, shipBase], ctx.rateScaled);
     const shipDisp = ctx.code === "GHS" ? shipBase : (conv.lines[baseLines.length] ?? 0n);
     const totalBase = baseTotal + shipBase;
