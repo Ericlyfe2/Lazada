@@ -54,7 +54,7 @@ export function AdminProducts() {
           </select>
         </div>
         {create.isError ? <p role="alert" className="t-meta text-mall">{create.error.message}</p> : null}
-        <button type="submit" disabled={create.isPending || !canSubmit} className="rounded-pill bg-pink px-5 py-2 t-body font-semibold text-white disabled:opacity-60">Add product</button>
+        <button type="submit" disabled={create.isPending || !canSubmit} className="admin-btn rounded-pill bg-pink px-5 py-2 t-body font-semibold text-white disabled:opacity-60">Add product</button>
       </form>
 
       <input aria-label="Filter products" placeholder="Filter by title…" value={q} onChange={(e) => setQ(e.target.value)} className={`${inputCls} w-full bg-surface`} />

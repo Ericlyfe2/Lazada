@@ -65,7 +65,7 @@ export function AdminLayout() {
     <div className="admin-ui pb-4">
       <AdminBackdrop />
       <div className="relative z-10 md:flex md:items-start">
-      <aside className="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-48 shrink-0 overflow-y-auto border-r border-hairline bg-surface/90 md:block">
+      <aside className="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-48 shrink-0 lg:w-56 overflow-y-auto border-r border-hairline bg-surface/90 md:block">
         <Sections role={user.adminRole} />
       </aside>
       <div className="min-w-0 flex-1">

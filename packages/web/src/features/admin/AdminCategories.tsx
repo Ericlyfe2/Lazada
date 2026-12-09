@@ -21,7 +21,7 @@ export function AdminCategories() {
         <label className="t-body">New category
           <input required value={name} onChange={(e) => setName(e.target.value)} className={`${inputCls} mt-1 block`} />
         </label>
-        <button type="submit" disabled={create.isPending} className="rounded-pill bg-pink px-5 py-2 t-body font-semibold text-white">Add category</button>
+        <button type="submit" disabled={create.isPending} className="admin-btn rounded-pill bg-pink px-5 py-2 t-body font-semibold text-white">Add category</button>
         {create.isError ? <p role="alert" className="t-meta w-full text-mall">{create.error.message}</p> : null}
       </form>
       {list.isError ? <ErrorCard onRetry={() => void list.refetch()} /> : null}

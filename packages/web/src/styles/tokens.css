@@ -268,3 +268,16 @@ tr:hover .admin-avatar { transform: rotate(-6deg) scale(1.08); }
   .admin-btn, .admin-switch, .admin-switch::after, .admin-avatar, .admin-stat, .admin-ui .admin-nav-link { transition: none; }
 }
 .admin-ui .admin-count { justify-self: start; }
+
+/* laptop pass: roomier selects, calmer colour pools, matching fields on every admin form */
+.admin-ui .admin-pool-pink { background: radial-gradient(closest-side, rgba(245, 0, 110, 0.2), transparent); }
+.admin-ui .admin-pool-gold { background: radial-gradient(closest-side, rgba(255, 196, 0, 0.26), transparent); }
+.admin-ui .admin-select { padding-left: 10px; padding-right: 24px; text-overflow: ellipsis; }
+.admin-ui .admin-table td:has(.admin-select) { min-width: 136px; }
+.admin-ui input:not([type="checkbox"]):not([type="radio"]):not(.admin-switch), .admin-ui select:not(.admin-select) { border: 1.5px solid #e4d2da; border-radius: 12px; background-color: #fff; transition: border-color 0.2s ease-out, box-shadow 0.2s ease-out; }
+.admin-ui input:not([type="checkbox"]):not([type="radio"]):not(.admin-switch):focus, .admin-ui select:not(.admin-select):focus { outline: none; border-color: var(--brand-pink); box-shadow: 0 0 0 4px rgba(245, 0, 110, 0.14); }
+@media (min-width: 1024px) {
+  .admin-ui .admin-page { padding: 20px 24px; gap: 16px; }
+  .admin-ui .admin-table tbody td { padding: 12px 10px; }
+  .admin-stat-n { font-size: 34px; line-height: 38px; }
+}

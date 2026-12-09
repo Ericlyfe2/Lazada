@@ -8,6 +8,17 @@ import { CurrencyProvider } from "./providers/CurrencyProvider";
 import { QueryProvider } from "./providers/QueryProvider";
 import { router } from "./app/routes";
 
+// A page left open across a deploy still points at script files the new build no longer has.
+// Reload once to pick up the new build; if it happens again straight away, show the error instead.
+window.addEventListener("vite:preloadError", (event) => {
+  const key = "lazaada:chunk-reload";
+  const last = Number(sessionStorage.getItem(key) ?? 0);
+  if (Date.now() - last < 15_000) return;
+  sessionStorage.setItem(key, String(Date.now()));
+  event.preventDefault();
+  window.location.reload();
+});
+
 const root = document.getElementById("root");
 if (!root) throw new Error("#root missing");
 createRoot(root).render(
