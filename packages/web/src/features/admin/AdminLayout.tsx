@@ -58,15 +58,8 @@ export function AdminLayout() {
   const section = pathname.replace(/^\/admin\/?/, "").split("/")[0] ?? "";
   const current = SECTIONS.find(([to]) => to === section);
   // The API refuses these too; this only avoids showing an empty screen and a failed request.
-  if (current && !can(user.adminRole, current[2])) {
-    return (
-      <EmptyState
-        title="Your role cannot open this section."
-        body="Ask a super admin if you need access."
-        action={{ label: "Back to overview", to: "/admin/overview" }}
-      />
-    );
-  }
+  // The message sits inside the admin shell, so the menu is still there to pick somewhere else.
+  const blocked = Boolean(current && !can(user.adminRole, current[2]));
 
   return (
     <div className="admin-ui pb-4">
@@ -84,7 +77,13 @@ export function AdminLayout() {
           <p className="t-meta text-ink-600">{current ? `${current[1]} · ` : ""}{user.adminRole ? ROLE_LABELS[user.adminRole] : "No staff role"}</p>
         </header>
         <div key={section} className="admin-page admin-rise space-y-3 p-2 md:p-4">
-          <Outlet />
+          {blocked ? (
+            <EmptyState
+              title="Your role cannot open this section."
+              body="Ask a super admin if you need access."
+              action={{ label: "Back to overview", to: "/admin/overview" }}
+            />
+          ) : <Outlet />}
         </div>
       </div>
       </div>

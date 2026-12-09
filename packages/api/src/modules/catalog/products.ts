@@ -12,6 +12,11 @@ const toMinor = (s: string) => decimalToMinor(s, "GHS");
 
 const withStock = { variants: { select: { id: true, stock: true } } } as const;
 
+export async function findAdminProduct(id: string): Promise<AdminProduct | null> {
+  const p = await prisma.product.findUnique({ where: { id }, include: withStock });
+  return p ? toAdminProduct(p) : null;
+}
+
 function toAdminProduct(p: Prisma.ProductGetPayload<{ include: typeof withStock }>): AdminProduct {
   return {
     id: p.id,

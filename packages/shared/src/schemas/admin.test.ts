@@ -23,3 +23,10 @@ describe("admin payment filters", () => {
     expect(adminPaymentQuerySchema.safeParse({ from: "2026-12-10", to: "2026-12-01" }).success).toBe(false);
   });
 });
+
+describe("admin payment date range", () => {
+  it("includes the whole of an end day given without a time", () => {
+    const q = adminPaymentQuerySchema.parse({ from: "2026-12-08", to: "2026-12-08" });
+    expect(q.to?.toISOString()).toBe("2026-12-08T23:59:59.999Z");
+  });
+});

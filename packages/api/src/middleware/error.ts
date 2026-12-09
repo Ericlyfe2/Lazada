@@ -10,6 +10,12 @@ export const errorHandler: ErrorRequestHandler = (err: unknown, _req, res, _next
     });
     return;
   }
+  // the body parser's own refusals (broken JSON, too large) are the caller's fault
+  const status = typeof err === "object" && err !== null && "status" in err ? err.status : undefined;
+  if (typeof status === "number" && status >= 400 && status < 500) {
+    res.status(status).json({ error: { code: "BAD_REQUEST", message: "The request could not be read" } });
+    return;
+  }
   console.error(err);
   res.status(500).json({ error: { code: "INTERNAL", message: "Something went wrong" } });
 };

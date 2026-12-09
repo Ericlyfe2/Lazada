@@ -25,7 +25,7 @@ async function loadRate(code: CurrencyCode): Promise<Stored | null> {
   }
   const row = await prisma.fxRate.findFirst({
     where: { base: BASE_CURRENCY, quote: code },
-    orderBy: { fetchedAt: "desc" },
+    orderBy: [{ fetchedAt: "desc" }, { id: "desc" }], // the newest row wins even when two share a moment
   });
   if (!row) return null;
   await cacheSet(key(code), `${row.rateScaled}|${row.fetchedAt.toISOString()}`, CACHE_TTL_SECONDS);

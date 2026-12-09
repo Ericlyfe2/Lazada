@@ -1,0 +1,127 @@
+import { randomUUID } from "node:crypto";
+import request from "supertest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ADMIN_ROLES, can, type AdminPermission, type AdminRole } from "@lazaada/shared";
+import { createApp } from "../src/createApp.js";
+import { prisma } from "../src/db/prisma.js";
+import { redis } from "../src/db/redis.js";
+import { signUp } from "./signUp.js";
+
+// Every admin route is called by every kind of caller. The expected answer comes from the permission
+// table, not from the route code, so a route that forgets its check (or asks for the wrong one) fails here.
+const app = createApp();
+const stamp = Date.now();
+const unknown = randomUUID();
+
+type Verb = "get" | "post" | "patch" | "put" | "delete";
+// Bodies are deliberately empty or unknown ids: a permitted caller is stopped by validation or a 404,
+// so this test never changes real data.
+const ROUTES: { verb: Verb; path: string; needs: AdminPermission }[] = [
+  { verb: "get", path: "/overview", needs: "overview:view" },
+  { verb: "get", path: "/products", needs: "products:view" },
+  { verb: "get", path: "/products/sellers", needs: "products:view" },
+  { verb: "post", path: "/products", needs: "products:manage" },
+  { verb: "patch", path: `/products/${unknown}`, needs: "products:manage" },
+  { verb: "get", path: "/categories", needs: "products:view" },
+  { verb: "post", path: "/categories", needs: "products:manage" },
+  { verb: "patch", path: `/categories/${unknown}`, needs: "products:manage" },
+  { verb: "delete", path: `/categories/${unknown}`, needs: "products:manage" },
+  { verb: "get", path: "/sellers", needs: "shops:view" },
+  { verb: "get", path: `/sellers/${unknown}`, needs: "shops:view" },
+  { verb: "post", path: "/sellers", needs: "shops:manage" },
+  { verb: "patch", path: `/sellers/${unknown}`, needs: "shops:manage" },
+  { verb: "get", path: "/fx-rates", needs: "finance:view" },
+  { verb: "post", path: "/fx-rates", needs: "settings:manage" },
+  { verb: "get", path: "/orders", needs: "orders:view" },
+  { verb: "patch", path: `/shipments/${unknown}`, needs: "orders:manage" },
+  { verb: "patch", path: `/orders/${unknown}/payment`, needs: "payments:manage" },
+  { verb: "post", path: `/orders/${unknown}/refunds`, needs: "payments:manage" },
+  { verb: "get", path: "/users", needs: "customers:view" },
+  { verb: "patch", path: `/users/${unknown}`, needs: "admins:manage" },
+  { verb: "get", path: "/activity", needs: "activity:view" },
+  { verb: "get", path: "/payouts", needs: "payouts:view" },
+  { verb: "post", path: "/payouts", needs: "payouts:manage" },
+  { verb: "get", path: "/finance", needs: "finance:view" },
+  { verb: "put", path: "/commission", needs: "finance:manage" },
+  { verb: "put", path: `/commission/sellers/${unknown}`, needs: "finance:manage" },
+  { verb: "get", path: "/payments", needs: "payments:view" },
+  { verb: "get", path: `/payments/${unknown}`, needs: "payments:view" },
+];
+
+const callers = [...ADMIN_ROLES, "CUSTOMER", "SELLER"] as const;
+type Caller = (typeof callers)[number];
+const email = (c: Caller) => `matrix-${c.toLowerCase().replace(/_/g, "")}-${stamp}@lazaada.test`;
+const tokens = {} as Record<Caller, string>;
+const ids = {} as Record<Caller, string>;
+
+beforeAll(async () => {
+  await Promise.all(callers.map(async (c) => void (tokens[c] = await signUp(email(c)))));
+  for (const c of callers) ids[c] = (await request(app).get("/api/v1/me").set("Authorization", `Bearer ${tokens[c]}`).expect(200)).body.id;
+  for (const role of ADMIN_ROLES) await prisma.user.update({ where: { id: ids[role] }, data: { isAdmin: true, adminRole: role } });
+  await request(app).post("/api/v1/seller/apply").set("Authorization", `Bearer ${tokens.SELLER}`)
+    .send({ contactName: "Test Owner", phone: "0240000000", description: "Test goods", name: `Matrix ${stamp}`, city: "Accra" }).expect(201);
+});
+
+afterAll(async () => {
+  await prisma.adminAction.deleteMany({ where: { actorId: { in: Object.values(ids) } } });
+  await prisma.seller.deleteMany({ where: { ownerId: { in: Object.values(ids) } } });
+  await prisma.user.deleteMany({ where: { email: { in: callers.map(email) } } });
+  await prisma.$disconnect();
+  redis.disconnect();
+});
+
+const call = (who: Caller | null, r: (typeof ROUTES)[number]) => {
+  const req = request(app)[r.verb](`/api/v1/admin${r.path}`);
+  if (who) req.set("Authorization", `Bearer ${tokens[who]}`);
+  return r.verb === "get" || r.verb === "delete" ? req : req.send({});
+};
+
+describe("admin permission matrix", () => {
+  it("covers every route the admin router registers", async () => {
+    // a new route added without a row here would be untested; fail loudly instead
+    const { adminRouter } = await import("../src/modules/admin/router.js");
+    const registered: string[] = [];
+    const walk = (stack: unknown[]) => {
+      for (const layer of stack as { route?: { path: string; methods: Record<string, boolean> }; handle?: { stack?: unknown[] } }[]) {
+        if (layer.route) for (const m of Object.keys(layer.route.methods)) registered.push(`${m} ${layer.route.path.replace(/:\w+/g, ":id")}`);
+        else if (layer.handle?.stack) walk(layer.handle.stack);
+      }
+    };
+    walk((adminRouter as unknown as { stack: unknown[] }).stack);
+    const tested = ROUTES.map((r) => `${r.verb} ${r.path.replace(unknown, ":id")}`);
+    const paramPath = (p: string) => p.replace(/:\w+/g, ":id");
+    expect(registered.length).toBeGreaterThanOrEqual(ROUTES.length);
+    expect(registered.map(paramPath).filter((r) => !tested.includes(r))).toEqual([]);
+  });
+
+  it("refuses anonymous callers on every route", async () => {
+    for (const r of ROUTES) {
+      const res = await call(null, r);
+      expect(res.status, `${r.verb} ${r.path}`).toBe(401);
+    }
+  });
+
+  it("cannot even store an admin without a role", async () => {
+    await expect(prisma.user.update({ where: { id: ids.CUSTOMER }, data: { isAdmin: true, adminRole: null } })).rejects.toThrow(/users_admin_role_check/);
+  });
+
+  it.each(["CUSTOMER", "SELLER"] as const)("gives a %s nothing, on every route", async (who) => {
+    for (const r of ROUTES) {
+      const res = await call(who, r);
+      expect(res.status, `${who} ${r.verb} ${r.path}`).toBe(403);
+    }
+  });
+
+  it.each(ADMIN_ROLES)("%s may do exactly what the permission table says", async (role: AdminRole) => {
+    for (const r of ROUTES) {
+      const res = await call(role, r);
+      const label = `${role} ${r.verb} ${r.path}`;
+      if (can(role, r.needs)) {
+        expect([200, 204, 400, 404], label).toContain(res.status);
+      } else {
+        expect(res.status, label).toBe(403);
+        expect(res.body.error.code, label).toBe("FORBIDDEN_PERMISSION");
+      }
+    }
+  });
+});

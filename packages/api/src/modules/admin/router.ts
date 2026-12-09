@@ -9,11 +9,14 @@ import {
   adminProductPatchSchema,
   adminSellerCreateSchema,
   adminSellerPatchSchema,
+  can,
   formatRate,
   parseScaledRate,
   type AdminCategory,
   type AdminFxRate,
+  type AdminRole,
   type AdminSeller,
+  type AdminSellerDetail,
 } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { AppError, param, parse } from "../../lib/errors.js";
@@ -21,7 +24,9 @@ import { requirePermission } from "../../middleware/admin.js";
 import { recordRate } from "../currency/service.js";
 import { bumpFeedVersion } from "../../db/redis.js";
 import { countAdminProducts, createProduct, listAdminProducts, slugify, suffix, updateProduct } from "../catalog/products.js";
-import { operationsRouter } from "./operations.js";
+import { activity, operationsRouter } from "./operations.js";
+import { balance, platformBps, signed } from "../payouts/service.js";
+import { dec } from "../catalog/products.js";
 import { paymentsRouter } from "./payments.js";
 
 export const adminRouter = Router();
@@ -40,6 +45,11 @@ adminRouter.get("/products", requirePermission("products:view"), async (req, res
   const { q, page, take = 50 } = parse(adminListQuerySchema, req.query);
   const [items, total] = await Promise.all([listAdminProducts(q, undefined, page, take), countAdminProducts(q)]);
   res.json({ items, total, page, take });
+});
+
+// names only, for roles that manage products without access to shop records
+adminRouter.get("/products/sellers", requirePermission("products:view"), async (_req, res) => {
+  res.json({ items: await prisma.seller.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) });
 });
 
 adminRouter.post("/products", requirePermission("products:manage"), async (req, res) => {
@@ -115,6 +125,25 @@ adminRouter.get("/sellers", requirePermission("shops:view"), async (_req, res) =
   res.json({ items: rows.map(toAdminSeller) });
 });
 
+adminRouter.get("/sellers/:id", requirePermission("shops:view"), async (req, res) => {
+  const id = param(req, "id");
+  const seller = await prisma.seller.findUnique({ where: { id }, include: sellerInclude });
+  if (!seller) throw new AppError(404, "SELLER_NOT_FOUND", "Seller not found");
+  const role = res.locals["adminRole"] as AdminRole | null;
+  const [byStatus, orders, commissionPercent, money, history] = await Promise.all([
+    prisma.product.groupBy({ by: ["status"], where: { sellerId: id }, _count: true }),
+    prisma.shipment.count({ where: { sellerId: id } }),
+    can(role, "finance:view") ? platformBps().then((platform) => (seller.commissionBps ?? platform) / 100) : null,
+    can(role, "payouts:view") ? balance(prisma, id).then((b) => ({ owed: signed(b.owedMinor), waiting: dec(b.waitingMinor) })) : null,
+    // matched on the path, so entries written before the log had record ids are found too
+    can(role, "activity:view") ? activity(50, { action: { contains: `/sellers/${id}` } }) : null,
+  ]);
+  const body: AdminSellerDetail = {
+    shop: toAdminSeller(seller), products: Object.fromEntries(byStatus.map((g) => [g.status, g._count])), orders, commissionPercent, money, history,
+  };
+  res.json(body);
+});
+
 adminRouter.post("/sellers", requirePermission("shops:manage"), async (req, res) => {
   const b = parse(adminSellerCreateSchema, req.body);
   const owner = await prisma.user.findUnique({ where: { email: b.ownerEmail }, select: { id: true, shop: { select: { id: true } } } });
@@ -163,7 +192,7 @@ adminRouter.patch("/sellers/:id", requirePermission("shops:manage"), async (req,
 
 // ---------- FX rates: append-only ledger ----------
 adminRouter.get("/fx-rates", requirePermission("finance:view"), async (_req, res) => {
-  const rows = await prisma.fxRate.findMany({ orderBy: { fetchedAt: "desc" }, take: 100 });
+  const rows = await prisma.fxRate.findMany({ orderBy: [{ fetchedAt: "desc" }, { id: "desc" }], take: 100 });
   const items: AdminFxRate[] = rows.map((r) => ({
     id: r.id.toString(), quote: r.quote, rate: formatRate(r.rateScaled), source: r.source, fetchedAt: r.fetchedAt.toISOString(),
   }));

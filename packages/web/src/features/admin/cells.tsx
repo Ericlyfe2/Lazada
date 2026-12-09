@@ -73,6 +73,9 @@ export function TextCell({ value, onSave, label, placeholder = "—", mono = fal
   );
 }
 
+/** An emptied box is not zero: NaN is sent as null, which the server refuses. */
+export const typedNumber = (v: string): number => (v.trim() === "" ? NaN : Number(v));
+
 export function SelectCell({ value, options, onSave, label }: {
   value: string;
   options: { value: string; label: string }[];
@@ -96,14 +99,18 @@ export function SelectCell({ value, options, onSave, label }: {
 }
 
 export function ToggleCell({ checked, onSave, label }: { checked: boolean; onSave: (v: boolean) => Promise<unknown>; label: string }) {
+  const [err, setErr] = useState<string | null>(null);
   return (
-    <input
-      type="checkbox"
-      aria-label={label}
-      checked={checked}
-      onChange={(e) => void onSave(e.target.checked).catch(() => undefined)}
-      className="h-4 w-4 accent-[var(--brand-pink)]"
-    />
+    <div>
+      <input
+        type="checkbox"
+        aria-label={label}
+        checked={checked}
+        onChange={(e) => void onSave(e.target.checked).then(() => setErr(null), (x) => setErr(errText(x)))}
+        className="h-4 w-4 accent-[var(--brand-pink)]"
+      />
+      {err ? <p role="alert" className="t-meta text-mall">{err}</p> : null}
+    </div>
   );
 }
 

@@ -2,17 +2,20 @@ import { useState } from "react";
 import type { AdminFxRate } from "@lazaada/shared";
 import { ErrorCard } from "../../components/ui/States";
 import { Table, TextCell } from "./cells";
-import { useAdminList, useAdminMutations } from "./hooks";
+import { useAdminList, useAdminMutations, useCan } from "./hooks";
 
 const QUOTES = ["USD", "GBP"] as const;
 
 export function AdminFx() {
+  const mayManage = useCan("settings:manage");
   const list = useAdminList<AdminFxRate>("fx-rates");
   const { create } = useAdminMutations("fx-rates");
   const [note, setNote] = useState<string | null>(null);
   const latest = (q: string) => list.data?.items.find((r) => r.quote === q);
   return (
     <>
+      {mayManage ? null : <p className="t-meta text-ink-600">Your role can view exchange rates but not change them.</p>}
+      <fieldset disabled={!mayManage} className="min-w-0 space-y-3">
       <div className="rounded-card bg-surface p-3">
         <h2 className="t-title">Current rates (per GH₵1)</h2>
         <p className="t-meta mb-2 text-ink-600">The rate history is an append-only ledger. Editing a rate adds a new row, so old orders keep the rate they were placed at.</p>
@@ -46,6 +49,7 @@ export function AdminFx() {
           ))}
         </Table>
       ) : <div className="skeleton h-32 rounded-card" aria-hidden="true" />}
+      </fieldset>
     </>
   );
 }

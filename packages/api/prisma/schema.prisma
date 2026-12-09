@@ -402,6 +402,10 @@ model AdminAction {
   actorId   String   @map("actor_id")
   action    String // method and path, e.g. "PATCH /sellers/<id>"
   changes   Json? // what was sent
+  actorRole  String? @map("actor_role") // the role held at the time
+  entityType String? @map("entity_type") // e.g. "sellers"
+  entityId   String? @map("entity_id")
+  before     Json? // the sent fields as they were when the request arrived
   status    Int? // HTTP result; null if it was never confirmed
   createdAt DateTime @default(now()) @map("created_at")
 

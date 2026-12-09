@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../../db/prisma.js";
 import { AppError } from "../../lib/errors.js";
 import { dec } from "../catalog/products.js";
+import { cancelUnsent, TX_BUDGET } from "../orders/fulfilment.js";
 
 export const refundInclude = { payment: true, items: true, shipments: true, refunds: true } as const;
 type Row = Prisma.OrderGetPayload<{ include: typeof refundInclude }>;
@@ -40,8 +41,9 @@ export async function recordRefund(orderId: string, reference: string, adminId: 
       if (value === remaining) {
         await tx.payment.update({ where: { orderId }, data: { status: "REFUNDED" } });
         await tx.paymentEvent.create({ data: { orderId, status: "REFUNDED", source: "MANUAL", amountMinor: order.payment.amountMinor, reference, recordedBy: adminId } });
+        await cancelUnsent(tx, orderId);
       }
-    });
+    }, TX_BUDGET);
   } catch (e) {
     if (typeof e === "object" && e !== null && "code" in e && e.code === "P2002") {
       throw new AppError(409, "REFERENCE_USED", "That reference was already used for a refund");

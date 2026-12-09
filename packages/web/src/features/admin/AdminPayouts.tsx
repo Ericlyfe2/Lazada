@@ -3,13 +3,15 @@ import type { PayoutOwed, PayoutView } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { ErrorCard } from "../../components/ui/States";
 import { Table } from "./cells";
+import { useCan } from "./hooks";
 
 export function AdminPayouts() {
   const qc = useQueryClient();
+  const mayManage = useCan("payouts:manage");
   const list = useQuery({ queryKey: ["admin", "payouts"], queryFn: () => api<{ items: PayoutOwed[]; history: PayoutView[] }>("/admin/payouts") });
   const record = useMutation({
     mutationFn: (body: { sellerId: string; amount: string; reference: string }) => api("/admin/payouts", { method: "POST", body }),
-    onSettled: () => qc.invalidateQueries({ queryKey: ["admin", "payouts"] }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["admin"] }),
   });
   const pay = (row: PayoutOwed) => {
     const reference = window.prompt(`Send GH₵ ${row.owed} to ${row.seller}, then enter the transfer reference`);
@@ -29,7 +31,7 @@ export function AdminPayouts() {
               <td className="px-2 tabular-nums">{r.owed}</td>
               <td className="px-2 tabular-nums text-ink-600">{r.waiting}</td>
               <td className="px-2">
-                {Number(r.owed) > 0 ? <button type="button" disabled={record.isPending} onClick={() => pay(r)} className="font-semibold text-pink underline">Record payout</button> : null}
+                {mayManage && Number(r.owed) > 0 ? <button type="button" disabled={record.isPending} onClick={() => pay(r)} className="font-semibold text-pink underline">Record payout</button> : null}
               </td>
             </tr>
           ))}

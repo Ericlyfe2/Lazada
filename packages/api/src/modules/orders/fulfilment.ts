@@ -4,6 +4,9 @@ import { prisma } from "../../db/prisma.js";
 
 type Tx = Prisma.TransactionClient;
 
+/** A remote Postgres adds latency to every statement; the 5 s default can run out mid-change. */
+export const TX_BUDGET = { maxWait: 10_000, timeout: 20_000 } as const;
+
 const NEXT: Partial<Record<OrderStatus, OrderStatus[]>> = {
   PROCESSING: ["SHIPPED", "CANCELLED"],
   SHIPPED: ["DELIVERED", "RETURNED"],
@@ -48,6 +51,9 @@ async function move(tx: Tx, shipment: { id: string; orderId: string; sellerId: s
   if (!NEXT[shipment.status]?.includes(to)) {
     throw new AppError(409, "STATUS_NOT_ALLOWED", `A ${shipment.status.toLowerCase()} shipment cannot become ${to.toLowerCase()}`);
   }
+  if (to === "SHIPPED" && (await tx.payment.findUnique({ where: { orderId: shipment.orderId }, select: { status: true } }))?.status === "REFUNDED") {
+    throw new AppError(409, "STATUS_NOT_ALLOWED", "This order was refunded; cancel the shipment instead of sending it");
+  }
   // Conditional on the old status, so two requests cannot both restock.
   const changed = await tx.shipment.updateMany({ where: { id: shipment.id, status: shipment.status }, data: { status: to } });
   if (changed.count === 0) throw new AppError(409, "STATUS_NOT_ALLOWED", "This shipment was just updated; reload and try again");
@@ -63,7 +69,19 @@ export async function setShipmentStatus(id: string, to: OrderStatus, sellerId?: 
     await move(tx, shipment, to);
     await settle(tx, shipment.orderId);
     return shipment.orderId;
-  });
+  }, TX_BUDGET);
+}
+
+/**
+ * A whole order was refunded: whatever has not been sent never will be, so its stock goes back on sale
+ * and the order stops reading "processing". Sent or delivered shipments are left for someone to return.
+ * The caller holds the order lock.
+ */
+export async function cancelUnsent(tx: Tx, orderId: string): Promise<void> {
+  const unsent = await tx.shipment.findMany({ where: { orderId, status: "PROCESSING" } });
+  if (unsent.length === 0) return;
+  for (const s of unsent) await move(tx, s, "CANCELLED");
+  await settle(tx, orderId);
 }
 
 /** Shopper cancel: only while nothing has been sent. */
@@ -79,7 +97,7 @@ export async function cancelOrder(orderId: string, userId: string): Promise<void
     }
     for (const s of shipments) await move(tx, s, "CANCELLED");
     await settle(tx, orderId);
-  });
+  }, TX_BUDGET);
 }
 
 /** Serialises changes to one order, so its status and amount due are computed from settled shipments. */

@@ -65,6 +65,7 @@ export const router = createBrowserRouter([
           { path: "products", ...lazyPage(() => import("../features/admin/AdminProducts"), "AdminProducts") },
           { path: "categories", ...lazyPage(() => import("../features/admin/AdminCategories"), "AdminCategories") },
           { path: "sellers", ...lazyPage(() => import("../features/admin/AdminSellers"), "AdminSellers") },
+          { path: "sellers/:id", ...lazyPage(() => import("../features/admin/AdminSellerDetail"), "AdminSellerDetail") },
           { path: "activity", ...lazyPage(() => import("../features/admin/AdminActivity"), "AdminActivity") },
           { path: "fx", ...lazyPage(() => import("../features/admin/AdminFx"), "AdminFx") },
         ],

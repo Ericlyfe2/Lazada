@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx watch src/local.ts",
     "start": "tsx src/local.ts",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "prisma generate && tsc --noEmit",
     "typecheck": "prisma generate && tsc --noEmit",
     "test": "vitest run",
     "seed": "tsx src/db/seed.ts",

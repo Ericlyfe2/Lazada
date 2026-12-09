@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { MePayload } from "@lazaada/shared";
-import { api, setSignedIn } from "../lib/api";
+import { api, ApiError, setSignedIn } from "../lib/api";
 import { authClient } from "../lib/auth";
 import { splitName } from "../lib/authFlow";
 import { PASSWORD_MIN_LENGTH } from "../lib/password";
@@ -111,9 +111,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const me = await api<MePayload>("/me");
         if (alive) setUser(me);
-      } catch {
-        setSignedIn(false); // session ended: browse as a guest
-        localStorage.removeItem("hasSession");
+      } catch (err) {
+        // Only "you are not signed in" ends the session. A busy server (429), an outage or a dropped
+        // connection must not: the next load tries again instead of making the person sign in afresh.
+        if (err instanceof ApiError && err.status === 401) {
+          setSignedIn(false); // session ended: browse as a guest
+          localStorage.removeItem("hasSession");
+        }
       }
       if (alive) setReady(true);
     })();
