@@ -22,7 +22,7 @@ function Register({ integrations, onDone }: { integrations: Integration[]; onDon
   const [f, setF] = useState({ name: "", businessName: "", kind: "GHANAIAN", country: "GH", city: "", contactName: "", email: "", phone: "", website: "", integration: "CSV_FEED", endpointUrl: "", currency: "GHS", agreementStatus: "", notes: "" });
   const set = (k: keyof typeof f, v: string) => setF({ ...f, [k]: v });
   const picked = integrations.find((i) => i.integration === f.integration);
-  const feed = f.integration === "CSV_FEED" || f.integration === "JSON_FEED" || f.integration === "XML_FEED" || f.integration === "WOOCOMMERCE";
+  const feed = f.integration === "CSV_FEED" || f.integration === "JSON_FEED" || f.integration === "XML_FEED" || f.integration === "WOOCOMMERCE" || f.integration === "SHOPIFY";
   async function submit(e: FormEvent) {
     e.preventDefault();
     const body: Record<string, unknown> = { name: f.name, kind: f.kind, country: f.country, integration: f.integration, currencies: [f.currency] };
@@ -51,7 +51,7 @@ function Register({ integrations, onDone }: { integrations: Integration[]; onDon
       <L id="s-int" text="How do we get their products?">
         <select id="s-int" value={f.integration} onChange={(e) => set("integration", e.target.value)} className={`${inputCls} w-full`}>{integrations.map((i) => <option key={i.integration} value={i.integration}>{i.label}{i.status === "AWAITING_VERIFICATION" ? " (awaiting verification)" : ""}</option>)}</select>
       </L>
-      {feed ? <L id="s-url" text={f.integration === "WOOCOMMERCE" ? "Store address (https)" : "Feed address (https), or upload a file after registering"}><input id="s-url" type="url" value={f.endpointUrl} placeholder="https://" onChange={(e) => set("endpointUrl", e.target.value)} className={`${inputCls} w-full`} /></L> : null}
+      {feed ? <L id="s-url" text={f.integration === "WOOCOMMERCE" ? "Store address (https)" : f.integration === "SHOPIFY" ? "Store address (https://your-store.myshopify.com)" : "Feed address (https), or upload a file after registering"}><input id="s-url" type="url" value={f.endpointUrl} placeholder="https://" onChange={(e) => set("endpointUrl", e.target.value)} className={`${inputCls} w-full`} /></L> : null}
       <L id="s-agree" text="Agreement status"><input id="s-agree" value={f.agreementStatus} placeholder="e.g. Signed 2026-12-01" onChange={(e) => set("agreementStatus", e.target.value)} className={`${inputCls} w-full`} /></L>
       <div className="sm:col-span-2"><L id="s-notes" text="Notes"><textarea id="s-notes" rows={2} value={f.notes} onChange={(e) => set("notes", e.target.value)} className={`${inputCls} w-full`} /></L></div>
       {picked ? <p className="t-meta text-ink-600 sm:col-span-2">{picked.note}</p> : null}

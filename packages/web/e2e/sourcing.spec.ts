@@ -343,3 +343,14 @@ test("a sourced product page states delivery from confirmed values only", async 
   await expect(row("Ships from")).toContainText("China");
   expect((await page.locator("main").innerText()).toLowerCase()).not.toContain("supplier");
 });
+
+test("register form: Shopify asks for a store address and is no longer marked as awaiting verification; Dawurobo still is", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/admin/sourcing/suppliers");
+  await page.getByRole("button", { name: "Register a supplier" }).click();
+  const how = page.getByLabel("How do we get their products?");
+  await expect(how.locator("option", { hasText: "Shopify store" })).toHaveText("Shopify store");
+  await expect(how.locator("option", { hasText: "Dawurobo" })).toHaveText(/awaiting verification/);
+  await how.selectOption("SHOPIFY");
+  await expect(page.getByLabel("Store address (https://your-store.myshopify.com)")).toBeVisible();
+});

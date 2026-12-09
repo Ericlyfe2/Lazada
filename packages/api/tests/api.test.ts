@@ -132,7 +132,7 @@ describe("auth, cart and frozen order rate", () => {
   it("cart lines sum to the converted subtotal in every currency", async () => {
     const products = await request(app).get("/api/v1/products?limit=3").expect(200);
     for (const p of products.body.items) {
-      await request(app).post("/api/v1/cart/items").set("Authorization", `Bearer ${token}`).send({ productId: p.id, qty: 3 }).expect(201);
+      await request(app).post("/api/v1/cart/items").set("Authorization", `Bearer ${token}`).send({ productId: p.id, qty: 1 }).expect(201); // one unit: browser tests use up stock of the same demo products
     }
     for (const cur of ["GHS", "USD", "GBP"]) {
       const cart = await request(app).get("/api/v1/cart").set("Authorization", `Bearer ${token}`).set("X-Currency", cur).expect(200);

@@ -75,9 +75,10 @@ describe("admin sourcing API", () => {
     expect(r.body.ok).toBe(false);
     expect(r.body.supplier.connection).toBe("AWAITING_CREDENTIALS");
   });
-  it("marks Shopify and Dawurobo as awaiting verification and refuses to run them", async () => {
+  it("marks Dawurobo as awaiting verification and refuses to run it, while Shopify is built but says it is unverified", async () => {
     const items = (await api("get", "/integrations").expect(200)).body.items as { integration: string; status: string }[];
-    expect(items.find((i) => i.integration === "SHOPIFY")?.status).toBe("AWAITING_VERIFICATION");
+    expect(items.find((i) => i.integration === "SHOPIFY")?.status).toBe("IMPLEMENTED");
+    expect((items.find((i) => i.integration === "SHOPIFY") as { note?: string } | undefined)?.note).toMatch(/NOT yet run against a live store/);
     expect(items.find((i) => i.integration === "DAWUROBO")?.status).toBe("AWAITING_VERIFICATION");
     const s = (await api("post", "/suppliers").send({ name: `Dawu ${stamp}`, kind: "GHANAIAN", country: "GH", integration: "DAWUROBO" }).expect(201)).body;
     expect(s.connection).toBe("AWAITING_CREDENTIALS");
