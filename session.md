@@ -1401,3 +1401,7 @@ all Flashcoin node/indexer/reorg drills (no node; NO-GO), database-connection-fa
 **Still open.** Neon migration status for `20261219000000_payments`; business approvals (commission, fees, payout schedule,
 refund policy, Telecel aggregator); official provider logos and the reference payment screenshot were never supplied; refunds
 remain admin-recorded, not provider-triggered, with no separate reason field.
+
+### 2026-12-09 — Committed and pushed
+- Committed all PROMPT 2 work as `9e0146f` ("feat(payments): …") on `main` and pushed to `origin/main` (a5af156..9e0146f). A scan of the diff for key/secret patterns found nothing; no `.env` files were included.
+- The `20261219000000_payments` migration is committed but NOT applied to any hosted database by this push; deploy it with `pnpm exec prisma migrate deploy` from `packages/api`.
