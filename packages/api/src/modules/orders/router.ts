@@ -7,21 +7,41 @@ import {
   toMoneyWith,
   baseContext,
   orderCreateSchema,
+  METHOD_LABELS,
+  maskGhanaPhone,
   type OrderPayload,
   type RateContext,
+  type ReceiptPayload,
+  type SavedAddress,
 } from "@lazaada/shared";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../../db/prisma.js";
 import { AppError, param, parse, requireUser } from "../../lib/errors.js";
 import { bumpFeedVersion } from "../../db/redis.js";
 import { cancelOrder } from "./fulfilment.js";
+import { rateLimit } from "../../middleware/rateLimit.js";
 import { commissionOn, platformBps } from "../payouts/service.js";
 
 export const ordersRouter = Router();
 
 
-const orderInclude = { items: true, payment: true, shipments: { include: { seller: { select: { name: true } } } } } as const;
+const orderInclude = {
+  items: true,
+  payment: true,
+  shipments: { include: { seller: { select: { name: true } } } },
+  // Only the newest attempt is ever shown to a customer; history stays in the attempt tables.
+  paymentAttempts: { orderBy: { createdAt: "desc" }, take: 1 },
+} as const;
 type OrderRow = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
+
+/** Checkout choice -> stored payment method and, for online methods, the provider collecting it. */
+const METHOD_MAP = {
+  momo: { method: "MOMO", provider: null },
+  cod: { method: "COD", provider: null },
+  mtn: { method: "MTN_MOMO", provider: "MTN_MOMO" },
+  telecel: { method: "TELECEL_CASH", provider: "TELECEL_CASH" },
+  flash: { method: "FLASH", provider: "FLASH" },
+} as const;
 
 /** Renders an order at its FROZEN rate, never today's. */
 function toOrderPayload(o: OrderRow): OrderPayload {
@@ -52,12 +72,18 @@ function toOrderPayload(o: OrderRow): OrderPayload {
     chargedGhs: charged,
     settlementNote: `${toMoneyWith(o.totalMinor, totalDisplay, ctx).formatted} shown. Charged as ${charged.formatted} at the rate when you ordered.`,
     payment: o.payment ? { method: o.payment.method, status: o.payment.status, amount: toMoney(o.payment.amountMinor, ctx) } : null,
+    paymentAttempt: (() => {
+      const a = o.paymentAttempts[0];
+      return a
+        ? { id: a.id, provider: a.provider, status: a.status, instructions: a.instructions, expiresAt: a.expiresAt.toISOString() }
+        : null;
+    })(),
     shipments: o.shipments.map((s) => ({ seller: s.seller.name, status: s.status })),
     canCancel: o.shipments.length > 0 && o.shipments.every((s) => s.status === "PROCESSING"),
   };
 }
 
-ordersRouter.post("/orders", async (req, res) => {
+ordersRouter.post("/orders", rateLimit(30, 60_000), async (req, res) => {
   const userId = requireUser(req);
   const body = parse(orderCreateSchema, req.body);
   const cart = await prisma.cart.findFirst({ where: { userId } });
@@ -85,6 +111,7 @@ ordersRouter.post("/orders", async (req, res) => {
   if (gone) throw new AppError(409, "PRODUCT_UNAVAILABLE", `${gone.variant.product.title} is no longer available`);
 
   const platform = await platformBps();
+  const mapped = METHOD_MAP[body.paymentMethod];
 
   // A remote Postgres adds latency per statement; the default 5s transaction
   // budget can expire while the nested writes are still in flight.
@@ -98,7 +125,8 @@ ordersRouter.post("/orders", async (req, res) => {
       if (ok.count === 0) throw new AppError(409, "INSUFFICIENT_STOCK", `Not enough stock left for ${i.variant.product.title}`);
       await tx.product.update({ where: { id: i.variant.productId }, data: { soldCount: { increment: i.qty } } });
     }
-    const address = await tx.address.create({ data: { ...body.address, userId } });
+    // The same address used again is reused, so a customer's saved list does not fill with copies.
+    const address = (await tx.address.findFirst({ where: { ...body.address, userId } })) ?? (await tx.address.create({ data: { ...body.address, userId } }));
     const created = await tx.order.create({
       data: {
         userId,
@@ -126,7 +154,7 @@ ordersRouter.post("/orders", async (req, res) => {
             return { sellerId, commissionBps, commissionMinor: commissionOn(theirs.reduce((a, i) => a + i.unitPriceMinor * BigInt(i.qty), 0n), commissionBps) };
           }),
         },
-        payment: { create: { method: body.paymentMethod === "momo" ? "MOMO" : "COD", amountMinor: subtotal + shipping } },
+        payment: { create: { method: mapped.method, provider: mapped.provider, amountMinor: subtotal + shipping } },
       },
       include: orderInclude,
     });
@@ -134,6 +162,23 @@ ordersRouter.post("/orders", async (req, res) => {
   }, { maxWait: 10_000, timeout: 20_000 });
   await bumpFeedVersion();
   res.status(201).json(toOrderPayload(order));
+});
+
+/** Addresses this customer has delivered to before, newest first, one entry per distinct address. */
+ordersRouter.get("/me/addresses", async (req, res) => {
+  const recent = await prisma.order.findMany({ where: { userId: requireUser(req), addressId: { not: null } }, orderBy: { placedAt: "desc" }, take: 30, include: { address: true } });
+  const seen = new Set<string>();
+  const items: SavedAddress[] = [];
+  for (const o of recent) {
+    const a = o.address;
+    if (!a) continue;
+    const key = [a.name, a.phone, a.line1, a.city, a.region].join("|").toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    items.push({ id: a.id, name: a.name, phone: a.phone, line1: a.line1, city: a.city, region: a.region });
+    if (items.length === 5) break;
+  }
+  res.json({ items });
 });
 
 ordersRouter.post("/orders/:id/cancel", async (req, res) => {
@@ -151,6 +196,53 @@ ordersRouter.get("/orders", async (req, res) => {
     take: 50,
   });
   res.json({ orders: rows.map(toOrderPayload) });
+});
+
+/**
+ * A receipt for one order, shown at the rate frozen when it was placed. It says plainly whether a payment provider
+ * confirmed the money or someone recorded it by hand, and never shows a full wallet number.
+ */
+ordersRouter.get("/orders/:id/receipt", async (req, res) => {
+  const row = await prisma.order.findFirst({
+    where: { id: param(req, "id"), userId: requireUser(req) },
+    include: { ...orderInclude, address: true, shipments: { include: { seller: { select: { id: true, name: true } } } }, paymentAttempts: { where: { status: "SUCCEEDED" }, orderBy: { verifiedAt: "desc" }, take: 1 } },
+  });
+  if (!row || !row.payment) throw new AppError(404, "ORDER_NOT_FOUND", "Order not found");
+  const payload = toOrderPayload({ ...row, paymentAttempts: [] });
+  const shopOf = new Map(row.shipments.map((s) => [s.seller.id, s.seller.name]));
+  const won = row.paymentAttempts[0];
+  const confirmation: ReceiptPayload["payment"]["confirmation"] = row.payment.verified ? "provider" : row.payment.status === "PAID" ? "manual" : "none";
+  const body: ReceiptPayload = {
+    orderId: row.id,
+    number: row.id.slice(0, 8).toUpperCase(),
+    placedAt: payload.placedAt,
+    status: payload.status,
+    deliverTo: row.address ? { name: row.address.name, phone: row.address.phone, line1: row.address.line1, city: row.address.city, region: row.address.region } : null,
+    lines: row.items.map((i, idx) => ({
+      shop: shopOf.get(i.sellerId ?? "") ?? "Shop",
+      title: payload.items[idx]?.title ?? i.titleSnapshot,
+      qty: i.qty,
+      unitPrice: payload.items[idx]?.unitPrice ?? payload.subtotal,
+      lineTotal: payload.items[idx]?.lineTotal ?? payload.subtotal,
+    })),
+    subtotal: payload.subtotal,
+    shipping: payload.shipping,
+    total: payload.total,
+    chargedGhs: payload.chargedGhs,
+    settlementNote: payload.settlementNote,
+    payment: {
+      method: row.payment.method,
+      methodLabel: METHOD_LABELS[row.payment.method] ?? row.payment.method,
+      status: row.payment.status,
+      confirmation,
+      amount: payload.payment?.amount ?? payload.total,
+      paidAt: row.payment.paidAt?.toISOString() ?? null,
+      reference: confirmation === "provider" ? row.payment.providerReference : null,
+      wallet: won?.phone ? maskGhanaPhone(won.phone) : null,
+    },
+  };
+  res.setHeader("Cache-Control", "no-store");
+  res.json(body);
 });
 
 ordersRouter.get("/orders/:id", async (req, res) => {

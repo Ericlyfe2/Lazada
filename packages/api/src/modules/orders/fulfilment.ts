@@ -7,6 +7,9 @@ type Tx = Prisma.TransactionClient;
 /** A remote Postgres adds latency to every statement; the 5 s default can run out mid-change. */
 export const TX_BUDGET = { maxWait: 10_000, timeout: 20_000 } as const;
 
+/** Methods collected online by a provider, as opposed to by the rider on delivery. */
+const ONLINE_METHODS = new Set<string>(["MTN_MOMO", "TELECEL_CASH", "FLASH"]);
+
 const NEXT: Partial<Record<OrderStatus, OrderStatus[]>> = {
   PROCESSING: ["SHIPPED", "CANCELLED"],
   SHIPPED: ["DELIVERED", "RETURNED"],
@@ -51,8 +54,16 @@ async function move(tx: Tx, shipment: { id: string; orderId: string; sellerId: s
   if (!NEXT[shipment.status]?.includes(to)) {
     throw new AppError(409, "STATUS_NOT_ALLOWED", `A ${shipment.status.toLowerCase()} shipment cannot become ${to.toLowerCase()}`);
   }
-  if (to === "SHIPPED" && (await tx.payment.findUnique({ where: { orderId: shipment.orderId }, select: { status: true } }))?.status === "REFUNDED") {
-    throw new AppError(409, "STATUS_NOT_ALLOWED", "This order was refunded; cancel the shipment instead of sending it");
+  if (to === "SHIPPED") {
+    const payment = await tx.payment.findUnique({ where: { orderId: shipment.orderId }, select: { status: true, method: true, verified: true } });
+    if (payment?.status === "REFUNDED") {
+      throw new AppError(409, "STATUS_NOT_ALLOWED", "This order was refunded; cancel the shipment instead of sending it");
+    }
+    // A wallet or Flashcoin order is only fulfilled once the provider has verified the money.
+    // Pay-on-delivery orders (MOMO / COD) are collected by the rider, so they are not gated.
+    if (payment && ONLINE_METHODS.has(payment.method) && !(payment.status === "PAID" && payment.verified)) {
+      throw new AppError(409, "PAYMENT_NOT_VERIFIED", "This order has not been paid yet. Wait for the verified payment before sending it.");
+    }
   }
   // Conditional on the old status, so two requests cannot both restock.
   const changed = await tx.shipment.updateMany({ where: { id: shipment.id, status: shipment.status }, data: { status: to } });
@@ -95,8 +106,36 @@ export async function cancelOrder(orderId: string, userId: string): Promise<void
     if (shipments.length === 0 || shipments.some((s) => s.status !== "PROCESSING")) {
       throw new AppError(409, "CANNOT_CANCEL", "This order can no longer be cancelled");
     }
+    // A prompt that is still open could be approved a moment later. Cancelling now would put the stock back on sale and
+    // then collect money for an order that no longer exists, so the shopper waits for the payment to settle or expire.
+    const live = await tx.paymentAttempt.count({ where: { orderId, status: { in: ["CREATED", "REQUIRES_ACTION", "PENDING", "UNDER_REVIEW"] } } });
+    if (live > 0) {
+      throw new AppError(409, "PAYMENT_IN_PROGRESS", "A payment for this order is still in progress. Wait for it to finish or expire, then cancel.");
+    }
     for (const s of shipments) await move(tx, s, "CANCELLED");
     await settle(tx, orderId);
+  }, TX_BUDGET);
+}
+
+/**
+ * Puts an unpaid online order back on sale. Used only by the scheduled job, and only when the order still has
+ * nothing paid, nothing in flight and nothing sent. An open or successful payment attempt always wins: if the
+ * customer might still be paying, or already paid, the order is left alone.
+ */
+export async function releaseUnpaidOrder(orderId: string): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    await lockOrder(tx, orderId);
+    const payment = await tx.payment.findUnique({ where: { orderId }, select: { status: true, method: true } });
+    if (!payment || payment.status !== "PENDING" || !ONLINE_METHODS.has(payment.method)) return false;
+    const inFlight = await tx.paymentAttempt.count({
+      where: { orderId, status: { in: ["CREATED", "REQUIRES_ACTION", "PENDING", "UNDER_REVIEW", "SUCCEEDED"] } },
+    });
+    if (inFlight > 0) return false;
+    const shipments = await tx.shipment.findMany({ where: { orderId } });
+    if (shipments.length === 0 || shipments.some((s) => s.status !== "PROCESSING")) return false;
+    for (const s of shipments) await move(tx, s, "CANCELLED");
+    await settle(tx, orderId);
+    return true;
   }, TX_BUDGET);
 }
 

@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { Request, RequestHandler } from "express";
 import { AppError } from "../../lib/errors.js";
 import { fetchRatesOnce } from "../../jobs/fetchRates.js";
+import { runPaymentsMaintenance } from "../../jobs/paymentsMaintenance.js";
 import { generateProducts, rng } from "../../db/catalog.js";
 import { bumpFeedVersion } from "../../db/redis.js";
 import { prisma } from "../../db/prisma.js";
@@ -37,4 +38,10 @@ export const newArrivalsHandler: RequestHandler = async (req, res) => {
   const created = await generateProducts(prisma, { perCategory: NEW_PER_CATEGORY, rand: rng(Number(day)), tag });
   await bumpFeedVersion();
   res.json({ ok: true, created });
+};
+
+/** Reconciles payments, closes abandoned attempts and reports discrepancies. Safe to call as often as wanted. */
+export const paymentsMaintenanceHandler: RequestHandler = async (req, res) => {
+  assertCron(req);
+  res.json({ ok: true, ...(await runPaymentsMaintenance()) });
 };

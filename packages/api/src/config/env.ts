@@ -50,6 +50,35 @@ const schema = z.object({
   S3_BUCKET: z.string().default("product-images"),
   PORT: z.coerce.number().int().positive().default(4000),
   CORS_ORIGIN: z.string().min(1).default("http://localhost:5173"),
+
+  // ---- Online payments (all optional; every provider stays disabled until its own variables are set) ----
+  // Master switch. Even when true, a provider is only offered when fully configured and verified.
+  PAYMENTS_LIVE: z.string().optional(),
+  // How long a customer has to approve a wallet prompt before the attempt expires.
+  PAYMENT_ATTEMPT_TTL_MINUTES: z.coerce.number().int().min(1).max(120).default(15),
+  // MTN Mobile Money Collections (Ghana). The official API is used directly; all three are required.
+  MTN_MOMO_SUBSCRIPTION_KEY: z.string().optional(),
+  MTN_MOMO_API_USER: z.string().optional(),
+  MTN_MOMO_API_KEY: z.string().optional(),
+  // sandbox | mtnghana. Sandbox never touches real money.
+  MTN_MOMO_TARGET_ENV: z.enum(["sandbox", "mtnghana"]).default("sandbox"),
+  MTN_MOMO_BASE_URL: z.string().url().default("https://proxy.momoapi.mtn.com"),
+  MTN_MOMO_CALLBACK_URL: z.string().url().optional(),
+  // Telecel Cash through an approved aggregator that exposes a documented Ghana collections API.
+  TELECEL_API_BASE_URL: z.string().url().optional(),
+  TELECEL_API_KEY: z.string().optional(),
+  TELECEL_API_SECRET: z.string().optional(),
+  TELECEL_WEBHOOK_SECRET: z.string().optional(),
+  // Flashcoin (original UTXO network). Never enabled unless the verification gate passes.
+  FLASHCOIN_PAYMENTS_ENABLED: z.string().optional(),
+  FLASH_API_BASE_URL: z.string().url().optional(),
+  FLASH_ADDRESS: z.string().optional(),
+  FLASH_PRICE_SOURCE_URL: z.string().url().optional(),
+  FLASH_NETWORK: z.string().default("flashcoin-mainnet"),
+  FLASH_REQUIRED_CONFIRMATIONS: z.coerce.number().int().min(1).max(1000).default(6),
+  // Operator attestation that the configured node is the ORIGINAL Flashcoin Core network, not an
+  // EVM/ERC-20 token that happens to share the ticker.
+  FLASH_ASSET_ATTESTATION: z.string().optional(),
 });
 
 export const facebookConfigured = (e: Env): boolean => Boolean(e.FACEBOOK_APP_ID && e.FACEBOOK_APP_SECRET);

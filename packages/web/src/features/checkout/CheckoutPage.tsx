@@ -1,7 +1,16 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate } from "react-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { OrderPayload, ShippingMethod } from "@lazaada/shared";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  phoneSchema,
+  type OrderPayload,
+  type PaymentAttemptStatus,
+  type PaymentAttemptView,
+  type PaymentMethodOption,
+  type PaymentMethodsPayload,
+  type SavedAddress,
+  type ShippingMethod,
+} from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { useCart } from "../../lib/hooks";
 import { useAuth } from "../../providers/AuthProvider";
@@ -11,98 +20,770 @@ import { CurrencySwitcher } from "../../components/ui/CurrencySwitcher";
 import { EmptyState, ErrorCard, Section } from "../../components/ui/States";
 
 const field = "t-body w-full rounded-badge border border-hairline px-3 py-2";
-const FIELDS = [
-  ["name", "Full name"], ["phone", "Phone number"], ["line1", "Street address"], ["city", "City"], ["region", "Region"],
+
+type Step = "customer" | "delivery" | "review" | "pay" | "confirm";
+const STEP_ORDER: Step[] = ["customer", "delivery", "review", "pay", "confirm"];
+const STEP_LABELS: Record<Step, string> = {
+  customer: "Your details",
+  delivery: "Delivery",
+  review: "Review",
+  pay: "Payment",
+  confirm: "Confirm",
+};
+const TERMINAL: PaymentAttemptStatus[] = ["SUCCEEDED", "FAILED", "CANCELLED", "EXPIRED", "REORGED"];
+const IN_PROGRESS: PaymentAttemptStatus[] = ["CREATED", "REQUIRES_ACTION", "PENDING", "UNDER_REVIEW"];
+
+const isTerminal = (s: PaymentAttemptStatus | undefined): boolean => s !== undefined && TERMINAL.includes(s);
+const isInProgress = (s: PaymentAttemptStatus | undefined): boolean => s !== undefined && IN_PROGRESS.includes(s);
+
+const validPhone = (v: string): boolean => phoneSchema.safeParse(v).success;
+/** Show only the last three digits of a wallet number on the confirmation screen. */
+const maskPhone = (v: string): string => `•••• ${v.replace(/\D/g, "").slice(-3)}`;
+
+type Address = { name: string; phone: string; line1: string; city: string; region: string };
+const emptyAddress: Address = { name: "", phone: "", line1: "", city: "", region: "" };
+const addressFields = [
+  ["name", "Recipient name", "name"],
+  ["phone", "Recipient phone", "tel"],
+  ["line1", "Street address", "street-address"],
+  ["city", "City", "address-level2"],
+  ["region", "Region", "address-level1"],
 ] as const;
+const addressComplete = (a: Address): boolean =>
+  a.name.trim().length > 1 && validPhone(a.phone) && a.line1.trim().length > 2 && a.city.trim().length > 0 && a.region.trim().length > 0;
+
+/** Small accessible brand mark. Real logos are not shipped with the repo, so this is a word mark. */
+function ProviderMark({ provider }: { provider: NonNullable<PaymentMethodOption["provider"]> }) {
+  if (provider === "MTN_MOMO") {
+    return <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-yellow t-badge font-bold text-ink-900">MTN</span>;
+  }
+  if (provider === "TELECEL_CASH") {
+    return <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-mall t-badge font-bold text-white">TC</span>;
+  }
+  return <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1e3a8a] t-badge font-bold text-white">F</span>;
+}
+
+function Stepper({ step }: { step: Step }) {
+  const active = STEP_ORDER.indexOf(step);
+  return (
+    <ol aria-label={`Step ${active + 1} of ${STEP_ORDER.length}: ${STEP_LABELS[step]}`} className="flex items-center gap-1 px-3 py-2" data-testid="checkout-steps">
+      {STEP_ORDER.map((s, i) => (
+        <li key={s} className="flex flex-1 items-center gap-1" aria-current={i === active ? "step" : undefined}>
+          <span
+            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full t-badge font-semibold ${
+              i <= active ? "bg-pink text-white" : "bg-surface-alt text-ink-400"
+            }`}
+          >
+            {i + 1}
+          </span>
+          <span className={`t-meta ${i === active ? "font-semibold text-ink-900" : "sr-only"}`}>{STEP_LABELS[s]}</span>
+          {i < STEP_ORDER.length - 1 ? <span aria-hidden="true" className={`h-px flex-1 ${i < active ? "bg-pink" : "bg-hairline"}`} /> : null}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function StatusScreen({
+  title,
+  body,
+  tone,
+  order,
+  children,
+}: {
+  title: string;
+  body?: string;
+  tone: "success" | "error" | "waiting";
+  order: OrderPayload | null;
+  children?: ReactNode;
+}) {
+  const colour = tone === "success" ? "text-accent-green" : tone === "error" ? "text-mall" : "text-ink-900";
+  return (
+    <div className="mx-auto max-w-[430px] px-4 py-10 text-center" role="status" aria-live="polite">
+      <h1 className={`t-display ${colour}`}>{title}</h1>
+      {body ? <p className="t-body mt-2 text-ink-600">{body}</p> : null}
+      {order ? (
+        <p className="t-body mt-2" data-testid="settlement-note">
+          {order.settlementNote}
+        </p>
+      ) : null}
+      {children}
+    </div>
+  );
+}
 
 export function CheckoutPage() {
   const { user, ready } = useAuth();
   const { currency } = useCurrency();
   const cart = useCart();
   const qc = useQueryClient();
+
+  const [step, setStep] = useState<Step>("customer");
   const [method, setMethod] = useState<ShippingMethod>("standard");
-  const [payment, setPayment] = useState("momo");
-  const [addr, setAddr] = useState({ name: "", phone: "", line1: "", city: "", region: "" });
-  const place = useMutation({
-    mutationFn: () => api<OrderPayload>("/orders", { method: "POST", body: { address: addr, shippingMethod: method, paymentMethod: payment } }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["cart"] }),
-    onError: () => void qc.invalidateQueries({ queryKey: ["cart"] }),
+  const [payment, setPayment] = useState<PaymentMethodOption["id"]>("cod");
+  const [phone, setPhone] = useState("");
+  const [contact, setContact] = useState({ name: "", phone: "" });
+  const [addr, setAddr] = useState<Address>(emptyAddress);
+  const [savedId, setSavedId] = useState<string | "new">("new");
+  const [placed, setPlaced] = useState<OrderPayload | null>(null);
+  const [attemptInitial, setAttemptInitial] = useState<PaymentAttemptView | null>(null);
+  const [attemptId, setAttemptId] = useState<string | null>(null);
+  const [orderId, setOrderId] = useState<string | null>(null);
+  const idem = useRef<string>(crypto.randomUUID());
+  const pickedDefault = useRef(false);
+  const prefilled = useRef(false);
+
+  // Fill the contact details from the account once. The shopper can change them for this order.
+  useEffect(() => {
+    if (!user || prefilled.current) return;
+    prefilled.current = true;
+    const name = [user.firstName, user.lastName].filter(Boolean).join(" ");
+    setContact({ name, phone: user.phone ?? "" });
+  }, [user]);
+
+  const savedQuery = useQuery({
+    queryKey: ["saved-addresses"],
+    queryFn: () => api<{ items: SavedAddress[] }>("/me/addresses"),
+    enabled: Boolean(user),
+    staleTime: 30_000,
+  });
+  const saved = savedQuery.data?.items ?? [];
+
+  // Pick the newest saved address once, unless the shopper has already started typing one.
+  const pickedSaved = useRef(false);
+  useEffect(() => {
+    if (pickedSaved.current || !savedQuery.data) return;
+    pickedSaved.current = true;
+    const first = savedQuery.data.items[0];
+    if (first) {
+      setSavedId(first.id);
+      setAddr({ name: first.name, phone: first.phone, line1: first.line1, city: first.city, region: first.region });
+    }
+  }, [savedQuery.data]);
+
+  const methodsQuery = useQuery({
+    queryKey: ["payment-methods"],
+    queryFn: () => api<PaymentMethodsPayload>("/payments/methods"),
+    staleTime: 60_000,
   });
 
+  const methods = methodsQuery.data;
+  const selected = useMemo(() => methods?.methods.find((m) => m.id === payment) ?? null, [methods, payment]);
+  const online = useMemo(() => methods?.methods.filter((m) => m.online) ?? [], [methods]);
+  const offline = useMemo(() => methods?.methods.filter((m) => !m.online) ?? [], [methods]);
+
+  // Default to the first available online method, otherwise cash on delivery.
+  useEffect(() => {
+    if (!methods || pickedDefault.current) return;
+    pickedDefault.current = true;
+    const first = methods.methods.find((m) => m.online && m.available);
+    setPayment(first?.id ?? "cod");
+  }, [methods]);
+
+  // The wallet number defaults to the contact phone the first time a wallet is chosen.
+  useEffect(() => {
+    if (selected?.online && selected.provider !== "FLASH" && !phone && contact.phone) setPhone(contact.phone);
+  }, [selected, phone, contact.phone]);
+
+  // While a wallet prompt is open, re-check the provider until it reaches a terminal state.
+  const poll = useQuery({
+    queryKey: ["payment-attempt", attemptId],
+    queryFn: () => api<PaymentAttemptView>(`/payments/attempts/${attemptId ?? ""}/refresh`, { method: "POST" }),
+    enabled: Boolean(attemptId) && !isTerminal(attemptInitial?.status),
+    refetchInterval: (query) => {
+      const data = query.state.data as PaymentAttemptView | undefined;
+      return isTerminal(data?.status ?? attemptInitial?.status) ? false : 4000;
+    },
+    retry: false,
+  });
+
+  const attempt = poll.data ?? attemptInitial;
+  const attemptStatus = attempt?.status;
+
+  const place = useMutation({
+    mutationFn: async (): Promise<{ order: OrderPayload; attempt: PaymentAttemptView | null }> => {
+      const order = await api<OrderPayload>("/orders", {
+        method: "POST",
+        body: { address: addr, shippingMethod: method, paymentMethod: payment },
+      });
+      if (!selected?.online || !selected.provider) return { order, attempt: null };
+      const created = await api<PaymentAttemptView>(`/orders/${order.id}/payments`, {
+        method: "POST",
+        body: { provider: selected.provider, phone, idempotencyKey: idem.current },
+      });
+      return { order, attempt: created };
+    },
+    onSuccess: ({ order, attempt: created }) => {
+      setPlaced(order);
+      setOrderId(order.id);
+      setAttemptInitial(created);
+      setAttemptId(created?.id ?? null);
+      void qc.invalidateQueries({ queryKey: ["cart"] });
+      void qc.invalidateQueries({ queryKey: ["saved-addresses"] });
+    },
+  });
+
+  // A second attempt on the same order (after a failure). It never creates a second order.
+  const retry = useMutation({
+    mutationFn: async (provider: NonNullable<PaymentMethodOption["provider"]>) => {
+      if (!orderId) throw new Error("No order to pay for");
+      return api<PaymentAttemptView>(`/orders/${orderId}/payments`, {
+        method: "POST",
+        body: { provider, phone, idempotencyKey: idem.current },
+      });
+    },
+    onSuccess: (created) => {
+      setAttemptInitial(created);
+      setAttemptId(created.id);
+    },
+  });
+
+  const cancel = useMutation({
+    mutationFn: () => api<PaymentAttemptView>(`/payments/attempts/${attemptId ?? ""}/cancel`, { method: "POST" }),
+    onSuccess: (row) => {
+      setAttemptInitial(row);
+      void poll.refetch();
+    },
+  });
+
+  const startOver = () => {
+    idem.current = crypto.randomUUID();
+    setAttemptInitial(null);
+    setAttemptId(null);
+    retry.reset();
+  };
+
   if (ready && !user) return <Navigate to="/login?next=/checkout" replace />;
-  if (place.data) {
-    return (
-      <div className="p-4 text-center">
-        <h1 className="t-display text-accent-green">Order placed!</h1>
-        <p className="t-body mt-2" data-testid="settlement-note">{place.data.settlementNote}</p>
-        <Link to="/orders" className="mt-4 inline-block rounded-pill bg-pink px-6 py-2.5 font-semibold text-white">View my orders</Link>
-      </div>
-    );
-  }
+
   const d = cart.data;
   const opt = d?.shippingOptions.find((o) => o.method === method);
+  const total = opt?.total.formatted ?? "";
+  const blocked = (d?.blockedCount ?? 0) > 0;
+  const walletNeeded = Boolean(selected?.online && selected.provider !== "FLASH");
+
+  // Once an order exists it is never placed twice: a retry starts a new payment attempt on it.
+  const locked = Boolean(orderId);
+
+  const canContinue = (s: Step): boolean => {
+    if (s === "customer") return contact.name.trim().length > 1 && validPhone(contact.phone);
+    if (s === "delivery") return addressComplete(addr) && Boolean(opt);
+    if (s === "review") return !blocked && Boolean(d && d.groups.length > 0);
+    if (s === "pay") {
+      if (!selected || !selected.available) return false;
+      return !walletNeeded || validPhone(phone);
+    }
+    return false;
+  };
+
+  const canPlace = (): boolean => {
+    if (place.isPending || retry.isPending) return false;
+    if (blocked || !selected || !selected.available || !addressComplete(addr)) return false;
+    return !walletNeeded || validPhone(phone);
+  };
+
+  const goNext = () => {
+    const i = STEP_ORDER.indexOf(step);
+    const target = STEP_ORDER[i + 1];
+    if (!canContinue(step) || !target) return;
+    // The delivery form starts from the contact details so the shopper does not type them twice.
+    if (step === "customer" && savedId === "new" && !addr.name && !addr.phone) {
+      setAddr((a) => ({ ...a, name: contact.name, phone: contact.phone }));
+    }
+    setStep(target);
+  };
+  const goBack = () => {
+    const i = STEP_ORDER.indexOf(step);
+    const target = STEP_ORDER[i - 1];
+    if (target) setStep(target);
+  };
+
+  // Money only moves from the explicit confirm button. Pressing Enter in a field just moves to the next step,
+  // and does nothing at all on the confirm screen.
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (step !== "confirm") goNext();
+  };
+
+  const confirmOrder = () => {
+    if (step !== "confirm" || !canPlace()) return;
+    if (locked) {
+      if (selected?.online && selected.provider) retry.mutate(selected.provider);
+      return;
+    }
     place.mutate();
   };
 
+  const chooseSaved = (a: SavedAddress) => {
+    setSavedId(a.id);
+    setAddr({ name: a.name, phone: a.phone, line1: a.line1, city: a.city, region: a.region });
+  };
+  const useNewAddress = () => {
+    setSavedId("new");
+    setAddr({ ...emptyAddress, name: contact.name, phone: contact.phone });
+  };
+
+  // ---- payment result screens -------------------------------------------------
+  if (placed && (attemptStatus === "SUCCEEDED" || (!attempt && (payment === "cod" || payment === "momo")))) {
+    return (
+      <StatusScreen
+        tone="success"
+        title="Order placed!"
+        body={attempt ? "Your payment was confirmed by the provider." : "You'll pay when your order arrives."}
+        order={placed}
+      >
+        <div className="mt-4 flex flex-col items-center gap-2">
+          <span className="rounded-pill bg-accent-green/10 px-3 py-1 t-meta font-semibold text-accent-green">
+            Order {placed.id.slice(0, 8)}…
+          </span>
+          <Link to="/orders" className="rounded-pill bg-pink px-6 py-2.5 font-semibold text-white">
+            View my orders
+          </Link>
+          <Link to={`/orders/${placed.id}/receipt`} className="t-body text-ink-600 underline underline-offset-2">
+            View receipt
+          </Link>
+        </div>
+      </StatusScreen>
+    );
+  }
+
+  if (placed && attemptStatus === "FAILED") {
+    return (
+      <StatusScreen
+        tone="error"
+        title="Payment didn't go through"
+        body={attempt?.failure?.message ?? "The provider could not complete the payment."}
+        order={placed}
+      >
+        <div className="mt-4 flex flex-col items-center gap-2">
+          <button
+            type="button"
+            onClick={startOver}
+            className="rounded-pill bg-accent-orange px-6 py-2.5 font-semibold text-white"
+          >
+            Try again
+          </button>
+          <Link to="/orders" className="t-body text-ink-600 underline underline-offset-2">
+            View my order
+          </Link>
+        </div>
+      </StatusScreen>
+    );
+  }
+
+  if (placed && (attemptStatus === "EXPIRED" || attemptStatus === "CANCELLED" || attemptStatus === "REORGED")) {
+    return (
+      <StatusScreen
+        tone="error"
+        title={attemptStatus === "EXPIRED" ? "The payment timed out" : attemptStatus === "CANCELLED" ? "Payment cancelled" : "Payment needs review"}
+        body={
+          attemptStatus === "EXPIRED"
+            ? "Your order is saved. Start the payment again when you are ready."
+            : attemptStatus === "CANCELLED"
+              ? "Your order is saved. You can start the payment again."
+              : "We are checking this payment with the provider before confirming it."
+        }
+        order={placed}
+      >
+        {attemptStatus === "REORGED" ? null : (
+          <button
+            type="button"
+            onClick={startOver}
+            className="mt-4 rounded-pill bg-accent-orange px-6 py-2.5 font-semibold text-white"
+          >
+            Start payment again
+          </button>
+        )}
+      </StatusScreen>
+    );
+  }
+
+  // A wallet prompt is open (PENDING / REQUIRES_ACTION / CREATED / UNDER_REVIEW).
+  if (placed && attempt && isInProgress(attemptStatus) && selected?.provider) {
+    return (
+      <StatusScreen
+        tone="waiting"
+        title={attemptStatus === "UNDER_REVIEW" ? "Checking with the provider" : "Approve the payment on your phone"}
+        body={attempt.instructions ?? "Open your mobile money app and approve the prompt."}
+        order={placed}
+      >
+        <div className="mx-auto mt-4 max-w-[320px] rounded-card border border-hairline bg-surface p-3 text-left">
+          <p className="t-meta text-ink-600">Paying</p>
+          <p className="t-price">GH₵ {attempt.amount}</p>
+          {attempt.phoneMasked ? <p className="t-meta mt-1 text-ink-600">To {attempt.phoneMasked}</p> : null}
+          <p className="t-meta mt-1 text-ink-600">Reference {attempt.internalReference.slice(0, 18)}…</p>
+          <p className="t-meta mt-2 text-ink-400">
+            {poll.isFetching || poll.isLoading ? "Checking status…" : "Waiting for the provider. This page updates by itself."}
+          </p>
+        </div>
+        <div className="mt-4 flex flex-col items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void poll.refetch()}
+            disabled={poll.isFetching}
+            className="rounded-pill bg-accent-orange px-6 py-2.5 font-semibold text-white disabled:opacity-60"
+          >
+            {poll.isFetching ? "Checking…" : "Check status"}
+          </button>
+          {attemptStatus === "CREATED" || attemptStatus === "REQUIRES_ACTION" ? (
+            <button type="button" onClick={() => cancel.mutate()} disabled={cancel.isPending} className="t-body text-ink-600 underline underline-offset-2">
+              Cancel payment
+            </button>
+          ) : null}
+          {cancel.isError ? <p role="alert" className="t-meta text-mall">{cancel.error.message}</p> : null}
+        </div>
+      </StatusScreen>
+    );
+  }
+
+  const shippingText = opt ? (opt.shipping.baseMinor === 0 ? "Free" : opt.shipping.formatted) : "";
+  const settlementText = opt ? (currency === "GHS" ? "You will be charged in GH₵." : `Charged as ${opt.chargedGhs.formatted} at today's rate.`) : "";
+
+  const totals = d && opt ? (
+    <Section className="space-y-1 p-3">
+      <div className="t-body flex justify-between"><span>Items ({d.itemCount})</span><span>{d.subtotal.formatted}</span></div>
+      <div className="t-body flex justify-between"><span>Delivery ({opt.label})</span><span>{shippingText}</span></div>
+      <div className="t-price flex justify-between border-t border-hairline pt-2">
+        <span>Total</span><span className="text-pink" data-testid="checkout-total">{opt.total.formatted}</span>
+      </div>
+      <p className="t-meta text-ink-600" data-testid="settlement-line">{settlementText}</p>
+    </Section>
+  ) : null;
+
+  // ---- checkout form ----------------------------------------------------------
   return (
-    <form onSubmit={submit} className="pb-24">
+    <form onSubmit={submit} className="pb-28" data-testid="checkout-form" noValidate>
       <header className="sticky top-0 z-30 flex items-center justify-between overflow-hidden px-3 py-3 md:top-14" style={{ background: "var(--brand-pink-grad)" }}>
         <HeroFx />
-        <h1 className="t-display relative">Checkout</h1><span className="relative"><CurrencySwitcher compact /></span>
+        <h1 className="t-display relative">Checkout</h1>
+        <span className="relative"><CurrencySwitcher compact /></span>
       </header>
+      <Stepper step={step} />
+
       {cart.isError ? <ErrorCard onRetry={() => void cart.refetch()} /> : null}
       {d && d.groups.length === 0 ? <EmptyState title="Your cart is empty." action={{ label: "Start shopping", to: "/" }} /> : null}
+
       {d && d.groups.length > 0 && opt ? (
         <>
-          <Section className="mt-2 space-y-2 p-3">
-            <h2 className="t-title">Delivery address</h2>
-            {FIELDS.map(([k, label]) => (
-              <input key={k} required value={addr[k]} onChange={(e) => setAddr({ ...addr, [k]: e.target.value })} aria-label={label} placeholder={label} className={field} />
-            ))}
-          </Section>
-          <Section className="p-3">
-            <h2 className="t-title mb-2">Shipping</h2>
-            <div role="radiogroup" aria-label="Shipping method" className="space-y-2">
-              {d.shippingOptions.map((o) => (
-                <label key={o.method} className="t-body flex items-center justify-between rounded-card border border-hairline p-2">
-                  <span className="flex items-center gap-2">
-                    <input type="radio" name="ship" checked={method === o.method} onChange={() => setMethod(o.method)} />{o.label}
-                  </span>
-                  <span className="font-semibold">{o.shipping.baseMinor === 0 ? "Free" : o.shipping.formatted}</span>
-                </label>
-              ))}
-            </div>
-          </Section>
-          <Section className="p-3">
-            <h2 className="t-title mb-2">Payment</h2>
-            <div role="radiogroup" aria-label="Payment method" className="space-y-2">
-              {[["momo", "Mobile Money (pay on delivery)"], ["cod", "Cash on delivery"]].map(([v, l]) => (
-                <label key={v} className="t-body flex items-center gap-2 rounded-card border border-hairline p-2">
-                  <input type="radio" name="pay" checked={payment === v} onChange={() => setPayment(v ?? "")} />{l}
-                </label>
-              ))}
-            </div>
-            <p className="t-meta mt-1 text-ink-400">Online payment capture is not live yet.</p>
-          </Section>
-          <Section className="space-y-1 p-3">
-            <h2 className="t-title mb-1">Order summary</h2>
-            <div className="t-body flex justify-between"><span>Items ({d.itemCount})</span><span>{d.subtotal.formatted}</span></div>
-            <div className="t-body flex justify-between"><span>Shipping</span><span>{opt.shipping.baseMinor === 0 ? "Free" : opt.shipping.formatted}</span></div>
-            <div className="t-price flex justify-between border-t border-hairline pt-2">
-              <span>Total</span><span className="text-pink" data-testid="checkout-total">{opt.total.formatted}</span>
-            </div>
-            <p className="t-meta text-ink-600" data-testid="settlement-line">
-              {currency === "GHS" ? "You will be charged in GH₵." : `Charged as ${opt.chargedGhs.formatted} at today's rate.`}
+          {blocked && step !== "customer" ? (
+            <p role="alert" className="t-body m-3 rounded-card bg-pink-soft p-3 text-mall">
+              Some items in your cart are out of stock or no longer for sale.{" "}
+              <Link to="/cart" className="font-semibold underline underline-offset-2">Fix your cart</Link> before you continue.
             </p>
-          </Section>
+          ) : null}
+
+          {step === "customer" ? (
+            <Section className="mt-2 space-y-2 p-3">
+              <h2 className="t-title">Your details</h2>
+              <p className="t-meta text-ink-600">We use these to contact you about this order.</p>
+              <label className="t-meta block font-semibold" htmlFor="c-name">Full name</label>
+              <input id="c-name" value={contact.name} onChange={(e) => setContact({ ...contact, name: e.target.value })} className={field} autoComplete="name" required />
+              <label className="t-meta block font-semibold" htmlFor="c-phone">Phone number</label>
+              <input id="c-phone" inputMode="tel" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} className={field} autoComplete="tel" required aria-invalid={contact.phone !== "" && !validPhone(contact.phone)} />
+              {contact.phone !== "" && !validPhone(contact.phone) ? <p role="alert" className="t-meta text-mall">Enter a valid phone number.</p> : null}
+              <label className="t-meta block font-semibold" htmlFor="c-email">Email</label>
+              <input id="c-email" value={user?.email ?? ""} readOnly className={`${field} bg-surface-alt text-ink-600`} />
+            </Section>
+          ) : null}
+
+          {step === "delivery" ? (
+            <>
+              <Section className="mt-2 space-y-2 p-3">
+                <h2 className="t-title">Delivery address</h2>
+                {saved.length > 0 ? (
+                  <div role="radiogroup" aria-label="Saved addresses" className="space-y-2">
+                    {saved.map((a) => (
+                      <label key={a.id} className={`flex cursor-pointer items-start gap-2 rounded-card border p-3 ${savedId === a.id ? "border-pink bg-pink-soft" : "border-hairline"}`}>
+                        <input type="radio" name="saved-address" checked={savedId === a.id} onChange={() => chooseSaved(a)} className="mt-1" />
+                        <span className="t-body">
+                          <span className="block font-semibold">{a.name}</span>
+                          <span className="block text-ink-600">{a.line1}, {a.city}, {a.region}</span>
+                          <span className="block text-ink-600">{a.phone}</span>
+                        </span>
+                      </label>
+                    ))}
+                    <label className={`flex cursor-pointer items-center gap-2 rounded-card border p-3 ${savedId === "new" ? "border-pink bg-pink-soft" : "border-hairline"}`}>
+                      <input type="radio" name="saved-address" checked={savedId === "new"} onChange={useNewAddress} />
+                      <span className="t-body font-semibold">Use a new address</span>
+                    </label>
+                  </div>
+                ) : null}
+                {savedQuery.isError ? <p className="t-meta text-ink-600">Saved addresses could not be loaded. You can still type one.</p> : null}
+
+                {savedId !== "new" ? (
+                  <button type="button" onClick={() => setSavedId("new")} className="t-meta underline underline-offset-2">
+                    Edit this address for this order
+                  </button>
+                ) : null}
+
+                {savedId === "new" ? (
+                  <div className="space-y-2" data-testid="address-form">
+                    {addressFields.map(([k, label, auto]) => (
+                      <div key={k}>
+                        <label htmlFor={`a-${k}`} className="t-meta mb-1 block font-semibold">{label}</label>
+                        <input
+                          id={`a-${k}`}
+                          required
+                          value={addr[k]}
+                          onChange={(e) => setAddr({ ...addr, [k]: e.target.value })}
+                          className={field}
+                          autoComplete={auto}
+                          inputMode={k === "phone" ? "tel" : undefined}
+                          aria-invalid={k === "phone" && addr.phone !== "" && !validPhone(addr.phone)}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </Section>
+              <Section className="p-3">
+                <h2 className="t-title mb-2">Delivery option</h2>
+                <div role="radiogroup" aria-label="Delivery option" className="space-y-2">
+                  {d.shippingOptions.map((o) => (
+                    <label key={o.method} className="t-body flex items-center justify-between rounded-card border border-hairline p-2">
+                      <span className="flex items-center gap-2">
+                        <input type="radio" name="ship" checked={method === o.method} onChange={() => setMethod(o.method)} />
+                        {o.label}
+                      </span>
+                      <span className="font-semibold">{o.shipping.baseMinor === 0 ? "Free" : o.shipping.formatted}</span>
+                    </label>
+                  ))}
+                </div>
+              </Section>
+              {totals}
+            </>
+          ) : null}
+
+          {step === "review" ? (
+            <>
+              <Section className="mt-2 p-3">
+                <h2 className="t-title mb-2">Your order</h2>
+                {d.groups.map((g) => (
+                  <div key={g.seller.id} className="border-b border-hairline py-2 last:border-0">
+                    <p className="t-meta font-semibold text-ink-600">Sold by {g.seller.name}</p>
+                    <ul className="mt-2 space-y-3">
+                      {g.items.map((i) => (
+                        <li key={i.variantId} className="flex gap-3">
+                          {i.imageUrl ? (
+                            <img src={i.imageUrl} alt="" loading="lazy" className="h-14 w-14 shrink-0 rounded-badge object-cover" />
+                          ) : (
+                            <span aria-hidden="true" className="h-14 w-14 shrink-0 rounded-badge bg-surface-alt" />
+                          )}
+                          <span className="min-w-0 flex-1">
+                            <span className="t-body block truncate font-semibold">{i.title}</span>
+                            {i.variantName ? <span className="t-meta block text-ink-600">{i.variantName}</span> : null}
+                            <span className="t-meta block text-ink-600">{i.qty} × {i.unitPrice.formatted}</span>
+                          </span>
+                          <span className="t-body shrink-0 tabular-nums">{i.lineTotal.formatted}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </Section>
+              <Section className="p-3">
+                <h2 className="t-title mb-1">Deliver to</h2>
+                <p className="t-body">{addr.name}</p>
+                <p className="t-body text-ink-600">{addr.line1}, {addr.city}, {addr.region}</p>
+                <p className="t-body text-ink-600">{addr.phone}</p>
+                <button type="button" onClick={() => setStep("delivery")} className="t-meta mt-2 underline underline-offset-2">Change address or delivery</button>
+              </Section>
+              {totals}
+            </>
+          ) : null}
+
+          {step === "pay" ? (
+            <>
+              <Section className="mt-2 p-3">
+                <h2 className="t-title mb-1">Choose how to pay</h2>
+                <p className="t-meta mb-2 text-ink-600">Pay online with a mobile money wallet, or pay on delivery.</p>
+                {locked ? (
+                  <p className="t-meta mb-2 rounded-badge bg-pink-soft p-2 text-ink-600">
+                    This order is already placed. Retry the same payment method, or open the order to cancel it.
+                  </p>
+                ) : null}
+                {methodsQuery.isError ? (
+                  <p role="alert" className="t-body text-mall">
+                    Could not load payment options. <button type="button" onClick={() => void methodsQuery.refetch()} className="underline">Retry</button>
+                  </p>
+                ) : null}
+                {!methods ? <div className="skeleton h-40 rounded-card" aria-hidden="true" /> : null}
+
+                <div role="radiogroup" aria-label="Online payment method" className="space-y-2">
+                  {online.map((m) => {
+                    const isSel = payment === m.id;
+                    return (
+                      <label
+                        key={m.id}
+                        className={`flex cursor-pointer items-center gap-3 rounded-card border p-3 transition-colors focus-within:ring-2 focus-within:ring-accent-orange ${
+                          isSel ? "border-accent-orange bg-[#fff7ef]" : "border-hairline bg-surface"
+                        } ${m.available ? "" : "cursor-not-allowed opacity-60"}`}
+                      >
+                        <input
+                          type="radio"
+                          name="pay"
+                          value={m.id}
+                          checked={isSel}
+                          disabled={!m.available || (locked && !isSel)}
+                          onChange={() => {
+                            setPayment(m.id);
+                            idem.current = crypto.randomUUID();
+                          }}
+                          className="sr-only"
+                        />
+                        {m.provider ? <ProviderMark provider={m.provider} /> : null}
+                        <span className="min-w-0 flex-1">
+                          <span className="t-body block font-semibold">{m.label}</span>
+                          <span className="t-meta block text-ink-600">{m.available ? m.description : m.disabledReason}</span>
+                          {m.provider === "FLASH" && !m.available ? (
+                            <span className="t-meta block text-ink-600">Flashcoin is disabled until its verification gate passes.</span>
+                          ) : null}
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className={`h-5 w-5 shrink-0 rounded-full border-2 ${isSel ? "border-accent-orange bg-accent-orange" : "border-ink-400"} ring-2 ring-white ring-inset`}
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
+
+                {offline.length > 0 ? (
+                  <>
+                    <p className="t-meta mt-4 mb-1 font-semibold text-ink-600">Or pay on delivery</p>
+                    <div role="radiogroup" aria-label="Pay on delivery" className="space-y-2">
+                      {offline.map((m) => {
+                        const isSel = payment === m.id;
+                        return (
+                          <label key={m.id} className={`flex cursor-pointer items-center gap-3 rounded-card border p-3 focus-within:ring-2 focus-within:ring-pink ${isSel ? "border-pink bg-pink-soft" : "border-hairline bg-surface"} ${locked && !isSel ? "cursor-not-allowed opacity-60" : ""}`}>
+                            <input type="radio" name="pay" value={m.id} checked={isSel} disabled={locked && !isSel} onChange={() => setPayment(m.id)} className="sr-only" />
+                            <span className="min-w-0 flex-1">
+                              <span className="t-body block font-semibold">{m.label}</span>
+                              <span className="t-meta block text-ink-600">{m.description}</span>
+                            </span>
+                            <span aria-hidden="true" className={`h-5 w-5 shrink-0 rounded-full border-2 ${isSel ? "border-pink bg-pink" : "border-ink-400"} ring-2 ring-white ring-inset`} />
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </>
+                ) : null}
+              </Section>
+
+              {selected ? (
+                <Section className="p-3" aria-live="polite">
+                  <h2 className="t-title mb-1">{selected.label}</h2>
+                  <p className="t-body text-ink-600">{selected.description}</p>
+
+                  {walletNeeded ? (
+                    <div className="mt-3">
+                      <label htmlFor="pay-phone" className="t-meta mb-1 block font-semibold">
+                        {selected.provider === "MTN_MOMO" ? "MTN MoMo number" : "Telecel Cash number"}
+                      </label>
+                      <input
+                        id="pay-phone"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder={selected.provider === "MTN_MOMO" ? "024 000 0000" : "020 000 0000"}
+                        className={field}
+                        aria-describedby="pay-phone-help"
+                        aria-invalid={phone !== "" && !validPhone(phone)}
+                      />
+                      <p id="pay-phone-help" className="t-meta mt-1 text-ink-600">
+                        We send a prompt to this number. Lazaada never sees your PIN.
+                      </p>
+                    </div>
+                  ) : null}
+
+                  {selected.online && selected.provider === "FLASH" ? (
+                    <p className="t-meta mt-2 rounded-badge bg-pink-soft p-2 text-ink-600">
+                      Flashcoin stays disabled until the original Flashcoin network, a Lazaada-controlled deposit address and a GHS price source are verified.
+                    </p>
+                  ) : null}
+
+                  {!selected.available ? (
+                    <p role="alert" className="t-meta mt-2 text-mall">
+                      {selected.disabledReason ?? "This payment method is not available right now."}
+                    </p>
+                  ) : null}
+                </Section>
+              ) : null}
+              {totals}
+            </>
+          ) : null}
+
+          {step === "confirm" ? (
+            <>
+              <Section className="mt-2 space-y-3 p-3" data-testid="confirm-summary">
+                <h2 className="t-title">Check everything, then confirm</h2>
+                <div>
+                  <p className="t-meta font-semibold text-ink-600">Contact</p>
+                  <p className="t-body">{contact.name}, {contact.phone}</p>
+                  <button type="button" onClick={() => setStep("customer")} className="t-meta underline underline-offset-2">Change</button>
+                </div>
+                <div>
+                  <p className="t-meta font-semibold text-ink-600">Deliver to</p>
+                  <p className="t-body">{addr.name}, {addr.phone}</p>
+                  <p className="t-body text-ink-600">{addr.line1}, {addr.city}, {addr.region}</p>
+                  <p className="t-body text-ink-600">{opt.label}</p>
+                  <button type="button" onClick={() => setStep("delivery")} className="t-meta underline underline-offset-2">Change</button>
+                </div>
+                <div>
+                  <p className="t-meta font-semibold text-ink-600">Items</p>
+                  {d.groups.map((g) => (
+                    <p key={g.seller.id} className="t-body">{g.seller.name}: {g.items.reduce((n, i) => n + i.qty, 0)} item(s)</p>
+                  ))}
+                  <button type="button" onClick={() => setStep("review")} className="t-meta underline underline-offset-2">Review items</button>
+                </div>
+                <div>
+                  <p className="t-meta font-semibold text-ink-600">Payment</p>
+                  <p className="t-body">{selected?.label}{walletNeeded ? ` · ${maskPhone(phone)}` : ""}</p>
+                  {!locked ? <button type="button" onClick={() => setStep("pay")} className="t-meta underline underline-offset-2">Change</button> : null}
+                </div>
+              </Section>
+              {totals}
+              <p className="t-meta mx-3 mb-2 text-ink-600" data-testid="exact-amount-note">
+                {selected?.online
+                  ? `You will be asked to pay exactly ${total}. The amount is set by Lazaada and cannot be changed in the wallet prompt.`
+                  : `You pay ${total} when your order arrives.`}
+              </p>
+            </>
+          ) : null}
+
           {place.isError ? <p role="alert" className="t-body m-3 text-mall">{place.error.message}</p> : null}
-          <div className="fixed bottom-14 left-1/2 z-30 flex w-full max-w-[430px] -translate-x-1/2 items-center justify-between border-t border-hairline bg-surface p-3 md:bottom-0">
-            <span className="t-price text-pink">{opt.total.formatted}</span>
-            <button type="submit" disabled={place.isPending} className="rounded-pill bg-pink px-8 py-2.5 t-body font-semibold text-white disabled:opacity-60">
-              {place.isPending ? "Placing…" : "Place Order"}
-            </button>
+          {retry.isError ? <p role="alert" className="t-body m-3 text-mall">{retry.error.message}</p> : null}
+
+          <div className="fixed bottom-14 left-1/2 z-30 flex w-full max-w-[430px] -translate-x-1/2 items-center justify-between gap-2 border-t border-hairline bg-surface p-3 md:bottom-0">
+            {step !== "customer" ? (
+              <button type="button" onClick={goBack} className="t-body rounded-pill border border-hairline px-4 py-2.5">
+                Back
+              </button>
+            ) : (
+              <span className="t-price text-pink">{total}</span>
+            )}
+
+            {step === "confirm" ? (
+              <button
+                key="confirm-order"
+                type="button"
+                onClick={confirmOrder}
+                disabled={!canPlace()}
+                className="rounded-pill bg-accent-orange px-8 py-2.5 t-body font-semibold text-white disabled:opacity-60"
+              >
+                {place.isPending || retry.isPending ? "Placing…" : selected?.online ? `Pay ${total}` : "Place order"}
+              </button>
+            ) : (
+              <button
+                key="next-step"
+                type="button"
+                onClick={goNext}
+                disabled={!canContinue(step)}
+                className="rounded-pill bg-pink px-8 py-2.5 t-body font-semibold text-white disabled:opacity-60"
+              >
+                {step === "review" ? "Continue to payment" : step === "pay" ? "Review and confirm" : "Continue"}
+              </button>
+            )}
           </div>
         </>
       ) : null}

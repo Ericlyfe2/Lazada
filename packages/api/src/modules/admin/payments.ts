@@ -1,10 +1,31 @@
 import { Router } from "express";
 import type { Prisma } from "@prisma/client";
-import { adminPaymentQuerySchema, type AdminPayment, type AdminPaymentDetail } from "@lazaada/shared";
+import {
+  adminPaymentQuerySchema,
+  adminPaymentWindowSchema,
+  paymentAttemptQuerySchema,
+  type AdminPayment,
+  type AdminPaymentQuery,
+  type AdminPaymentAttempt,
+  type AdminPaymentAttemptDetail,
+  type AdminPaymentAttemptList,
+  type AdminPaymentDetail,
+  type FlashcoinVerificationReport,
+  type PaymentsSummary,
+  type ProviderStatusReport,
+  type ReconciliationReport,
+} from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
-import { AppError, param, parse } from "../../lib/errors.js";
+import { AppError, param, parse, requireUser } from "../../lib/errors.js";
+import { csvLine, maskEmail } from "../../lib/csv.js";
 import { requirePermission } from "../../middleware/admin.js";
+import { rateLimit } from "../../middleware/rateLimit.js";
 import { dec } from "../catalog/products.js";
+import { PROVIDER_LABELS } from "@lazaada/shared";
+import { maskGhanaPhone } from "@lazaada/shared";
+import { providerStatusReport, flashcoinReport } from "../payments/registry.js";
+import { reconcileAttempt } from "../payments/service.js";
+import { buildPaymentsSummary, buildReconciliationReport } from "../payments/reconciliation.js";
 
 export const paymentsRouter = Router();
 
@@ -38,23 +59,7 @@ const toPayment = (p: Row): AdminPayment => ({
 /** GET /admin/payments — server-side filters and pagination; never a whole-table download. */
 paymentsRouter.get("/payments", requirePermission("payments:view"), async (req, res) => {
   const q = parse(adminPaymentQuerySchema, req.query);
-  const where: Prisma.PaymentWhereInput = {};
-  if (q.status) where.status = q.status;
-  if (q.method) where.method = q.method;
-  if (q.verification === "verified") where.verified = true;
-  if (q.verification === "unverified") where.verified = false;
-  // "manual" is narrower than "unverified": an admin has actually marked it paid, but no provider did.
-  if (q.verification === "manual") where.AND = [{ verified: false }, { paidAt: { not: null } }];
-  if (q.from || q.to) {
-    where.updatedAt = { ...(q.from ? { gte: q.from } : {}), ...(q.to ? { lte: q.to } : {}) };
-  }
-  if (q.q) {
-    where.OR = [
-      { reference: { contains: q.q, mode: "insensitive" } },
-      { orderId: { contains: q.q, mode: "insensitive" } },
-      { order: { user: { email: { contains: q.q, mode: "insensitive" } } } },
-    ];
-  }
+  const where = paymentWhere(q);
 
   const [total, rows] = await Promise.all([
     prisma.payment.count({ where }),
@@ -67,6 +72,166 @@ paymentsRouter.get("/payments", requirePermission("payments:view"), async (req, 
     }),
   ]);
   res.json({ items: rows.map(toPayment), total, page: q.page, take: q.take });
+});
+
+const paymentWhere = (q: AdminPaymentQuery): Prisma.PaymentWhereInput => {
+  const where: Prisma.PaymentWhereInput = {};
+  if (q.status) where.status = q.status;
+  if (q.method) where.method = q.method;
+  if (q.verification === "verified") where.verified = true;
+  if (q.verification === "unverified") where.verified = false;
+  if (q.verification === "manual") where.AND = [{ verified: false }, { paidAt: { not: null } }];
+  if (q.from || q.to) where.updatedAt = { ...(q.from ? { gte: q.from } : {}), ...(q.to ? { lte: q.to } : {}) };
+  if (q.q) {
+    where.OR = [
+      { reference: { contains: q.q, mode: "insensitive" } },
+      { orderId: { contains: q.q, mode: "insensitive" } },
+      { order: { user: { email: { contains: q.q, mode: "insensitive" } } } },
+    ];
+  }
+  return where;
+};
+
+const windowOf = (req: { query: unknown }) => {
+  const q = parse(adminPaymentWindowSchema, req.query);
+  return { from: q.from, to: q.to };
+};
+
+/** GET /admin/payments/summary — verified, manual and pending money kept apart, plus per-provider counts. */
+paymentsRouter.get("/payments/summary", requirePermission("payments:view"), async (req, res) => {
+  const body: PaymentsSummary = await buildPaymentsSummary(windowOf(req));
+  res.json(body);
+});
+
+/** GET /admin/payments/reconciliation — every place the payment, attempt, webhook, ledger and refund records disagree. */
+paymentsRouter.get("/payments/reconciliation", requirePermission("payments:view"), async (req, res) => {
+  const body: ReconciliationReport = await buildReconciliationReport(windowOf(req));
+  res.json(body);
+});
+
+const EXPORT_CAP = 5000;
+
+/**
+ * GET /admin/payments/export.csv — the same filters as the list. Customer emails are masked, wallet numbers are
+ * never included, and every export is written to the admin audit log with the filters that were used.
+ */
+paymentsRouter.get("/payments/export.csv", rateLimit(10, 60_000), requirePermission("payments:view"), async (req, res) => {
+  const q = parse(adminPaymentQuerySchema, req.query);
+  const rows = await prisma.payment.findMany({ where: paymentWhere(q), include, orderBy: { updatedAt: "desc" }, take: EXPORT_CAP + 1 });
+  const truncated = rows.length > EXPORT_CAP;
+  const kept = truncated ? rows.slice(0, EXPORT_CAP) : rows;
+
+  const kind = (p: Row): string => (p.verified ? "verified by provider" : p.status === "PAID" ? "recorded by hand" : "not paid");
+  const lines = [
+    csvLine(["Order", "Customer", "Method", "Status", "Amount (GHS)", "Confirmation", "Reference", "Paid at", "Updated at", "Shops"]),
+    ...kept.map((p) =>
+      csvLine([p.orderId, maskEmail(p.order.user.email), p.method, p.status, dec(p.amountMinor), kind(p), p.reference, p.paidAt?.toISOString(), p.updatedAt.toISOString(), p.order.shipments.length]),
+    ),
+  ];
+  if (truncated) lines.push(csvLine([`Export stopped at ${EXPORT_CAP} rows. Narrow the dates to see the rest.`]));
+
+  await prisma.adminAction.create({
+    data: {
+      actorId: requireUser(req),
+      actorRole: (res.locals["adminRole"] as string | null | undefined) ?? null,
+      action: "GET /payments/export.csv",
+      entityType: "payments",
+      changes: { filters: req.query, rows: kept.length, truncated } as Prisma.InputJsonObject,
+      status: 200,
+    },
+  });
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="lazaada-payments-${new Date().toISOString().slice(0, 10)}.csv"`);
+  res.setHeader("Cache-Control", "no-store");
+  const bom = String.fromCharCode(0xfeff); // so spreadsheets read the file as UTF-8
+  res.send(`${bom}${lines.join("\r\n")}\r\n`);
+});
+
+/** GET /admin/payments/attempts — the online provider collection feed. Registered before /payments/:orderId. */
+const attemptInclude = {
+  order: { select: { user: { select: { email: true } } } },
+  _count: { select: { events: true } },
+} as const;
+type AttemptRow = Prisma.PaymentAttemptGetPayload<{ include: typeof attemptInclude }>;
+
+const toAttempt = (a: AttemptRow): AdminPaymentAttempt => ({
+  id: a.id,
+  orderId: a.orderId,
+  customer: a.order.user.email,
+  provider: a.provider,
+  providerLabel: PROVIDER_LABELS[a.provider],
+  status: a.status,
+  amount: dec(a.amountMinor),
+  phoneMasked: a.phone ? maskGhanaPhone(a.phone) : null,
+  internalReference: a.internalReference,
+  providerReference: a.providerReference,
+  createdAt: a.createdAt.toISOString(),
+  updatedAt: a.updatedAt.toISOString(),
+  expiresAt: a.expiresAt.toISOString(),
+  verifiedAt: a.verifiedAt?.toISOString() ?? null,
+  failure: a.failureCode ? { code: a.failureCode, message: a.failureMessage ?? "The payment failed" } : null,
+  eventCount: a._count.events,
+});
+
+paymentsRouter.get("/payments/attempts", requirePermission("payments:view"), async (req, res) => {
+  const q = parse(paymentAttemptQuerySchema, req.query);
+  const where: Prisma.PaymentAttemptWhereInput = {};
+  if (q.provider) where.provider = q.provider;
+  if (q.status) where.status = q.status;
+  if (q.from || q.to) where.createdAt = { ...(q.from ? { gte: q.from } : {}), ...(q.to ? { lte: q.to } : {}) };
+  if (q.q) {
+    where.OR = [
+      { id: { contains: q.q, mode: "insensitive" } },
+      { orderId: { contains: q.q, mode: "insensitive" } },
+      { internalReference: { contains: q.q, mode: "insensitive" } },
+      { providerReference: { contains: q.q, mode: "insensitive" } },
+      { order: { user: { email: { contains: q.q, mode: "insensitive" } } } },
+    ];
+  }
+  const [total, rows] = await Promise.all([
+    prisma.paymentAttempt.count({ where }),
+    prisma.paymentAttempt.findMany({ where, include: attemptInclude, orderBy: { createdAt: "desc" }, skip: (q.page - 1) * q.take, take: q.take }),
+  ]);
+  const body: AdminPaymentAttemptList = { items: rows.map(toAttempt), total, page: q.page, take: q.take };
+  res.json(body);
+});
+
+/** Health of every payment provider: configured, available and exactly why not. */
+paymentsRouter.get("/payments/providers", requirePermission("payments:view"), (_req, res) => {
+  const body: ProviderStatusReport = providerStatusReport();
+  res.json(body);
+});
+
+/** The Flashcoin go/no-go report the admin panel renders, including each blocking requirement. */
+paymentsRouter.get("/payments/flashcoin", requirePermission("payments:view"), (_req, res) => {
+  const body: FlashcoinVerificationReport = flashcoinReport();
+  res.json(body);
+});
+
+/** Re-queries the provider and applies the verified result. The only privileged attempt mutation. */
+paymentsRouter.post("/payments/attempts/:id/reconcile", rateLimit(30, 60_000), requirePermission("payments:manage"), async (req, res) => {
+  res.json(await reconcileAttempt(param(req, "id")));
+});
+
+paymentsRouter.get("/payments/attempts/:id", requirePermission("payments:view"), async (req, res) => {
+  const id = param(req, "id");
+  const row = await prisma.paymentAttempt.findUnique({ where: { id }, include: attemptInclude });
+  if (!row) throw new AppError(404, "ATTEMPT_NOT_FOUND", "Payment attempt not found");
+  const events = await prisma.paymentAttemptEvent.findMany({ where: { attemptId: id }, orderBy: { createdAt: "asc" } });
+  const order = await prisma.order.findUniqueOrThrow({ where: { id: row.orderId }, include: { payment: true } });
+  const body: AdminPaymentAttemptDetail = {
+    attempt: toAttempt(row),
+    events: events.map((e) => ({ id: e.id, status: e.status, source: e.source, detail: e.detail, at: e.createdAt.toISOString() })),
+    order: {
+      id: order.id,
+      status: order.status,
+      customer: row.order.user.email,
+      total: dec(order.totalMinor),
+      paymentStatus: order.payment?.status ?? null,
+      paymentMethod: order.payment?.method ?? null,
+    },
+  };
+  res.json(body);
 });
 
 /** GET /admin/payments/:orderId — the payment plus its append-only history. */

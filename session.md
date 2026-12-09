@@ -2,7 +2,8 @@
 
 This file is the running record of the project. Part 1 explains how it works. Part 2 logs what has
 been done. **Every piece of work done from now on gets a new entry in the log, and Part 1 is updated
-when behaviour changes.** Last updated: 2026-12-09 (Part 1 brought up to date with `main` at `75559e3`).
+when behaviour changes.** Last updated: 2026-12-09 (Part 1 brought up to date with the uncommitted
+online-payments work on top of `main` at `a5af156`).
 
 ---
 
@@ -16,9 +17,11 @@ and fulfil their own orders. Admins approve shops and manage products, categorie
 commission, payments and payouts. Prices are stored in Ghana cedis only and can be *displayed* in GHS,
 USD or GBP.
 
-No money is captured or sent by the app. The chosen method ("Mobile Money" or "Cash on delivery") is
-stored as a `PENDING` payment (`MOMO` or `COD`). Lazaada collects from the customer, an admin records
-that by hand, and an admin later records the transfer made to each shop (see Money flow).
+The app moves no money by itself today. Pay on delivery ("Mobile money on delivery" or "Cash on delivery")
+is stored as a `PENDING` payment (`MOMO` or `COD`), an admin records the collection by hand, and an admin later
+records the transfer made to each shop (see Money flow). Online wallet payments (MTN MoMo, Telecel Cash) are
+implemented but switched off until a provider's credentials exist and `PAYMENTS_LIVE=true`; they have only
+been tested against local simulations, never a real provider. Flashcoin is closed by a NO-GO gate.
 
 ## 2. Layout
 
@@ -38,6 +41,13 @@ app uses: Neon Auth and the public-read `product-images` bucket. The root `@neon
 Also at the root: `turbo.json` (only `typecheck` is tagged `ci`, for Vercel CI), `scripts/` (the fake Neon
 Auth server and `setup-database.ps1`), and `.agents/skills/setup` with `skills-lock.json` (the installed
 Vercel CI setup skill).
+
+Uncommitted work (2026-12-09) adds an online-payments layer: `packages/api/src/modules/payments/`
+(`config.ts`, `registry.ts`, `router.ts`, `service.ts`, `webhooks.ts`, `providers/`), shared types in
+`shared/src/payments.ts` and `shared/src/schemas/payments.ts`, migration
+`20261219000000_payments`, `api/tests/paymentsOnline.test.ts`, `shared/src/payments.test.ts`, and the
+audit these follow: `docs/lazaada-payments-audit-2026-12-09.md`. It is not committed, and it is not
+enabled anywhere: `PAYMENTS_LIVE` is unset and the migration is not applied to Neon.
 
 No scratch files should be committed. `cookies.txt` and `test-out-currency.txt` were present earlier as
 local debug artifacts and were deleted during the 2026-12-08 verification pass.
@@ -67,7 +77,16 @@ money returned), CommissionRate, Review (one per user per product), WishlistItem
 staff change log: actor, role held, action, record type/id, sent data, `before` snapshot, result).
 `Seller.commissionBps` is a shop's own rate (empty means the platform rate).
 
-Thirteen migrations, in order:
+The uncommitted migration also adds `PaymentProvider` (`MTN_MOMO`, `TELECEL_CASH`, `FLASH`),
+`PaymentAttemptStatus`, `LedgerEntryType`, and five models: `PaymentAttempt` (one collection attempt,
+unique `internalReference` and `idempotencyKey`, normalised wallet `phone`, expiry, failure fields),
+`PaymentAttemptEvent` (append-only attempt history with a `source`), `PaymentWebhookEvent` (every
+callback, unique on provider + event id, signature flag, outcome), `FinancialLedgerEntry` (append-only
+money allocation: `COLLECTION`, `COMMISSION`, `DELIVERY_FEE`, `SELLER_PAYABLE`, and unused types), and
+`FlashcoinPayment` (only written when the Flashcoin gate passes; it never has). `Payment` gains
+`provider`, `providerReference` and `verifiedAt`, and `PaymentMethod` gains the three provider names.
+
+Thirteen committed migrations, in order, plus a fourteenth that is not committed:
 
 1. `20261206081701_init` — tables.
 2. `20261206081702_search_index` — full-text GIN index on product titles; must run after init.
@@ -87,10 +106,16 @@ Thirteen migrations, in order:
 13. `20261218000000_audit_detail` — four nullable columns on `admin_actions` (`actor_role`,
     `entity_type`, `entity_id`, `before`) so an entry records the role held, the record touched and the
     sent fields as they were.
+14. `20261219000000_payments` — **uncommitted.** Additive: three new enums, three new `PaymentMethod`
+    values, five new tables and their indexes, plus `payments.provider`, `provider_reference` and
+    `verified_at`. No existing row is rewritten.
 
-All thirteen are applied to both the local Docker database and the Neon database (checked with
-`prisma migrate status` on 2026-12-09). Nothing runs migrations on deploy: apply them with
-`prisma migrate deploy` (using `DATABASE_URL_UNPOOLED`) before merging code that needs them.
+Thirteen are applied to both the local Docker database and the Neon database (checked with
+`prisma migrate status` on 2026-12-09). Migration 14 was later found applied to the local Docker
+database (`_prisma_migrations` lists it and `payment_attempts` exists; checked 2026-12-09, afternoon). It
+was not on Neon when last checked, and Neon was not re-checked. Nothing runs migrations on deploy: apply
+them with `prisma migrate deploy` (using `DATABASE_URL_UNPOOLED`) before merging code that needs them.
+The new payments code cannot run against a database without it.
 
 ## 5. API
 
@@ -112,6 +137,7 @@ otherwise `409 ACCOUNT_LINK_REQUIRED`.
 | Area | Routes |
 |---|---|
 | Currency | `GET /currencies`, `GET /fx/rates` |
+| Online payments (new, uncommitted) | `GET /payments/methods`; `POST /orders/:id/payments`; `GET /payments/attempts/:id`; `POST /payments/attempts/:id/refresh`, `/cancel`; `POST /payments/webhooks/mtn`, `/payments/webhooks/telecel` |
 | Catalogue | `GET /products`, `/products/:slug`, `/categories`, `/sellers/:slug`, `/home`, `/mall` |
 | Account | `POST /auth/session` (after sign-in/verification/OAuth); `POST /auth/logout`; `GET /auth/providers`; `GET /me`; `PATCH /me/preferences`; `PATCH /auth/profile` |
 | Facebook | `POST /auth/facebook/start` (returns the authorize URL); `GET /auth/facebook/callback` |
@@ -119,7 +145,7 @@ otherwise `409 ACCOUNT_LINK_REQUIRED`.
 | Orders | `POST /orders`; `GET /orders`, `/orders/:id`; `POST /orders/:id/cancel` |
 | Seller | `GET /seller/me`; `POST /seller/apply`; `POST /seller/uploads`; `/seller/products`; `/seller/orders`; `GET /seller/earnings` |
 | Wishlist, reviews | `GET /wishlist`; `POST`/`DELETE /wishlist/:productId`; `POST /reviews` |
-| Admin | `/admin/overview`, `/orders` (paged, searchable), `/orders/:id/payment`, `/orders/:id/refunds`, `/shipments/:id`, `/users` (paged, searchable), `/products` (paged, searchable), `/products/sellers`, `/categories`, `/sellers`, `/sellers/:id`, `/fx-rates`, `/payouts`, `/finance`, `/commission[/sellers/:id]`, `/payments`, `/payments/:orderId`, `/activity` (staff only; each route names the permission it needs) |
+| Admin | `/admin/overview`, `/orders` (paged, searchable), `/orders/:id/payment`, `/orders/:id/refunds`, `/shipments/:id`, `/users` (paged, searchable), `/products` (paged, searchable), `/products/sellers`, `/categories`, `/sellers`, `/sellers/:id`, `/fx-rates`, `/payouts`, `/finance`, `/commission[/sellers/:id]`, `/payments`, `/payments/:orderId`, `/payments/attempts` (paged, filterable), `/payments/attempts/:id`, `/payments/attempts/:id/reconcile`, `/payments/providers`, `/payments/flashcoin`, `/activity` (staff only; each route names the permission it needs) |
 | Cron | `GET /internal/fx-refresh`, `/internal/new-arrivals` (needs `Authorization: Bearer $CRON_SECRET`) |
 
 Key behaviour:
@@ -127,11 +153,32 @@ Key behaviour:
   decrement, so two buyers cannot both get the last item). Cancelling or returning puts it back.
 - **Fulfilment:** each seller moves only their shipment: PROCESSING → SHIPPED → DELIVERED → RETURNED, or
   PROCESSING → CANCELLED. The order status follows the shipments. Shoppers can cancel while nothing has shipped.
-- **Payments are records only** (Mobile Money or cash on delivery). An admin marks a payment PAID (with a
-  reference) or REFUNDED. Each change adds a `payment_events` row. `payments.verified` stays false for
-  anything recorded by hand; only a payment provider may set it, and none is integrated. One transfer
-  reference cannot pay two orders (`409 REFERENCE_USED`). The amount due drops when a seller cancels; if
-  every item is cancelled before payment the order's payment becomes `VOID` with amount 0.
+- **Payments are records only** for Mobile Money on delivery and cash on delivery. An admin marks such
+  a payment PAID (with a reference) or REFUNDED. Each change adds a `payment_events` row.
+  `payments.verified` stays false for anything recorded by hand. One transfer reference cannot pay two
+  orders (`409 REFERENCE_USED`). The amount due drops when a seller cancels; if every item is cancelled
+  before payment the order's payment becomes `VOID` with amount 0.
+- **Online payments (uncommitted, disabled by default).** Checkout can offer MTN Mobile Money, Telecel
+  Cash and Flashcoin. `GET /payments/methods` reports each method as available or not, with the exact
+  reason it is not, and always offers cash and mobile money on delivery. `POST /orders/:id/payments`
+  copies the amount from the order (never from the browser), needs an idempotency key, refuses a second
+  live attempt, and checks the wallet prefix (MTN 024/025/053/054/055/059, Telecel 020/050). The wallet
+  number is stored normalised as `233XXXXXXXXX` and shown masked (`024 ••• 00`); PINs are never asked
+  for or stored. Four things can settle an attempt, and all of them apply the provider's own answer:
+  the customer polls `refresh`, an admin `reconcile`, the MTN callback (unsigned, so the body is only a
+  lookup key and the status is fetched again), or the Telecel callback (HMAC-signed over the raw body,
+  which `createApp` now keeps in `req.rawBody`). Duplicate callbacks are de-duplicated by
+  `(provider, eventId)`; the payment becomes PAID only from PENDING in a guarded `updateMany`, so exactly
+  one caller writes the ledger. A success that arrives after a local terminal state goes to
+  `UNDER_REVIEW`, never straight to paid, and a late failure never undoes a success. When it settles,
+  the order payment becomes PAID and verified, and four ledger rows are written once: collection, the
+  frozen commission, the delivery fee, and the rest as the seller's payable. Every provider stays off
+  unless `PAYMENTS_LIVE=true` and its own settings are complete. MTN is used through its official
+  Collections API (sandbox target by default). Telecel is an adapter for an approved aggregator, because
+  Telecel publishes no public collection API. Flashcoin is behind a gate that checks the original UTXO
+  network, a node, a controlled address, a price source, a confirmation policy and operator
+  attestation; the gate records each check as PASS/FAIL/BLOCKED and currently blocks it, so no address,
+  quote or transaction id is ever invented.
 - **Money flow:** commission defaults to 10% of a shop's item total (delivery fees stay with Lazaada). An
   admin sets the platform rate or a shop's own rate (0 to 50%), frozen on each shipment when the order is
   placed. A shipment is due to the shop once it is DELIVERED and the order is PAID. The admin sends the
@@ -222,7 +269,11 @@ Admin screens: overview (money and recent activity), orders, payments, users, pr
 sellers, payouts, finance, FX rates and activity. Orders, products and accounts are paged and searchable
 on the server; payments lists every payment with status/method/verification filters, search, pagination
 and an expandable history; it labels a hand-recorded payment as such and reserves "Provider verified" for
-a provider confirmation. Each shop has a detail page (`/admin/sellers/:id`) with its details, product and
+a provider confirmation. It has two tabs: payment records, and (new, uncommitted) online attempts with
+provider/status filters, search and paging; a provider health strip shows each provider as configured or
+not with the exact reason; and a Flashcoin panel lists every requirement with its PASS/FAIL/BLOCKED
+state. An attempt opens its own event history, and `payments:manage` staff can re-check it with the
+provider. Each shop has a detail page (`/admin/sellers/:id`) with its details, product and
 order counts, and — by permission — commission, money owed and the shop's change history. The admin shell
 groups the sections in a sidebar (a drawer on phones), shows the staff role and hides sections the role
 cannot open (the API refuses them anyway). The seller screen (Products, Orders and Earnings tabs) edits
@@ -263,8 +314,16 @@ its own products inline, moves its own shipments, and can upload a product photo
 - **Toasts:** a small `ToastProvider`/`useToast` in `components/ui/Toast.tsx` (no third-party
   dependency); used by the profile save.
 - **Shopper screens:** product page (image carousel, variants, add to cart, buy now, wishlist, reviews
-  list), cart grouped by seller, one-page checkout, orders with status tabs and cancel. "Recently viewed"
-  is kept in `localStorage`.
+  list), cart grouped by seller (with stock, price-change and removed-product states, variants and a
+  confirmed clear-all), a five-step checkout (Your details, Delivery with saved addresses, Review, Payment,
+  Confirm; nothing is placed until the last button), orders with status tabs, cancel and a receipt page
+  (`/orders/:id/receipt`). A shopper cannot cancel an order while a payment prompt is still open, and a
+  cancelled order cannot be paid online. An online-method shipment cannot be marked shipped until the
+  provider has verified the payment. "Recently viewed" is kept in `localStorage`. Checkout (uncommitted) lists each payment
+  method with its disabled reason, asks for a wallet number only for online methods, places the order
+  once, then starts the payment attempt and polls it every 4s. The success screen comes only from a
+  verified provider result. Failure, expiry, cancellation and review have their own screens, and a retry
+  starts a new attempt on the same order, never a second order.
 - **Placeholders (not working features):** Messages, image search, Claim Coins and the voucher claim,
   voucher codes in the cart, and the Account page's Coins/Vouchers/Wallet, games, channels, finance and
   "My Reviews" tiles.
@@ -300,10 +359,13 @@ pnpm lint; pnpm typecheck; pnpm test
 pnpm --filter @lazaada/web test:e2e
 ```
 
-Tests: 155 API tests across 24 files, 20 shared unit tests (10 money, 5 permission matrix, 5 admin
-schemas), 5 password-policy unit tests (web), and 27 Playwright tests across eight files (admin,
-adminSweep, auth, checkout, currency, marketplace, outage, sessionResilience). Last full run:
-2026-12-09, all green. The marketplace end-to-end test follows one shop from application to payout;
+Tests (last full green run 2026-12-09, end of the PROMPT 2 work): 277 API tests across 33 files, 37 shared
+unit tests across 5 files, 5 password-policy unit tests (web), and 32 Playwright tests across nine files
+(admin, adminSweep, auth, checkout, currency, marketplace, outage, paymentsBrowser, sessionResilience).
+`paymentsBrowser` checks checkout to receipt at desktop, tablet and phone sizes and the admin payments views, and
+fails on any console error or warning or any API 4xx/5xx. The Playwright API server starts with
+`RATE_LIMIT_OFF=1` (ignored in production) because spec files run in parallel from one address. MTN and Telecel
+tests run against local fake servers and are labelled simulated. The marketplace end-to-end test follows one shop from application to payout;
 `adminSweep` opens every admin section as every staff role at phone and desktop widths and fails on
 console errors, failed requests, broken images or sideways scrolling. Run tests against the Docker
 database only (`docker compose up -d`): `.env.local` points at the live database.
@@ -327,8 +389,10 @@ the old script that pointed at a missing `tsconfig.build.json` is gone.
   `FACEBOOK_APP_SECRET`, plus `WEB_ORIGIN` and (usually) no `FACEBOOK_REDIRECT_URI` because it is
   derived from the request. Optional: `REDIS_URL` (cache), `JWT_SECRET` (cart cookie and the Facebook
   session cookie; derived from the database URL if unset), `RESEND_API_KEY`/`EMAIL_FROM` (welcome
-  email), `FX_PROVIDER_URL`/`FX_PROVIDER_KEY` (live rates), `CRON_SECRET` (daily crons), and the
-  `S3_*`/`AWS_*` storage credentials (product photo uploads).
+  email), `FX_PROVIDER_URL`/`FX_PROVIDER_KEY` (live rates), `CRON_SECRET` (daily crons), the
+  `S3_*`/`AWS_*` storage credentials (product photo uploads), and the uncommitted payment settings:
+  `PAYMENTS_LIVE`, `PAYMENT_ATTEMPT_TTL_MINUTES`, `MTN_MOMO_*`, `TELECEL_*` and `FLASH*`. None of the
+  payment settings is set in production, so every online method is hidden or disabled there.
 - State: the Neon database is migrated (13 migrations, checked 2026-12-09), `DATABASE_URL` and the
   `S3_*` values are set on Vercel, and the live site serves the API and web app (checked 2026-12-07).
   Sign-up, checkout and a real photo upload have not been tried on the live site yet.
@@ -336,8 +400,8 @@ the old script that pointed at a missing `tsconfig.build.json` is gone.
   `ACTIVE`, so the public storefront currently has nothing buyable. This is data, not code: restore or
   re-seed the catalogue before demoing the live shop. The live database also has 12 approved and 4
   suspended shops, 97 accounts, 8 orders and an empty `admin_actions` table.
-- `main` is at `75559e3` (audit/log merge); the last recorded production check was for PR #17 at
-  `f54971b`. Neon Auth no longer requires or sends email verification.
+- `main` is at `a5af156` (session-log commit on top of the audit/log merge `75559e3`); the last
+  recorded production check was for PR #17 at `f54971b`. Neon Auth no longer requires or sends email verification.
   Google sign-in still needs the provider configured in Neon Auth (a Google client id/secret);
   Facebook sign-in needs a Meta app id and secret plus its redirect URI registered. Until then the UI
   hides the Facebook button and the Google button fails at the redirect.
@@ -363,13 +427,24 @@ the old script that pointed at a missing `tsconfig.build.json` is gone.
 
 **Open on the marketplace side**
 
-- No payment provider, so no payment is ever verified and no money moves through the app.
+- No online payment provider is enabled. The adapter code exists (uncommitted) but every provider is
+  off: MTN needs merchant credentials and sandbox sign-off, Telecel needs a contracted aggregator, and
+  the Flashcoin gate is blocked. No money moves through the app today.
+- The online-payments work is uncommitted. `permissionMatrix.test.ts` once failed because the five new
+  admin routes (`GET /payments/attempts`, `/payments/providers`, `/payments/flashcoin`,
+  `/payments/attempts/:id`, `POST /payments/attempts/:id/reconcile`) were not in its route list. **Fixed
+  2026-12-09:** the five rows are added and `pnpm test` passes 178 of 178. Those routes name
+  `payments:view` / `payments:manage`, and the matrix now checks every role against them.
 - A part refund covers whole shipments only, not single items or goodwill amounts.
 - Checkout has not been load-tested. Signed-in finance screens have not been tried on the live site.
 - Email addresses are not verified, so someone can register with an address they do not own.
 
 **Current work**
 
+- **Uncommitted, 2026-12-09:** the online-payments feature described above (audit document, shared
+  types, migration 14, provider clients, attempt/webhook/ledger service, checkout flow, admin attempts
+  and health screens, and two test files). Nothing is committed, the migration is not on Neon, and no
+  provider is enabled. See the work log entry for this date.
 - The admin audit work is merged on `main` at `75559e3` (2026-12-09): permission-matrix enforcement,
   audit `before` snapshots, shop detail page, admin list paging/search, grouped sidebar, whole-order
   refund restocking, stale shop-decision protection and `/me` session resilience. Migration
@@ -1084,3 +1159,245 @@ Branch `overview-figures`, on top of the three unpushed commits on `refund-recor
 - No application code changed in this session; only `session.md`. Temporary read-only probe script was
   deleted. Nothing committed or pushed.
 - Local Postgres/Redis containers were already running and were left running.
+
+### 2026-12-09 — read the project again and document the uncommitted online-payments work
+
+Owner asked to read the project, explain everything in `session.md`, and keep the file updated with every
+piece of work. The file already existed, so it was checked against the tree and extended, not rewritten.
+
+- Checked the repository state: branch `main`, HEAD `a5af156` (a session-log commit), working tree dirty
+  with 14 modified files and 7 new paths. The dirty paths are all one feature: online payments.
+- Read the new work end to end: `docs/lazaada-payments-audit-2026-12-09.md`, migration
+  `20261219000000_payments/migration.sql`, the five payment modules
+  (`config.ts`, `registry.ts`, `router.ts`, `service.ts`, `webhooks.ts`), the four provider clients
+  (`providers/types.ts`, `mtn.ts`, `telecel.ts`, `flash.ts`), `shared/src/payments.ts`,
+  `shared/src/schemas/payments.ts`, the schema additions, `modules/admin/payments.ts`, the diffs to
+  `createApp.ts`, `config/env.ts`, `orders/router.ts`, `dto.ts`, `CheckoutPage.tsx`, `AdminPayments.tsx`,
+  `OrdersPage.tsx`, `.env.example` and `e2e/checkout.spec.ts`, and both new test files.
+- Part 1 updated in five places: the uncommitted layout paragraph, the new enums and five models plus
+  migration 14, the online-payment routes and safety rules, the three-step checkout and the payments
+  admin tabs, and the optional payment settings in deployment. Known issues now say plainly that no
+  provider is enabled.
+- **Verification run this session** (local Docker Postgres and Redis, both up):
+  - `pnpm lint` exit 0.
+  - `pnpm typecheck` exit 0 for shared, api and web (the API step also runs `prisma generate`).
+  - `pnpm test`: shared 29/29 in 4 files, web 5/5 in 1 file, API 177 of 178 in 25 files.
+  - The one API failure is real and is in the new work: `tests/permissionMatrix.test.ts` checks that the
+    route list covers every registered admin route, and the five new admin payment routes are missing
+    from the list. Reported as an open item; not changed, because the owner asked for reading and
+    documentation, not a fix.
+- The first `pnpm test` attempt failed at import in all 25 API files with `PORT: Number must be greater
+  than 0`. Cause: this shell had `PORT=0` in its environment, which overrides `.env`. Re-ran with
+  `unset PORT` and the suite ran normally. Not a project fault.
+- Playwright was not run this session; the last recorded full run is 27/27 (2026-12-09).
+- No application code, test or configuration was changed. Only `session.md` changed. Nothing committed
+  or pushed. Local Postgres/Redis containers were left running.
+- Not verified: the new payment flow in a browser, a real MTN sandbox call (the API test uses a local
+  fake MTN server, which is clearly labelled as such), the Telecel aggregator contract, and the
+  Flashcoin gate. The migration is applied to neither database, so the new endpoints would fail against
+  the current local and Neon schemas.
+
+### 2026-12-09 — asked again to read the project and create/maintain session.md
+
+Owner asked, again, to read the whole project, explain everything in `session.md`, and note everything done
+in it. `session.md` already existed and was current, so it was checked rather than rewritten.
+
+- Read the whole file (Part 1 understanding, Part 2 log) and compared it with the repository.
+- Checked against the tree: `git status` shows the same 14 modified files and 7 new paths as the previous
+  entry, HEAD is still `a5af156`, 14 migration folders exist (13 committed, `20261219000000_payments` not),
+  `modules/payments/` holds `config.ts`, `registry.ts`, `router.ts`, `service.ts`, `webhooks.ts` and
+  `providers/{types,mtn,telecel,flash}.ts`, and `packages/web/e2e` holds the eight spec files Part 1 lists.
+  Nothing in Part 1 needed correcting, so Part 1 was not edited.
+- Re-ran one test to confirm the open item in Part 1 section 10: `vitest run tests/permissionMatrix.test.ts`
+  gives 11 passed, 1 failed. The failing check still lists the new admin payment routes missing from its
+  route list (`get /payments/flashcoin`, `post /payments/attempts/:id/reconcile`,
+  `get /payments/attempts/:id`, and the other two). Local Docker Postgres and Redis were up (3 hours).
+  This shell still needs `unset PORT` first.
+- Not run this pass: lint, typecheck, the full test suite and Playwright (no code changed since the last
+  full run recorded above).
+- No application code, test or configuration was changed. Only `session.md` changed (this entry).
+  Nothing committed or pushed.
+
+### 2026-12-09 — fixed the permission matrix test
+
+Owner asked to fix the failing `permissionMatrix` test.
+
+- Cause: the test lists every admin route and fails if the admin router registers one that is not listed.
+  The online-payments work added five routes in `modules/admin/payments.ts` that were never added to the list.
+  The routes themselves were fine: each already names its permission.
+- Fix (test only, `packages/api/tests/permissionMatrix.test.ts`): added five rows. `GET /payments/attempts`,
+  `/payments/providers`, `/payments/flashcoin` and `/payments/attempts/:id` need `payments:view`;
+  `POST /payments/attempts/:id/reconcile` needs `payments:manage`. No route code was changed.
+- The test checks the expected answer from the shared permission table, so it now confirms for all seven
+  staff roles that these routes allow only the roles that hold the permission (403 `FORBIDDEN_PERMISSION`
+  otherwise), that anonymous callers get 401, and that a customer and a shop owner get 403.
+- Result: `permissionMatrix` 12 of 12. Full run (local Docker Postgres and Redis, after `unset PORT`):
+  `pnpm lint` clean, `pnpm typecheck` passed for all three packages, `pnpm test` shared 29/29, web 5/5,
+  API 178/178 in 25 files.
+- Side finding: the local database already has migration `20261219000000_payments` applied (it is in
+  `_prisma_migrations`, and `payment_attempts` exists). It was not applied in this session. The earlier
+  entries and Part 1 said it was applied to neither database; Part 1 now says local yes, Neon not
+  re-checked. Because of this the five new routes returned real answers in the matrix instead of errors.
+- Not run: Playwright, `pnpm build`. Nothing committed or pushed. Changed: the test file and `session.md`.
+
+### 2026-12-09 — PROMPT 2 brief: cart, checkout and payment safety (part 1: cart, shipping gate, five-step checkout)
+
+Owner attached "PROMPT 2.pdf" (cart, checkout, MTN MoMo, Telecel Cash, Flashcoin, finance) and said to do exactly
+what it says. This entry covers the work finished so far. Not shipped: nothing committed or pushed.
+
+**A money-safety defect found and fixed first.** A seller could mark an online-paid order (MTN MoMo, Telecel Cash
+or Flashcoin) as shipped before the money was confirmed. `orders/fulfilment.ts` now refuses SHIPPED unless the
+payment is PAID and verified (error `PAYMENT_NOT_VERIFIED`), and refuses it for a refunded order. Cash on
+delivery and mobile money on delivery are not affected. Seller order views now show the payment method, state and
+whether it is verified (never the wallet number or the provider reference), and the seller page disables "Mark
+shipped" while payment is awaited. Tests: `paymentsLifecycle.test.ts` (7).
+
+**Cart (API).** Each line now carries live `stock`, an `availability` flag (OK, LOW at 5 or fewer, INSUFFICIENT,
+OUT_OF_STOCK, UNAVAILABLE for an archived product or suspended shop), and the product's other variants. The cart
+reports `blockedCount`; checkout refuses while a line is blocked. `PATCH /cart/items/:id` takes `{qty}` and/or
+`{variantId}` (same product only, merges into an existing line, re-checks stock). New `DELETE /cart` empties the
+cart. Browser-supplied prices and stock are ignored; the price is always today's. Tests: `cartFeatures.test.ts` (15)
+cover duplicates, stock refusal, quantity up/down/remove, another shopper's line, variant switch and merge,
+clear, availability flags, guest cart refresh and merge at sign-in (no duplicates, never past stock), and restore.
+
+**Cart (web).** New `AddToCartButton` used on every product card (home, mall, shop, category, search, related) and
+on the home and mall rails. `CartPage` rewritten: stock and out-of-stock notes, variant picker, quantity stepper
+limited to stock, remove, clear-all with confirmation, per-shop groups, subtotal, continue shopping, proceed to
+checkout (disabled while a line is blocked), double-click protection. No delivery estimate is shown, because the
+system holds no real delivery-time data and none was invented.
+
+**Checkout (API).** `addressInputSchema` is trimmed and the phone is validated with the shared `phoneSchema`.
+An address the customer used before is reused instead of copied. New `GET /me/addresses` returns up to five
+distinct previous addresses, newest first, for the signed-in customer only. Tests: `checkoutFlow.test.ts` (16):
+empty cart, each missing or malformed field, unsupported delivery or payment method, signed-out, product archived
+in the cart, stale price, multi-shop totals (62.25 + 15.00 delivery = 77.25) with the price snapshot and frozen
+commission per shop (3.23 and 3.00), each shop sees only its own part, express delivery, two clicks at once place
+one order, two shoppers racing for the last item (one wins, stock stays 0), saved addresses (deduplicated, one row
+reused, isolated per customer), cancel restores stock and cannot be repeated, another customer cannot read or
+cancel an order.
+
+**Checkout (web), five steps.** `CheckoutPage` is now: 1 Your details (prefilled from the account, email read-only),
+2 Delivery (saved addresses, new or edited address, delivery option with the real charge, "Free" only when it is
+truly zero), 3 Review (picture, name, variant, quantity, unit price, line total, "Sold by" shop, delivery, total,
+the currency settlement line), 4 Payment (MTN MoMo, Telecel Cash, Flashcoin, then pay on delivery; wallet options
+disabled with the reason when not verified; wallet number defaults to the contact phone), 5 Confirm (every choice
+with a Change link, exact amount, wallet number masked to the last three digits, and a note that the amount is set
+by Lazaada and cannot be changed in the wallet prompt). The order is only placed by the explicit confirm button.
+Bug caught by the browser test: the "Review and confirm" button turned into the submit button in the same spot, so
+one click advanced and also ordered. Fixed with separate buttons, and Enter now only moves to the next step.
+`Section` now passes `data-*` and `aria-*` attributes through (they were silently dropped, including an `aria-live`).
+
+**Test results (local Docker Postgres and Redis, after `unset PORT`).** `pnpm lint` clean. `pnpm typecheck` clean.
+`pnpm test`: shared 29/29, web 5/5, API 216/216 in 28 files. Playwright: all 27 pass (42.7 s), including the
+updated `checkout.spec.ts` (five steps, cash on delivery) and `marketplace.spec.ts` (shop, order, mobile money on
+delivery). The marketplace spec had a stale label ("Mobile Money · to pay on delivery" is now "Mobile Money (pay on
+delivery) · to pay on delivery"); the app was right and the test was updated.
+
+Still to do from the brief: admin payments overview, date filter, CSV export and reconciliation report (with
+scheduled run), configurable release of unpaid online orders, payment emails and receipt page, seller earnings
+check, refund notes, real Flashcoin research, rate limits, `.env.example`, failure drills, real-browser evidence at
+mobile, tablet and desktop sizes, and the final 30-point report. No reference screenshot for the payment screen
+was attached to the brief, so that screen follows the written description only. Official provider logos are not in
+the repository; the screen uses plain word marks.
+
+### 2026-12-09 — PROMPT 2 brief, part 2: finance screens, reconciliation, receipts, Flashcoin audit
+
+Nothing committed or pushed. All of this is uncommitted work on top of the earlier online-payments work.
+
+**Admin Payments page (`/admin`, Payments).** New date range (From / To, whole days) that drives everything below it.
+Overview cards keep three kinds of money apart on purpose: "Confirmed by a provider" (verified payments only),
+"Recorded by hand" (cash or mobile money on delivery, or a manual entry; never counted as provider-confirmed),
+and "Waiting on a provider" (open attempts, not collected). Also "Refunded", and "Record mismatches". A per-provider
+table (attempts, succeeded, failed, expired, open, collected). New **Reconciliation** tab, a "Download CSV" button
+on Payment records, and a date filter on the Online attempts tab. Routes (all `payments:view`, all read-only):
+`GET /admin/payments/summary`, `GET /admin/payments/reconciliation`, `GET /admin/payments/export.csv`. The CSV
+masks customer emails (`ko***@example.com`), never includes a wallet number, neutralises spreadsheet formulas
+(a cell starting `= + - @` gets a leading apostrophe), is capped at 5,000 rows, and writes an audit row (who, which
+filters, how many rows). All three routes were added to the permission matrix test.
+
+**Reconciliation** (`modules/payments/reconciliation.ts`) compares payments, attempts, callbacks, the ledger and
+refunds and lists twelve kinds of disagreement: provider paid but order not updated; marked paid with no provider
+payment; amount collected differs from amount due; more than one successful payment (possible double charge);
+reference shared by two attempts; attempt still open after its time ran out; callback never finished; callback
+matched no attempt; verified payment missing from the ledger; ledger amount differs from the payment; refund
+records do not match the payment; online order marked paid by hand. It only reads. Capped at 200 rows per kind.
+A real bug was caught by its test: Postgres returns `SUM(bigint)` as numeric, which Prisma hands back as a
+`Decimal`, and my first version dropped those values (it hid the verified total and picked the wrong refund
+message). Fixed by reading numerics through their text form.
+
+**Scheduled run** (`jobs/paymentsMaintenance.ts`, `GET /api/v1/internal/payments-maintenance`, needs `CRON_SECRET`,
+503 without it, 401 with a wrong one; scheduled daily 06:30 UTC in `vercel.json`): asks providers about overdue
+attempts (a provider outage leaves the attempt PENDING; a timeout is not a failure), closes abandoned attempts
+the provider never accepted, optionally puts long-unpaid online orders back on sale, and logs one structured line
+when records disagree (counts only, no customer or wallet data). The release is **off by default**
+(`UNPAID_ONLINE_ORDER_RELEASE_MINUTES`, 30 to 10080, anything else means off) and never releases an order with an
+open or successful attempt, or one whose newest attempt is recent. Daily is the most that a Vercel hobby plan
+allows; run it more often from a paid plan or an external scheduler.
+
+**Receipt and email.** `GET /orders/:id/receipt` (owner only; 404 for anyone else, including staff) and a
+`/orders/:id/receipt` page: per-shop lines, totals at the frozen rate, and an honest payment line ("Confirmed by
+the payment provider", "Recorded as paid by Lazaada staff", "To be paid when the order arrives", "Waiting for
+payment"). The wallet is masked. A "payment received" email goes out through Resend when the provider confirms,
+once only: it is sent by the single call that wins the guarded PENDING-to-PAID update, so duplicate callbacks and
+six simultaneous callbacks produce one email and one ledger set (tested). A mail failure cannot undo a payment.
+Without Resend credentials it does nothing. The orders page now says "awaiting payment" (not "to pay on delivery")
+for an unpaid online order, and links to the receipt.
+
+**Seller earnings.** An online order that someone marked paid by hand no longer counts as owed to the shop; it
+stays "waiting" until the provider confirms it. Cash and mobile money on delivery are unchanged.
+
+**Rate limits** on the order, payment, cancel, attempt, callback and admin export/reconcile routes (the limiter
+is skipped in tests unless `RATE_LIMIT_IN_TEST=1`; `rateLimits.test.ts` turns it on and checks 429).
+
+**Flashcoin audit** (`docs/flashcoin-verification-2026-12-09.md`): read the original source and recorded the real
+network facts (genesis hash, port, magic bytes, address bytes, release history, last commits). Important finding:
+one FLASH is 10,000,000,000 base units (**ten** decimals). Exact integer arithmetic for it, rounding up, is in
+`packages/shared/src/flashcoin.ts` with tests. The admin gate now lists the brief's sixteen requirements with
+evidence: 2 pass (asset identity, precision), 14 blocked, e.g. no seed node reachable from the audit computer,
+`flashcoin.io` has an expired certificate, last default-branch commit 2019-11-22. Decision: **no-go**. The receiving
+and confirmation code is deliberately not written, because there is no node to test it against and a mocked test
+would prove nothing. Tests: `flashcoinGate.test.ts` (5) including "stays closed even when every setting is filled in".
+
+**Test results so far (local Docker Postgres and Redis):** new files `paymentsFinance` 21, `paymentsReceipt` 8,
+`rateLimits` 3, `flashcoinGate` 5, shared `flashcoin` 8, plus 2 added to `paymentsLifecycle`; permission matrix 12/12.
+Environment notes: backslashes in my shell heredocs were being collapsed (which broke two regexes earlier); I now
+write files with the file tool.
+
+### 2026-12-09 — PROMPT 2 brief, part 3: failure drills, browser audit, final report
+
+Nothing committed or pushed. Final checks of the PROMPT 2 work; full detail is in
+`docs/lazaada-payments-final-report-2026-12-09.md`.
+
+**Failure drills (simulated providers).** New `tests/paymentsProviderFailures.test.ts` (20 tests) runs the real MTN
+and Telecel clients against local fake servers: rejected prompt, insufficient funds, payer timeout, provider
+outage at sign-in and at the charge request, no answer to the charge request, status-check failure and recovery,
+missing callback settled by the scheduled run, Telecel success via a signed callback that is re-verified, never
+approved, declined, aggregator down or silent (late signed success goes to review), bad signature, refresh and
+double-click, cancel while a prompt is open. Each one asserts the order stays unpaid and the ledger stays empty
+unless the provider confirms.
+
+**Four real defects found by those tests and fixed:**
+1. Provider HTTP calls had no timeout. Added `PAYMENT_HTTP_TIMEOUT_MS` (default 15000, allowed 100 to 60000).
+2. A timeout on the MTN charge request failed the attempt, so a retry could charge twice. It now stays PENDING under the
+   reference we sent (`ProviderError.unconfirmed`); a status check settles it (MTN says "not found" if it never arrived).
+3. A shopper could cancel an order while a prompt was open, so money could arrive for goods already back on sale. Cancel
+   now returns 409 `PAYMENT_IN_PROGRESS`; `POST /orders/:id/payments` returns 409 `ORDER_NOT_PAYABLE` for a cancelled order.
+4. An unreadable 200 reply from a provider was reported as 409; it is now 502.
+
+**Other fixes.** `rateLimits.test.ts` leaked 40 webhook rows into the dev database each run; it now deletes its own rows
+(the 40 old ones were removed). `middleware/rateLimit.ts` has a `RATE_LIMIT_OFF=1` switch ignored in production; the
+Playwright API server uses it because parallel spec files exceeded `/auth/session` (30 a minute) and failed an
+unrelated admin test. Two API tests prove it cannot weaken limits in production.
+
+**Browser audit.** New `e2e/paymentsBrowser.spec.ts` (5 tests): cart to receipt at 1280x800, 820x1180 and 390x844 (one
+`POST /orders`, none before the last click, receipt total equals checkout total, wallets disabled with reasons), and admin
+payments (overview, attempts, reconciliation, CSV with a byte-order mark) at desktop and phone. Result: 5 of 5 passed with
+zero console errors or warnings, zero API 4xx/5xx and no sideways scroll. Not run: other browsers, real devices, screen readers.
+
+**Results.** `pnpm lint` and `pnpm -r typecheck` clean; `pnpm test`: shared 37, web 5, API 277 all passed; `pnpm build`
+built; full Playwright 32 of 32 passed. **Blocked, not run:** MTN sandbox (no credentials), Telecel/aggregator (no contract),
+all Flashcoin node/indexer/reorg drills (no node; NO-GO), database-connection-failure drill.
+
+**Still open.** Neon migration status for `20261219000000_payments`; business approvals (commission, fees, payout schedule,
+refund policy, Telecel aggregator); official provider logos and the reference payment screenshot were never supplied; refunds
+remain admin-recorded, not provider-triggered, with no separate reason field.

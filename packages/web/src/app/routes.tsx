@@ -29,6 +29,7 @@ export const router = createBrowserRouter([
         element: <RequireAuth />,
         children: [
           { path: "orders", ...lazyPage(() => import("../features/orders/OrdersPage"), "OrdersPage") },
+          { path: "orders/:id/receipt", ...lazyPage(() => import("../features/orders/ReceiptPage"), "ReceiptPage") },
           { path: "wishlist", ...lazyPage(() => import("../features/orders/WishlistPage"), "WishlistPage") },
           { path: "sell", ...lazyPage(() => import("../features/seller/SellerPage"), "SellerPage") },
         ],

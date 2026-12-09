@@ -1,0 +1,92 @@
+import { PAYMENT_PROVIDERS, PROVIDER_LABELS, type PaymentProvider, type ProviderHealth, type ProviderStatusReport } from "@lazaada/shared";
+import { paymentConfig, type PaymentConfig } from "./config.js";
+import { httpFetch } from "./providers/types.js";
+import type { ProviderClient } from "./providers/types.js";
+import { createMtnClient } from "./providers/mtn.js";
+import { createTelecelClient } from "./providers/telecel.js";
+import { createFlashClient, flashcoinGate } from "./providers/flash.js";
+
+/** Builds a client only when the provider is actually available. */
+export function clientFor(provider: PaymentProvider): ProviderClient | null {
+  const cfg = paymentConfig();
+  return clientForWith(provider, cfg);
+}
+
+function clientForWith(provider: PaymentProvider, cfg: PaymentConfig): ProviderClient | null {
+  if (!cfg.live) return null;
+  if (provider === "MTN_MOMO") return cfg.mtn.config ? createMtnClient(cfg.mtn.config, httpFetch) : null;
+  if (provider === "TELECEL_CASH") return cfg.telecel.config ? createTelecelClient(cfg.telecel.config, httpFetch) : null;
+  if (provider === "FLASH") {
+    const gate = flashcoinGate(cfg.flash.config ?? emptyFlash(cfg), cfg.live);
+    return gate.enabled ? createFlashClient() : null;
+  }
+  return null;
+}
+
+function emptyFlash(cfg: PaymentConfig) {
+  return {
+    featureFlag: cfg.flash.featureFlag,
+    baseUrl: "",
+    address: "",
+    priceSourceUrl: "",
+    network: "flashcoin-mainnet",
+    requiredConfirmations: 6,
+    attested: false,
+    reviewed: false,
+  };
+}
+
+function detailFor(provider: PaymentProvider, cfg: PaymentConfig, now: Date): ProviderHealth {
+  const base = { provider, label: PROVIDER_LABELS[provider], checkedAt: now.toISOString() };
+  const off = (reason: string): ProviderHealth => ({ ...base, configured: false, available: false, detail: reason });
+
+  if (!cfg.live) return off("Online payments are switched off (PAYMENTS_LIVE is not true).");
+
+  if (provider === "MTN_MOMO") {
+    if (!cfg.mtn.config) return off(`MTN MoMo is not configured. Missing: ${cfg.mtn.missing.join(", ")}.`);
+    return {
+      ...base,
+      configured: true,
+      available: true,
+      detail: cfg.mtn.config.targetEnv === "sandbox" ? "Configured for the MTN sandbox (no real money)." : "Configured for MTN production.",
+    };
+  }
+
+  if (provider === "TELECEL_CASH") {
+    if (!cfg.telecel.config) return off(`Telecel Cash needs an approved aggregator. Missing: ${cfg.telecel.missing.join(", ")}.`);
+    return { ...base, configured: true, available: true, detail: "Configured through an approved Telecel Cash aggregator." };
+  }
+
+  // Flashcoin: the gate is the source of truth.
+  const gate = flashcoinGate(cfg.flash.config ?? emptyFlash(cfg), cfg.live, now);
+  return {
+    ...base,
+    configured: cfg.flash.config !== null,
+    available: gate.enabled,
+    detail: gate.report.summary,
+  };
+}
+
+export function providerHealth(now = new Date()): ProviderHealth[] {
+  const cfg = paymentConfig();
+  return PAYMENT_PROVIDERS.map((p) => detailFor(p, cfg, now));
+}
+
+export function healthFor(provider: PaymentProvider, now = new Date()): ProviderHealth {
+  const cfg = paymentConfig();
+  return detailFor(provider, cfg, now);
+}
+
+export function providerStatusReport(now = new Date()): ProviderStatusReport {
+  return { live: paymentConfig().live, providers: providerHealth(now) };
+}
+
+export function flashcoinReport(now = new Date()) {
+  const cfg = paymentConfig();
+  return flashcoinGate(cfg.flash.config ?? emptyFlash(cfg), cfg.live, now).report;
+}
+
+/** Whether the configured provider can safely be offered right now. */
+export function isAvailable(provider: PaymentProvider): boolean {
+  return healthFor(provider).available;
+}

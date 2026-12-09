@@ -81,10 +81,18 @@ test("a shop is applied for, approved, sells an item and fulfils the order", asy
   await buyer.getByRole("button", { name: "Add to Cart" }).click();
   await expect(buyer.getByRole("button", { name: "Added ✓" })).toBeVisible();
   await buyer.goto("/checkout");
-  for (const [label, value] of [["Full name", "Ama"], ["Phone number", "0240000000"], ["Street address", "1 Ring Rd"], ["City", "Accra"], ["Region", "Greater Accra"]]) {
-    await buyer.getByLabel(label!).fill(value!);
-  }
-  await buyer.getByRole("button", { name: "Place Order" }).click();
+  await buyer.getByLabel("Full name").fill("Ama Mensah");
+  await buyer.getByLabel("Phone number").fill("0240000000");
+  await buyer.getByRole("button", { name: "Continue", exact: true }).click();
+  await buyer.getByLabel("Street address").fill("1 Ring Rd");
+  await buyer.getByLabel("City").fill("Accra");
+  await buyer.getByLabel("Region").fill("Greater Accra");
+  await buyer.getByRole("button", { name: "Continue", exact: true }).click();
+  await buyer.getByRole("button", { name: "Continue to payment" }).click();
+  // this journey is about paying the rider by mobile money on arrival
+  await buyer.getByRole("radio", { name: /Mobile money on delivery/ }).check({ force: true });
+  await buyer.getByRole("button", { name: "Review and confirm" }).click();
+  await buyer.getByRole("button", { name: "Place order" }).click();
   await expect(buyer.getByText("Order placed!")).toBeVisible();
 
   await seller.reload();
@@ -96,7 +104,7 @@ test("a shop is applied for, approved, sells an item and fulfils the order", asy
   await buyer.getByRole("button", { name: new RegExp(title) }).click();
   const details = buyer.getByRole("dialog", { name: "Order details" });
   await expect(details.getByText(`${shop}: shipped`)).toBeVisible();
-  await expect(details.getByText("Mobile Money · to pay on delivery")).toBeVisible();
+  await expect(details.getByText("Mobile Money (pay on delivery) · to pay on delivery")).toBeVisible();
   await expect(details.getByRole("button", { name: "Cancel order" })).toHaveCount(0);
 
   // delivered and paid for, so Lazaada now owes the shop the price less 10%

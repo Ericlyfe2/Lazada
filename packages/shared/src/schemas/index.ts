@@ -63,19 +63,26 @@ export const cartAddSchema = z
   .refine((v) => v.variantId !== undefined || v.productId !== undefined, {
     message: "variantId or productId is required",
   });
-export const cartPatchSchema = z.object({ qty: z.number().int().min(1).max(99) });
+export const cartPatchSchema = z
+  .object({
+    qty: z.number().int().min(1).max(99).optional(),
+    /** Switch this line to another variant of the same product. */
+    variantId: z.string().uuid().optional(),
+  })
+  .refine((v) => v.qty !== undefined || v.variantId !== undefined, { message: "qty or variantId is required" });
 
 export const addressInputSchema = z.object({
-  name: z.string().min(1).max(100),
-  phone: z.string().min(6).max(30),
-  line1: z.string().min(1).max(200),
-  city: z.string().min(1).max(100),
-  region: z.string().min(1).max(100),
+  name: z.string().trim().min(1, "Enter the name of the person receiving the order").max(100),
+  phone: phoneSchema,
+  line1: z.string().trim().min(1, "Enter a street address").max(200),
+  city: z.string().trim().min(1, "Enter a city").max(100),
+  region: z.string().trim().min(1, "Enter a region").max(100),
 });
 export const orderCreateSchema = z.object({
   address: addressInputSchema,
   shippingMethod: z.enum(["standard", "express"]).default("standard"),
-  paymentMethod: z.enum(["momo", "cod"]).default("cod"),
+  // momo/cod keep the original recorded-payment flow. mtn/telecel/flash start a verified attempt.
+  paymentMethod: z.enum(["momo", "cod", "mtn", "telecel", "flash"]).default("cod"),
 });
 export const reviewCreateSchema = z.object({
   productId: z.string().uuid(),

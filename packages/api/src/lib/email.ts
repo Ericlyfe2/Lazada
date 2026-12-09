@@ -51,3 +51,40 @@ export async function sendWelcomeEmail(to: string, name: string | null): Promise
     console.warn("Welcome email could not be sent.");
   }
 }
+
+const escapeHtml = (v: string): string => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/**
+ * Tells the customer a payment was confirmed, with a link to the receipt. Optional like every email here: with no
+ * Resend credentials it does nothing, and it never throws into the payment that triggered it. The caller is
+ * responsible for sending it once (see `notifyPaymentConfirmed`).
+ */
+export async function sendPaymentConfirmationEmail(input: { to: string; orderNumber: string; amount: string; methodLabel: string; orderId: string }): Promise<void> {
+  const key = env.RESEND_API_KEY;
+  const from = env.EMAIL_FROM;
+  if (!key || !from) return;
+  const base = env.WEB_ORIGIN ?? env.CORS_ORIGIN.split(",")[0];
+  const receipt = `${base}/orders/${encodeURIComponent(input.orderId)}/receipt`;
+  const html = `<!doctype html><html><body style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1a1a1a">
+<h1 style="font-size:20px">Payment received</h1>
+<p>We received ${escapeHtml(input.amount)} for order ${escapeHtml(input.orderNumber)} by ${escapeHtml(input.methodLabel)}.</p>
+<p><a href="${escapeHtml(receipt)}">View your receipt</a></p>
+<p style="color:#6b6b70;font-size:13px">If you did not make this payment, reply to this email.</p>
+</body></html>`;
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        from,
+        to: [input.to],
+        subject: `Payment received for order ${input.orderNumber}`,
+        html,
+        text: `We received ${input.amount} for order ${input.orderNumber} by ${input.methodLabel}.\n\nView your receipt: ${receipt}`,
+      }),
+    });
+    if (!res.ok) console.warn(`Payment email was not accepted (HTTP ${res.status}).`);
+  } catch {
+    console.warn("Payment email could not be sent.");
+  }
+}

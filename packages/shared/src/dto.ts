@@ -94,11 +94,24 @@ export interface CartLine {
   qty: number;
   unitPrice: Money;
   lineTotal: Money;
+  /** Units on hand for this variant right now (server value). */
+  stock: number;
+  /**
+   * OK and LOW can be bought. INSUFFICIENT (more in the cart than in stock), OUT_OF_STOCK and
+   * UNAVAILABLE (product or shop no longer on sale) block checkout until the line is fixed.
+   */
+  availability: CartAvailability;
+  /** Other options of the same product, so the shopper can switch variant without leaving the cart. */
+  variants: { id: string; name: string; stock: number }[];
 }
+
+export type CartAvailability = "OK" | "LOW" | "INSUFFICIENT" | "OUT_OF_STOCK" | "UNAVAILABLE";
 
 export interface CartPayload {
   groups: { seller: SellerMini; items: CartLine[] }[];
   itemCount: number;
+  /** Lines that cannot be bought as they are. Checkout is refused while this is above zero. */
+  blockedCount: number;
   subtotal: Money;
   shippingOptions: ShippingOption[];
   rateStale: boolean;
@@ -118,11 +131,19 @@ export interface OrderPayload {
   chargedGhs: Money;
   settlementNote: string;
   payment: { method: PaymentMethod; status: PaymentStatus; amount: Money } | null;
+  /** The latest online payment attempt, if one was started. */
+  paymentAttempt: {
+    id: string;
+    provider: import("./payments.js").PaymentProvider;
+    status: import("./payments.js").PaymentAttemptStatus;
+    instructions: string | null;
+    expiresAt: string;
+  } | null;
   shipments: { seller: string; status: string }[];
   canCancel: boolean;
 }
 
-export type PaymentMethod = "MOMO" | "COD";
+export type PaymentMethod = "MOMO" | "COD" | "MTN_MOMO" | "TELECEL_CASH" | "FLASH";
 export type PaymentStatus = "PENDING" | "PAID" | "REFUNDED" | "VOID";
 export type SellerStatus = "PENDING" | "APPROVED" | "SUSPENDED" | "REJECTED";
 
@@ -139,6 +160,16 @@ export interface MePayload {
 }
 
 export type ShippingMethod = "standard" | "express";
+
+/** A delivery address the customer has used before. */
+export interface SavedAddress {
+  id: string;
+  name: string;
+  phone: string;
+  line1: string;
+  city: string;
+  region: string;
+}
 
 export interface ShippingOption {
   method: ShippingMethod;
@@ -177,6 +208,8 @@ export interface ShipmentView {
   placedAt: string;
   /** GHS decimal string for this seller's items. */
   total: string;
+  /** Payment method and state for the order. A seller never sees wallet numbers or provider references. */
+  payment: { method: PaymentMethod; status: PaymentStatus; verified: boolean } | null;
   items: { title: string; qty: number }[];
   address: { name: string; phone: string; line1: string; city: string; region: string } | null;
 }
@@ -218,6 +251,31 @@ export interface AdminPayment {
   sellerCount: number;
 }
 export interface AdminPaymentList { items: AdminPayment[]; total: number; page: number; take: number }
+/** One row of the online payment-attempt feed (provider collections only). */
+export interface AdminPaymentAttempt {
+  id: string;
+  orderId: string;
+  customer: string;
+  provider: import("./payments.js").PaymentProvider;
+  providerLabel: string;
+  status: import("./payments.js").PaymentAttemptStatus;
+  amount: string;
+  phoneMasked: string | null;
+  internalReference: string;
+  providerReference: string | null;
+  createdAt: string;
+  updatedAt: string;
+  expiresAt: string;
+  verifiedAt: string | null;
+  failure: { code: string; message: string } | null;
+  eventCount: number;
+}
+export interface AdminPaymentAttemptList { items: AdminPaymentAttempt[]; total: number; page: number; take: number }
+export interface AdminPaymentAttemptDetail {
+  attempt: AdminPaymentAttempt;
+  events: { id: string; status: string; source: string; detail: unknown; at: string }[];
+  order: { id: string; status: string; customer: string; total: string; paymentStatus: string | null; paymentMethod: PaymentMethod | null };
+}
 export interface AdminPaymentEvent {
   id: string;
   status: PaymentStatus;
@@ -279,4 +337,88 @@ export interface Finance {
   shops: { sellerId: string; seller: string; ownPercent: number | null; outstanding: string; waiting: string; paidOut: string }[];
   /** Delivered and paid for. */
   sales: { shipmentId: string; orderId: string; seller: string; placedAt: string; items: string; commissionPercent: number; commission: string; sellerShare: string; verified: boolean }[];
+}
+
+/** What an administrator sees in the reconciliation report. Every item is derived from stored records. */
+export const RECONCILIATION_KINDS = [
+  "SUCCEEDED_NOT_APPLIED",
+  "PAID_WITHOUT_SUCCESS",
+  "AMOUNT_MISMATCH",
+  "DUPLICATE_SUCCESS",
+  "DUPLICATE_REFERENCE",
+  "STALE_PENDING",
+  "UNPROCESSED_WEBHOOK",
+  "ORPHAN_WEBHOOK",
+  "LEDGER_MISSING",
+  "LEDGER_AMOUNT_MISMATCH",
+  "REFUND_MISMATCH",
+  "MANUAL_ONLINE_PAID",
+] as const;
+export type ReconciliationKind = (typeof RECONCILIATION_KINDS)[number];
+
+export interface ReconciliationFinding {
+  kind: ReconciliationKind;
+  /** high: money may be wrong or at risk. medium: needs a look. low: informational. */
+  severity: "high" | "medium" | "low";
+  orderId: string | null;
+  attemptId: string | null;
+  amount: string | null;
+  detail: string;
+  at: string | null;
+}
+
+export interface ReconciliationReport {
+  generatedAt: string;
+  from: string | null;
+  to: string | null;
+  counts: Record<ReconciliationKind, number>;
+  total: number;
+  findings: ReconciliationFinding[];
+  /** True when at least one kind hit the per-kind cap, so the real number is higher. */
+  truncated: boolean;
+}
+
+export interface PaymentsSummary {
+  from: string | null;
+  to: string | null;
+  /** Money a provider confirmed. Manually recorded payments are NOT in this figure. */
+  verifiedCollected: string;
+  /** Orders an admin marked paid by hand (cash and mobile money on delivery, or a manual override). */
+  manuallyRecorded: string;
+  /** Online attempts still waiting on the customer or the provider. */
+  initiatedPending: { count: number; amount: string };
+  refunded: string;
+  payments: { pending: number; paid: number; refunded: number; void: number };
+  byProvider: { provider: "MTN_MOMO" | "TELECEL_CASH" | "FLASH"; label: string; attempts: number; succeeded: number; failed: number; expired: number; pending: number; collected: string }[];
+  /** Number of open reconciliation findings in the same window. */
+  discrepancies: number;
+}
+
+/** A printable record of one order. Only its owner can read it. Wallet numbers are masked. */
+export interface ReceiptPayload {
+  orderId: string;
+  /** Short reference a customer can quote to support. */
+  number: string;
+  placedAt: string;
+  status: string;
+  deliverTo: { name: string; phone: string; line1: string; city: string; region: string } | null;
+  lines: { shop: string; title: string; qty: number; unitPrice: Money; lineTotal: Money }[];
+  subtotal: Money;
+  shipping: Money;
+  total: Money;
+  chargedGhs: Money;
+  settlementNote: string;
+  payment: {
+    method: PaymentMethod;
+    methodLabel: string;
+    status: PaymentStatus;
+    /** provider: a payment provider confirmed the money. manual: someone recorded it by hand. none: nothing paid yet. */
+    confirmation: "provider" | "manual" | "none";
+    amount: Money;
+    paidAt: string | null;
+    /** The provider's reference when it confirmed the payment. */
+    reference: string | null;
+    /** The wallet that paid, masked. */
+    wallet: string | null;
+  };
 }

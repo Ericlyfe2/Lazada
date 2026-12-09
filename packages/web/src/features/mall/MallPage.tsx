@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { AddToCartButton } from "../../components/ui/AddToCartButton";
 import { Link, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import type { MallPayload } from "@lazaada/shared";
@@ -58,11 +59,12 @@ export function MallPage() {
           <Section>
             <HorizontalRail>
               {d.banners.map((p) => (
-                <RailItem key={p.id} className="w-32">
+                <RailItem key={p.id} className="relative w-32">
                   <Link to={`/p/${p.slug}`} className="block rounded-card border border-hairline p-1">
                     <img src={p.imageUrl ?? ""} alt="" loading="lazy" className="aspect-square w-full rounded-card object-cover" />
                     <PriceTag price={p.price} discountPct={p.discountPct} accent="mall" />
                   </Link>
+                  <AddToCartButton productId={p.id} title={p.title} tone="mall" size="sm" className="right-2 top-2" />
                 </RailItem>
               ))}
             </HorizontalRail>

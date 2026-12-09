@@ -1,0 +1,201 @@
+/**
+ * Payment vocabulary shared by the API and the web app.
+ *
+ * Money is always GHS integer minor units (pesewas). No amount that a provider or a browser sends
+ * is trusted: the API re-reads the order total and the provider result.
+ */
+
+export const PAYMENT_PROVIDERS = ["MTN_MOMO", "TELECEL_CASH", "FLASH"] as const;
+export type PaymentProvider = (typeof PAYMENT_PROVIDERS)[number];
+
+export const PAYMENT_ATTEMPT_STATUSES = [
+  "CREATED",
+  "REQUIRES_ACTION",
+  "PENDING",
+  "SUCCEEDED",
+  "FAILED",
+  "CANCELLED",
+  "EXPIRED",
+  "UNDER_REVIEW",
+  "REORGED",
+] as const;
+export type PaymentAttemptStatus = (typeof PAYMENT_ATTEMPT_STATUSES)[number];
+
+/** Terminal states end an attempt; a late provider result cannot silently revive one. */
+export const TERMINAL_ATTEMPT_STATUSES: readonly PaymentAttemptStatus[] = ["SUCCEEDED", "FAILED", "CANCELLED", "EXPIRED", "REORGED"];
+
+/**
+ * Valid moves. Anything not listed is refused by the API. SUCCEEDED is not terminal on purpose:
+ * a chain reorganisation can move it to UNDER_REVIEW (Flashcoin), never back to PENDING directly.
+ */
+const TRANSITIONS: Record<PaymentAttemptStatus, readonly PaymentAttemptStatus[]> = {
+  CREATED: ["REQUIRES_ACTION", "PENDING", "FAILED", "CANCELLED", "EXPIRED"],
+  REQUIRES_ACTION: ["PENDING", "FAILED", "CANCELLED", "EXPIRED"],
+  PENDING: ["SUCCEEDED", "FAILED", "CANCELLED", "EXPIRED", "UNDER_REVIEW"],
+  SUCCEEDED: ["UNDER_REVIEW", "REORGED"],
+  FAILED: [],
+  CANCELLED: [],
+  EXPIRED: [],
+  UNDER_REVIEW: ["SUCCEEDED", "FAILED", "EXPIRED", "REORGED"],
+  REORGED: [],
+};
+
+export function canTransition(from: PaymentAttemptStatus, to: PaymentAttemptStatus): boolean {
+  return TRANSITIONS[from].includes(to);
+}
+
+export function isTerminalAttempt(status: PaymentAttemptStatus): boolean {
+  return status === "FAILED" || status === "CANCELLED" || status === "EXPIRED" || status === "REORGED";
+}
+
+/** Online providers settle through a verified attempt; COD and legacy MoMo are recorded by staff. */
+export const ONLINE_PROVIDERS: readonly PaymentProvider[] = ["MTN_MOMO", "TELECEL_CASH", "FLASH"];
+
+export const PROVIDER_LABELS: Record<PaymentProvider, string> = {
+  MTN_MOMO: "MTN Mobile Money",
+  TELECEL_CASH: "Telecel Cash",
+  FLASH: "Flashcoin (FLASH)",
+};
+
+export const METHOD_LABELS: Record<string, string> = {
+  MOMO: "Mobile Money (pay on delivery)",
+  COD: "Cash on delivery",
+  MTN_MOMO: "MTN Mobile Money",
+  TELECEL_CASH: "Telecel Cash",
+  FLASH: "Flashcoin (FLASH)",
+};
+
+/** Maps the checkout choice (web-friendly) to the stored method / provider. */
+export const CHECKOUT_METHODS = ["cod", "mtn", "telecel", "flash"] as const;
+export type CheckoutMethod = (typeof CHECKOUT_METHODS)[number];
+
+export interface PaymentMethodOption {
+  /** What checkout submits. */
+  id: CheckoutMethod | "momo";
+  provider: PaymentProvider | null;
+  label: string;
+  description: string;
+  /** True when choosing it starts a real provider attempt. */
+  online: boolean;
+  available: boolean;
+  /** Why it cannot be chosen. Never null when `available` is false. */
+  disabledReason: string | null;
+}
+
+export interface PaymentMethodsPayload {
+  /** The platform master switch; false keeps every online provider disabled. */
+  live: boolean;
+  methods: PaymentMethodOption[];
+}
+
+export interface FlashPaymentView {
+  network: string;
+  address: string;
+  /** Exact amount in the smallest unit of the verified network. */
+  amountAtomic: string;
+  /** GHS per 1 FLASH as a decimal string. */
+  rate: string;
+  rateAt: string;
+  quoteExpiresAt: string;
+  confirmations: number;
+  requiredConfirmations: number;
+  txid: string | null;
+}
+
+export interface PaymentAttemptView {
+  id: string;
+  orderId: string;
+  provider: PaymentProvider;
+  providerLabel: string;
+  status: PaymentAttemptStatus;
+  /** GHS decimal string, copied from the order at initiation. */
+  amount: string;
+  /** Masked wallet number; never the full number. */
+  phoneMasked: string | null;
+  instructions: string | null;
+  internalReference: string;
+  providerReference: string | null;
+  expiresAt: string;
+  verifiedAt: string | null;
+  failure: { code: string; message: string } | null;
+  flash: FlashPaymentView | null;
+}
+
+export interface ProviderHealth {
+  provider: PaymentProvider;
+  label: string;
+  configured: boolean;
+  available: boolean;
+  /** Why it is unavailable, or the health detail when it is. */
+  detail: string;
+  checkedAt: string;
+}
+
+export interface ProviderStatusReport {
+  live: boolean;
+  providers: ProviderHealth[];
+}
+
+export type FlashRequirementStatus = "PASS" | "FAIL" | "BLOCKED";
+
+export interface FlashRequirement {
+  id: string;
+  requirement: string;
+  status: FlashRequirementStatus;
+  evidence: string;
+}
+
+export interface FlashcoinVerificationReport {
+  asset: string;
+  repository: string;
+  network: string;
+  enabled: boolean;
+  summary: string;
+  checkedAt: string;
+  requirements: FlashRequirement[];
+}
+
+/* ------------------------------------------------------------------ *
+ * Ghana wallet numbers
+ * ------------------------------------------------------------------ */
+
+export interface ProviderPhoneRule {
+  /** Mobile prefixes (national, without the leading 0). */
+  prefixes: readonly string[];
+  label: string;
+}
+
+export const PROVIDER_PHONE_RULES: Partial<Record<PaymentProvider, ProviderPhoneRule>> = {
+  MTN_MOMO: { prefixes: ["24", "25", "53", "54", "55", "59"], label: "an MTN number (024, 025, 053, 054, 055 or 059)" },
+  TELECEL_CASH: { prefixes: ["20", "50"], label: "a Telecel number (020 or 050)" },
+};
+
+/**
+ * Normalises a Ghana mobile number to `233XXXXXXXXX`. Accepts `0XXXXXXXXX`, `233XXXXXXXXX`,
+ * `+233XXXXXXXXX` and spacing/dashes. Returns null for anything else (short codes, other countries).
+ */
+export function normaliseGhanaPhone(input: string): string | null {
+  const digits = input.replace(/[^\d+]/g, "").replace(/^\+/, "");
+  let national: string;
+  if (/^0\d{9}$/.test(digits)) national = digits.slice(1);
+  else if (/^233\d{9}$/.test(digits)) national = digits.slice(3);
+  else return null;
+  return `233${national}`;
+}
+
+/** `233XXXXXXXXX` -> `0XX XXX XXXX` with the subscriber digits masked. */
+export function maskGhanaPhone(normalised: string): string {
+  const m = /^233(\d{2})(\d{3})(\d{4})$/.exec(normalised);
+  if (!m) return "•••";
+  return `0${m[1]} ••• ${m[3]?.slice(-2) ?? "••"}`;
+}
+
+/** Validates a number against a provider's prefixes. Returns the normalised form or null. */
+export function phoneForProvider(input: string, provider: PaymentProvider): string | null {
+  const normalised = normaliseGhanaPhone(input);
+  if (!normalised) return null;
+  const rule = PROVIDER_PHONE_RULES[provider];
+  if (!rule) return null;
+  const national = normalised.slice(3);
+  return rule.prefixes.some((prefix) => national.startsWith(prefix)) ? normalised : null;
+}

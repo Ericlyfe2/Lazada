@@ -95,10 +95,18 @@ export const payoutCreateSchema = z.object({
   reference: z.string().trim().min(1, "Enter the transfer reference").max(80),
 });
 /** Filters and pagination for the admin payment list. Unknown query values are refused, not ignored. */
+const endOfDay = (v: unknown): unknown => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T23:59:59.999Z` : v);
+
+/** Just a date window, for the overview and the reconciliation report. */
+export const adminPaymentWindowSchema = z
+  .object({ from: z.coerce.date().optional(), to: z.preprocess(endOfDay, z.coerce.date().optional()) })
+  .refine((v) => !v.from || !v.to || v.from <= v.to, { message: "The start date must be before the end date", path: ["from"] });
+export type AdminPaymentQuery = z.infer<typeof adminPaymentQuerySchema>;
+
 export const adminPaymentQuerySchema = z
   .object({
     status: z.enum(["PENDING", "PAID", "REFUNDED", "VOID"]).optional(),
-    method: z.enum(["MOMO", "COD"]).optional(),
+    method: z.enum(["MOMO", "COD", "MTN_MOMO", "TELECEL_CASH", "FLASH"]).optional(),
     // verified: a provider confirmed it; manual: recorded paid by hand; unverified: everything not confirmed.
     verification: z.enum(["verified", "manual", "unverified"]).optional(),
     q: z.string().trim().min(1).max(120).optional(),

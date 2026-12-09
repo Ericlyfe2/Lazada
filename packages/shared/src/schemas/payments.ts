@@ -1,0 +1,24 @@
+import { z } from "zod";
+import { PAYMENT_ATTEMPT_STATUSES, PAYMENT_PROVIDERS } from "../payments.js";
+
+/** Starts an online payment attempt. The amount is never supplied by the client. */
+export const paymentInitiateSchema = z.object({
+  provider: z.enum(PAYMENT_PROVIDERS),
+  // Optional because Flashcoin has no wallet number; the service enforces it for wallets.
+  phone: z.string().trim().min(7).max(32).optional(),
+  // Stable per checkout click. A retry after a timeout reuses it and cannot create a second attempt.
+  idempotencyKey: z.string().trim().min(8).max(120),
+});
+export type PaymentInitiateInput = z.infer<typeof paymentInitiateSchema>;
+
+export const paymentAttemptQuerySchema = z.object({
+  provider: z.enum(PAYMENT_PROVIDERS).optional(),
+  status: z.enum(PAYMENT_ATTEMPT_STATUSES).optional(),
+  q: z.string().trim().min(1).max(120).optional(),
+  from: z.coerce.date().optional(),
+  // a day without a time means the whole of that day
+  to: z.preprocess((v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T23:59:59.999Z` : v), z.coerce.date().optional()),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  take: z.coerce.number().int().min(1).max(100).default(25),
+});
+export type PaymentAttemptQuery = z.infer<typeof paymentAttemptQuerySchema>;

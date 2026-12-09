@@ -46,6 +46,14 @@ const ROUTES: { verb: Verb; path: string; needs: AdminPermission }[] = [
   { verb: "put", path: `/commission/sellers/${unknown}`, needs: "finance:manage" },
   { verb: "get", path: "/payments", needs: "payments:view" },
   { verb: "get", path: `/payments/${unknown}`, needs: "payments:view" },
+  { verb: "get", path: "/payments/attempts", needs: "payments:view" },
+  { verb: "get", path: "/payments/providers", needs: "payments:view" },
+  { verb: "get", path: "/payments/flashcoin", needs: "payments:view" },
+  { verb: "get", path: "/payments/summary", needs: "payments:view" },
+  { verb: "get", path: "/payments/reconciliation", needs: "payments:view" },
+  { verb: "get", path: "/payments/export.csv", needs: "payments:view" },
+  { verb: "get", path: `/payments/attempts/${unknown}`, needs: "payments:view" },
+  { verb: "post", path: `/payments/attempts/${unknown}/reconcile`, needs: "payments:manage" },
 ];
 
 const callers = [...ADMIN_ROLES, "CUSTOMER", "SELLER"] as const;

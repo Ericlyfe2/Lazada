@@ -2,6 +2,9 @@ import { defineConfig, devices } from "@playwright/test";
 
 // Tests use an in-memory stand-in, so they never create accounts in the real Neon Auth.
 const env = { NEON_AUTH_BASE_URL: "http://localhost:9998/neondb/auth" };
+// Spec files run in parallel and sign in dozens of accounts a minute from one address, which the API's per-address
+// limits (correctly) refuse. The limits themselves are covered by the API tests, so the browser suite's own API skips them.
+const apiEnv = { ...env, RATE_LIMIT_OFF: "1" };
 
 export default defineConfig({
   testDir: "./e2e",
@@ -12,7 +15,7 @@ export default defineConfig({
   use: { baseURL: "http://localhost:5173", ...devices["Pixel 7"] },
   webServer: [
     { command: "node ../../scripts/fake-neon-auth.mjs", url: `${env.NEON_AUTH_BASE_URL}/.well-known/jwks.json`, reuseExistingServer: true },
-    { command: "pnpm --filter @lazaada/api dev", env, url: "http://localhost:4000/health", reuseExistingServer: true, timeout: 60_000 },
+    { command: "pnpm --filter @lazaada/api dev", env: apiEnv, url: "http://localhost:4000/health", reuseExistingServer: true, timeout: 60_000 },
     { command: "pnpm --filter @lazaada/web dev", env, url: "http://localhost:5173", reuseExistingServer: true, timeout: 60_000 },
   ],
 });

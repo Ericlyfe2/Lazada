@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { AddToCartButton } from "../../components/ui/AddToCartButton";
 import { Link, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { HomePayload } from "@lazaada/shared";
@@ -95,11 +96,12 @@ export function HomePage() {
           <Section>
             <HorizontalRail title={<><span>New User</span> <span className="text-pink">Promo</span></>} seeAllTo="/register" seeAllLabel="View">
               {d.promos.products.map((p) => (
-                <RailItem key={p.id} className="w-28">
+                <RailItem key={p.id} className="relative w-28">
                   <Link to={`/p/${p.slug}`} className="block">
                     <img src={p.imageUrl ?? ""} alt="" loading="lazy" className="aspect-square w-full rounded-card object-cover" />
                     <PriceTag price={p.price} discountPct={p.discountPct} />
                   </Link>
+                  <AddToCartButton productId={p.id} title={p.title} size="sm" className="right-1 top-1" />
                 </RailItem>
               ))}
               <RailItem className="w-36">
@@ -120,11 +122,12 @@ export function HomePage() {
               seeAllLabel="See all"
             >
               {d.flashSale.items.map((p) => (
-                <RailItem key={p.id} className="w-28">
+                <RailItem key={p.id} className="relative w-28">
                   <Link to={`/p/${p.slug}`} className="block">
                     <img src={p.imageUrl ?? ""} alt="" loading="lazy" className="aspect-square w-full rounded-card object-cover" />
                     <PriceTag price={p.price} discountPct={p.discountPct} />
                   </Link>
+                  <AddToCartButton productId={p.id} title={p.title} size="sm" className="right-1 top-1" />
                 </RailItem>
               ))}
             </HorizontalRail>

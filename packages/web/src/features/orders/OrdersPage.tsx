@@ -1,8 +1,9 @@
 import { MoreProducts } from "../../components/ui/MoreProducts";
 import { useState } from "react";
-import { Navigate } from "react-router";
+import { Link, Navigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { OrderPayload } from "@lazaada/shared";
+import { METHOD_LABELS } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { useAuth } from "../../providers/AuthProvider";
 import { useCurrency } from "../../providers/CurrencyProvider";
@@ -11,8 +12,10 @@ import { Icon } from "../../components/ui/Icon";
 import { EmptyState, ErrorCard } from "../../components/ui/States";
 
 const TABS = ["ALL", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED"] as const;
-const PAID_WITH = { MOMO: "Mobile Money", COD: "Cash" } as const;
 const PAID_STATE = { PENDING: "to pay on delivery", PAID: "paid", REFUNDED: "refunded", VOID: "nothing to pay" } as const;
+const ONLINE = new Set(["MTN_MOMO", "TELECEL_CASH", "FLASH"]);
+/** An online order that is not paid yet is waiting for the wallet, not for the rider. */
+const paidState = (method: string, status: keyof typeof PAID_STATE): string => (status === "PENDING" && ONLINE.has(method) ? "awaiting payment" : PAID_STATE[status]);
 
 export function OrdersPage() {
   const { user, ready } = useAuth();
@@ -78,7 +81,8 @@ export function OrdersPage() {
             </ul>
             <div className="t-body mt-2 flex justify-between"><span>Shipping</span><span>{open.shipping.formatted}</span></div>
             <div className="t-price mt-1 flex justify-between"><span>Total</span><span className="text-pink">{open.total.formatted}</span></div>
-            {open.payment ? <p className="t-body mt-2">{PAID_WITH[open.payment.method]} · {PAID_STATE[open.payment.status]}</p> : null}
+            {open.payment ? <p className="t-body mt-2">{METHOD_LABELS[open.payment.method] ?? open.payment.method} · {paidState(open.payment.method, open.payment.status)}</p> : null}
+            <Link to={`/orders/${open.id}/receipt`} className="t-meta mt-1 inline-block underline underline-offset-2">View receipt</Link>
             <ul className="t-meta mt-1 text-ink-600">
               {open.shipments.map((s, i) => <li key={i}>{s.seller}: {s.status.toLowerCase()}</li>)}
             </ul>

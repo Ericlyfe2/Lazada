@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { SHIPPING_LABEL, SHIPPING_MINOR, baseContext, convertCart, convertMinor, toMoney, toMoneyWith, type CartPayload, type RateContext, type ShippingMethod } from "@lazaada/shared";
+import { SHIPPING_LABEL, SHIPPING_MINOR, baseContext, convertCart, convertMinor, toMoney, toMoneyWith, type CartAvailability, type CartPayload, type RateContext, type ShippingMethod } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { env } from "../../config/env.js";
 import { AppError } from "../../lib/errors.js";
@@ -66,7 +66,7 @@ export async function buildCartPayload(cartId: string, ctx: RateContext & { stal
   const items = await prisma.cartItem.findMany({
     where: { cartId },
     orderBy: { id: "asc" },
-    include: { variant: { include: { product: { include: { seller: true, images: { orderBy: { sort: "asc" }, take: 1 } } } } } },
+    include: { variant: { include: { product: { include: { seller: true, images: { orderBy: { sort: "asc" }, take: 1 }, variants: { orderBy: { sku: "asc" }, select: { id: true, name: true, stock: true } } } } } } },
   });
   // the cart shows today's price, which is what an order will charge
   for (const i of items) {
@@ -96,6 +96,9 @@ export async function buildCartPayload(cartId: string, ctx: RateContext & { stal
       qty: i.qty,
       unitPrice: toMoney(i.unitPriceMinor, ctx),
       lineTotal: lineMoney[idx] as CartPayload["groups"][number]["items"][number]["lineTotal"],
+      stock: i.variant.stock,
+      availability: availabilityOf(i.qty, i.variant.stock, p.status, p.seller.status),
+      variants: p.variants,
     });
     groups.set(p.sellerId, group);
   });
@@ -116,6 +119,7 @@ export async function buildCartPayload(cartId: string, ctx: RateContext & { stal
   return {
     groups: [...groups.values()],
     itemCount: items.reduce((n, i) => n + i.qty, 0),
+    blockedCount: items.filter((i) => BLOCKING.has(availabilityOf(i.qty, i.variant.stock, i.variant.product.status, i.variant.product.seller.status))).length,
     shippingOptions,
     subtotal: toMoneyWith(baseTotal, ctx.code === "GHS" ? baseTotal : converted.total, ctx),
     rateStale: ctx.stale,
@@ -134,6 +138,41 @@ export async function addItem(cartId: string, input: { variantId?: string | unde
     where: { cartId_variantId: { cartId, variantId: variant.id } },
     update: { qty: { increment: input.qty } },
     create: { cartId, variantId: variant.id, qty: input.qty, unitPriceMinor: unit },
+  });
+}
+
+const BLOCKING = new Set<CartAvailability>(["INSUFFICIENT", "OUT_OF_STOCK", "UNAVAILABLE"]);
+/** A line is "low" when 5 or fewer remain; it is only informational and never blocks checkout. */
+const LOW_STOCK = 5;
+
+export function availabilityOf(qty: number, stock: number, productStatus: string, sellerStatus: string): CartAvailability {
+  if (productStatus !== "ACTIVE" || sellerStatus !== "APPROVED") return "UNAVAILABLE";
+  if (stock <= 0) return "OUT_OF_STOCK";
+  if (qty > stock) return "INSUFFICIENT";
+  return stock <= LOW_STOCK ? "LOW" : "OK";
+}
+
+/** Moves a cart line to another variant of the same product, merging into an existing line if there is one. */
+export async function changeVariant(cartId: string, itemId: string, variantId: string): Promise<void> {
+  const item = await prisma.cartItem.findFirst({ where: { id: itemId, cartId }, include: { variant: true } });
+  if (!item) throw new AppError(404, "CART_ITEM_NOT_FOUND", "Cart item not found");
+  if (item.variantId === variantId) return;
+  const target = await prisma.productVariant.findUnique({ where: { id: variantId }, include: { product: { include: { seller: true } } } });
+  // only another option of the same, still-for-sale product
+  if (!target || target.productId !== item.variant.productId || target.product.status !== "ACTIVE" || target.product.seller.status !== "APPROVED") {
+    throw new AppError(404, "VARIANT_NOT_FOUND", "That option is not available");
+  }
+  const existing = await prisma.cartItem.findUnique({ where: { cartId_variantId: { cartId, variantId } } });
+  const qty = item.qty + (existing?.qty ?? 0);
+  assertStock(target.stock, qty);
+  const unit = target.product.priceMinor + target.priceDeltaMinor;
+  await prisma.$transaction(async (tx) => {
+    if (existing) {
+      await tx.cartItem.update({ where: { id: existing.id }, data: { qty, unitPriceMinor: unit } });
+      await tx.cartItem.delete({ where: { id: item.id } });
+    } else {
+      await tx.cartItem.update({ where: { id: item.id }, data: { variantId, unitPriceMinor: unit } });
+    }
   });
 }
 

@@ -47,3 +47,17 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   }
   return data as T;
 }
+
+/** A file download (for example a CSV export), sent with the same sign-in as every other call. */
+export async function apiBlob(path: string): Promise<Blob> {
+  const headers: Record<string, string> = { "X-Currency": currency };
+  const token = signedIn ? await authToken().catch(() => null) : null;
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  const res = await fetch(`/api/v1${path}`, { headers, credentials: "include" });
+  if (!res.ok) {
+    const data: unknown = await res.json().catch(() => null);
+    const e = (data as { error?: { code?: string; message?: string } } | null)?.error;
+    throw new ApiError(res.status, e?.code ?? "UNKNOWN", e?.message ?? "Download failed");
+  }
+  return res.blob();
+}

@@ -13,10 +13,11 @@ import { errorHandler, notFound } from "./middleware/error.js";
 import { authRouter } from "./modules/auth/router.js";
 import { facebookRouter } from "./modules/auth/facebook.js";
 import { cartRouter } from "./modules/cart/router.js";
-import { fxRefreshHandler, newArrivalsHandler } from "./modules/currency/cronRouter.js";
+import { fxRefreshHandler, newArrivalsHandler, paymentsMaintenanceHandler } from "./modules/currency/cronRouter.js";
 import { currencyRouter } from "./modules/currency/router.js";
 import { homeRouter } from "./modules/home/router.js";
 import { ordersRouter } from "./modules/orders/router.js";
+import { paymentsRouter } from "./modules/payments/router.js";
 import { productsRouter } from "./modules/products/router.js";
 import { wishlistRouter } from "./modules/wishlist/router.js";
 import { sellerRouter } from "./modules/seller/router.js";
@@ -36,17 +37,19 @@ export function createApp(): Express {
   }
   app.use(cors({ origin: env.CORS_ORIGIN.split(","), credentials: true, exposedHeaders: ["X-Currency-Applied"] }));
   app.use(compression());
-  app.use(express.json({ limit: "100kb" }));
+  // Keep the exact bytes of every request body: provider webhook signatures are computed over them.
+  app.use(express.json({ limit: "100kb", verify: (req, _res, buf) => ((req as typeof req & { rawBody?: Buffer }).rawBody = Buffer.from(buf)) }));
   app.use(cookieParser(env.JWT_SECRET));
   app.get("/health", (_req, res) => void res.json({ ok: true }));
 
   app.get("/api/v1/internal/fx-refresh", fxRefreshHandler);
   app.get("/api/v1/internal/new-arrivals", newArrivalsHandler);
+  app.get("/api/v1/internal/payments-maintenance", paymentsMaintenanceHandler);
 
   const api = express.Router();
   api.use(optionalAuth);
   api.use(currencyMiddleware);
-  api.use(currencyRouter, productsRouter, homeRouter, authRouter, facebookRouter, cartRouter, ordersRouter, wishlistRouter, sellerRouter);
+  api.use(currencyRouter, productsRouter, homeRouter, authRouter, facebookRouter, cartRouter, ordersRouter, wishlistRouter, sellerRouter, paymentsRouter);
   api.use("/admin", requireAdmin, auditAdmin, adminRouter);
   app.use("/api/v1", api);
 

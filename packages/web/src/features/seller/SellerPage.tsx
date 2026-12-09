@@ -146,6 +146,24 @@ const ACTIONS: Record<string, [status: string, label: string][]> = {
   DELIVERED: [["RETURNED", "Returned"]],
 };
 
+const PAYMENT_LABEL: Record<string, string> = {
+  MTN_MOMO: "MTN Mobile Money", TELECEL_CASH: "Telecel Cash", FLASH: "Flashcoin", MOMO: "Mobile money on delivery", COD: "Cash on delivery",
+};
+const ONLINE = new Set(["MTN_MOMO", "TELECEL_CASH", "FLASH"]);
+type SellerPayment = NonNullable<ShipmentView["payment"]>;
+
+/** True while an online order has no provider-verified payment, so it must not be sent yet. */
+function awaitingPayment(p: ShipmentView["payment"]): boolean {
+  return p !== null && ONLINE.has(p.method) && !(p.status === "PAID" && p.verified);
+}
+
+function paymentState(p: SellerPayment): string {
+  if (p.status === "PAID") return p.verified ? "Paid (verified by the provider)" : "Marked paid by Lazaada";
+  if (p.status === "REFUNDED") return "Refunded";
+  if (p.status === "VOID") return "Cancelled";
+  return ONLINE.has(p.method) ? "Waiting for the customer's payment. Do not send yet." : "To be collected on delivery";
+}
+
 function MyOrders() {
   const qc = useQueryClient();
   const list = useQuery({ queryKey: ["seller", "orders"], queryFn: () => api<{ items: ShipmentView[] }>("/seller/orders") });
@@ -166,15 +184,25 @@ function MyOrders() {
               <span className="t-meta text-ink-600">{new Date(s.placedAt).toLocaleDateString()}</span>
               <span className="t-badge rounded-badge bg-pink-soft px-1.5 py-0.5 text-pink">{s.status}</span>
             </div>
+            {s.payment ? (
+              <p className="t-meta mt-1 text-ink-600" data-testid="seller-payment">
+                {PAYMENT_LABEL[s.payment.method] ?? s.payment.method}: {paymentState(s.payment)}
+              </p>
+            ) : null}
             <ul className="t-body mt-1">{s.items.map((i, n) => <li key={n}>{i.qty}× {i.title}</li>)}</ul>
             {s.address ? <p className="t-meta mt-1 text-ink-600">{s.address.name}, {s.address.phone}, {s.address.line1}, {s.address.city}, {s.address.region}</p> : null}
             <div className="mt-2 flex items-center justify-between">
               <span className="t-price">GH₵ {s.total}</span>
               <span className="flex gap-2">
-                {(ACTIONS[s.status] ?? []).map(([status, label]) => (
-                  <button key={status} type="button" disabled={move.isPending} onClick={() => move.mutate({ id: s.id, status })}
-                    className="rounded-pill border border-pink/40 px-3 py-1.5 t-meta font-semibold text-pink disabled:opacity-60">{label}</button>
-                ))}
+                {(ACTIONS[s.status] ?? []).map(([status, label]) => {
+                  const waiting = status === "SHIPPED" && awaitingPayment(s.payment);
+                  return (
+                    <button key={status} type="button" disabled={move.isPending || waiting}
+                      title={waiting ? "Wait for the verified payment before sending this order" : undefined}
+                      onClick={() => move.mutate({ id: s.id, status })}
+                      className="rounded-pill border border-pink/40 px-3 py-1.5 t-meta font-semibold text-pink disabled:opacity-60">{label}</button>
+                  );
+                })}
               </span>
             </div>
           </li>

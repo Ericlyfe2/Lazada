@@ -69,12 +69,14 @@ async function shipments(sellerId: string, id?: string): Promise<ShipmentView[]>
     where: { sellerId, ...(id ? { id } : {}) },
     orderBy: { order: { placedAt: "desc" } },
     take: 100,
-    include: { order: { include: { address: true, items: { where: { sellerId } } } } },
+    include: { order: { include: { address: true, payment: true, items: { where: { sellerId } } } } },
   });
   return rows.map((s) => ({
     id: s.id,
     orderId: s.orderId,
     status: s.status,
+    // Method and state only. No wallet number, provider reference or other shop's amounts.
+    payment: s.order.payment ? { method: s.order.payment.method, status: s.order.payment.status, verified: s.order.payment.verified } : null,
     placedAt: s.order.placedAt.toISOString(),
     total: dec(s.order.items.reduce((a, i) => a + i.unitPriceMinor * BigInt(i.qty), 0n)),
     items: s.order.items.map((i) => ({ title: i.titleSnapshot, qty: i.qty })),

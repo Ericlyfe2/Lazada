@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { HTMLAttributes, ReactNode } from "react";
 import { Link } from "react-router";
 
 export function EmptyState({ title, body, action }: { title: string; body?: string; action?: { label: string; to: string } | { label: string; onClick: () => void } }) {
@@ -41,6 +41,11 @@ export function SkeletonCard() {
   );
 }
 
-export function Section({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <section className={`mb-2 bg-surface ${className}`}>{children}</section>;
+export function Section({
+  children,
+  className = "",
+  ...rest
+}: { children: ReactNode; className?: string } & Omit<HTMLAttributes<HTMLElement>, "children" | "className">) {
+  // data-* and aria-* attributes (test ids, live regions) reach the element instead of being dropped
+  return <section className={`mb-2 bg-surface ${className}`} {...rest}>{children}</section>;
 }
