@@ -4,7 +4,7 @@
     "app": {
       "root": "packages/api",
       "framework": "express",
-      "buildCommand": "pnpm --filter @lazaada/web exec vite build --outDir ../api/public --emptyOutDir && prisma generate"
+      "buildCommand": "pnpm --filter @lazaada/web exec vite build --outDir ../api/public --emptyOutDir && prisma generate && DATABASE_URL=\"${MIGRATE_DATABASE_URL:-$DATABASE_URL}\" prisma migrate deploy"
     }
   },
   "crons": [

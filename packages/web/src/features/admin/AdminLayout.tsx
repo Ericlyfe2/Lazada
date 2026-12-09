@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import { Navigate, NavLink, Outlet, useLocation } from "react-router";
 import { can, ROLE_LABELS, type AdminPermission, type AdminRole } from "@lazaada/shared";
 import { useAuth } from "../../providers/AuthProvider";
@@ -26,9 +26,9 @@ function Sections({ role, onPick }: { role: AdminRole | null | undefined; onPick
           <div key={title}>
             <h2 className="t-meta px-2 pb-1 font-semibold text-ink-900">{title}</h2>
             <ul>
-              {visible.map(([to, label]) => (
-                <li key={to}>
-                  <NavLink to={`/admin/${to}`} onClick={onPick} className={({ isActive }) => `t-body block rounded-card px-2 py-2 transition-colors md:py-1.5 ${isActive ? "bg-pink-soft font-semibold text-pink" : "text-ink-600 hover:bg-surface-alt"}`}>{label}</NavLink>
+              {visible.map(([to, label], i) => (
+                <li key={to} className="admin-nav-item" style={{ "--i": i } as CSSProperties}>
+                  <NavLink to={`/admin/${to}`} onClick={onPick} className={({ isActive }) => `admin-nav-link t-body block rounded-card px-3 py-2 md:py-1.5 ${isActive ? "is-active font-semibold text-pink" : "text-ink-600"}`}>{label}</NavLink>
                 </li>
               ))}
             </ul>
@@ -74,7 +74,7 @@ export function AdminLayout() {
             <Icon name="menu" />
           </button>
           <h1 className="t-display">Admin</h1>
-          <p className="t-meta text-ink-600">{current ? `${current[1]} · ` : ""}{user.adminRole ? ROLE_LABELS[user.adminRole] : "No staff role"}</p>
+          <p className="admin-crumb t-meta text-ink-600">{current ? `${current[1]} · ` : ""}{user.adminRole ? ROLE_LABELS[user.adminRole] : "No staff role"}</p>
         </header>
         <div key={section} className="admin-page admin-rise space-y-3 p-2 md:p-4">
           {blocked ? (

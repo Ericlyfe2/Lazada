@@ -1405,3 +1405,23 @@ remain admin-recorded, not provider-triggered, with no separate reason field.
 ### 2026-12-09 — Committed and pushed
 - Committed all PROMPT 2 work as `9e0146f` ("feat(payments): …") on `main` and pushed to `origin/main` (a5af156..9e0146f). A scan of the diff for key/secret patterns found nothing; no `.env` files were included.
 - The `20261219000000_payments` migration is committed but NOT applied to any hosted database by this push; deploy it with `pnpm exec prisma migrate deploy` from `packages/api`.
+
+### 2026-12-09 — Admin UI polish (Sellers page, shared table/cells, animations)
+- Reported problem: admin Sellers page looked flat — invisible input borders, cramped unstyled table, loud side stripes from the backdrop, no phone layout.
+- `src/styles/tokens.css` (new "Admin polish" block): calmer, masked backdrop; staggered page/row/nav entrance animations; stat cards with pulsing accent; styled form fields with focus glow; gradient button with sheen and press effect; animated switch for checkboxes (`.admin-switch`); status-coloured pill selects (`data-v`); table header, hover and avatar styles; below 1024px each table row becomes a labelled card (phones and tablets); everything respects `prefers-reduced-motion`.
+- `cells.tsx`: `Table` now copies header text onto each cell as `data-label` (skipped for `colspan` cells) and sets explicit table roles so the card layout keeps screen-reader meaning; `SelectCell` gets `admin-select`/`data-v`; `ToggleCell` uses `admin-switch`. These apply to every admin table, not just Sellers.
+- `AdminSellers.tsx`: count-up totals strip (shops/approved/waiting/LazMall), initials avatar (LazMall gets a ring), products count pill, add-form grid. Labels, aria-labels and behaviour are unchanged.
+- `AdminLayout.tsx`: nav links animate with an active bar; role shown as a pill.
+- Checked in Chromium at 1440 (desktop), 820 (tablet) and 390 (phone): no console errors/warnings. Lint and typecheck clean, build OK, full Playwright 32/32.
+- Other admin pages get the new table/select/switch look but were not individually screenshotted. Not committed.
+
+### 2026-12-09 — Hosted admin 500s (diagnosis, no code change)
+- Report: hosted admin calls `/admin/overview`, `/admin/orders`, `/admin/finance`, `/admin/payments` and `/admin/payments/summary` return 500. Local dev and all tests pass (local DB has the migration).
+- Cause (from the code, not yet confirmed in Vercel logs): the deployed code (pushed in `9e0146f`) reads the new `payments` columns and payment tables from migration `20261219000000_payments`, but nothing applies migrations on deploy (`vercel.json` build only runs vite build + `prisma generate`), so the hosted Neon database still has the old schema.
+- Fix: run `pnpm exec prisma migrate deploy` from `packages/api` with the hosted DB's direct (non-pooled) `DATABASE_URL`. The migration is additive only (new enums, enum values, columns, tables, indexes). I do not hold that connection string, so it has to be run by the owner.
+
+### 2026-12-09 — Vercel now runs `prisma migrate deploy` on every build
+- `vercel.json` build command now ends with `prisma generate && DATABASE_URL="${MIGRATE_DATABASE_URL:-$DATABASE_URL}" prisma migrate deploy`. Optional `MIGRATE_DATABASE_URL` (direct, non-pooled Neon URL) is used for the migration; otherwise `DATABASE_URL`. Documented in `.env.example`.
+- A failing migration fails the build, so the previous deployment stays live. Only pending migrations run; already-applied ones are skipped, and migrations here are additive.
+- Tested locally with `DATABASE_URL` exported (what Vercel provides): "14 migrations found … No pending migrations to apply", with and without `MIGRATE_DATABASE_URL`. Not tested on Vercel itself: that needs a real deploy against the hosted database. Note: if `DATABASE_URL` is not set at all the command fails (it expands to an empty string), which is intended on Vercel.
+- Preview deployments share the same env vars, so a preview build against the production database also applies pending migrations to it.

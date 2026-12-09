@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../../lib/api";
 
 const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : "Save failed");
@@ -88,8 +88,9 @@ export function SelectCell({ value, options, onSave, label }: {
       <select
         aria-label={label}
         value={value}
+        data-v={value}
         onChange={(e) => onSave(e.target.value).then(() => setErr(null), (x) => setErr(errText(x)))}
-        className="w-full rounded-badge border border-hairline bg-surface px-1 py-1"
+        className="admin-select w-full rounded-badge border border-hairline bg-surface px-1 py-1"
       >
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
@@ -107,24 +108,43 @@ export function ToggleCell({ checked, onSave, label }: { checked: boolean; onSav
         aria-label={label}
         checked={checked}
         onChange={(e) => void onSave(e.target.checked).then(() => setErr(null), (x) => setErr(errText(x)))}
-        className="h-4 w-4 accent-[var(--brand-pink)]"
+        className="admin-switch"
       />
       {err ? <p role="alert" className="t-meta text-mall">{err}</p> : null}
     </div>
   );
 }
 
+/**
+ * On a phone the rows turn into cards, so each cell must say which column it belongs to.
+ * The labels are copied from the header after every render, and the table roles are set
+ * explicitly because a table laid out as blocks can lose its meaning for screen readers.
+ */
 export function Table({ head, children, caption }: { head: string[]; children: ReactNode; caption: string }) {
+  const table = useRef<HTMLTableElement>(null);
+  useLayoutEffect(() => {
+    const root = table.current;
+    if (!root) return;
+    root.querySelectorAll("tbody tr").forEach((row) => {
+      row.setAttribute("role", "row");
+      Array.from(row.children).forEach((cell, i) => {
+        cell.setAttribute("role", "cell");
+        const label = head[i];
+        if (label && !cell.hasAttribute("colspan")) cell.setAttribute("data-label", label);
+        else cell.removeAttribute("data-label");
+      });
+    });
+  });
   return (
-    <div className="overflow-x-auto rounded-card bg-surface">
-      <table className="t-body w-full min-w-[720px] border-collapse">
+    <div className="admin-table-wrap overflow-x-auto rounded-card bg-surface">
+      <table ref={table} role="table" className="admin-table t-body w-full border-collapse">
         <caption className="sr-only">{caption}</caption>
-        <thead>
-          <tr className="border-b border-hairline text-left text-ink-600">
-            {head.map((h) => <th key={h} scope="col" className="t-meta px-2 py-2 font-semibold">{h}</th>)}
+        <thead role="rowgroup">
+          <tr role="row" className="border-b border-hairline text-left text-ink-600">
+            {head.map((h, i) => <th key={`${h}${i}`} role="columnheader" scope="col" className="t-meta px-2 py-2 font-semibold">{h}</th>)}
           </tr>
         </thead>
-        <tbody className="divide-y divide-hairline [&_td]:px-1 [&_td]:py-1.5 [&_td]:align-top">{children}</tbody>
+        <tbody role="rowgroup" className="divide-y divide-hairline [&_td]:px-1 [&_td]:py-1.5 [&_td]:align-top">{children}</tbody>
       </table>
     </div>
   );
