@@ -1480,9 +1480,11 @@ remain admin-recorded, not provider-triggered, with no separate reason field.
 - Tests: 9 new SIMULATED adapter tests (`sourcingShopify.test.ts`), registry and admin tests updated, 1 new browser check. Existing flaky-by-data test fixed: `api.test.ts` "cart lines sum…" asked for 3 units of the first listed products, but the Playwright checkout specs use up their stock (one had 1 left), so it now adds 1.
 - Checks: lint and typecheck clean; API 424/424; Playwright 52/52. Not committed.
 
-### 2026-12-10 — Live shop is empty; Dawurobo adapter built — tested locally, NOT committed, no live key tested
+### 2026-12-10 — Live shop was empty; Dawurobo adapter built; demo catalogue switched back on
 - Asked to populate the live shop from CJdropshipping, Dawurobo, Shopify or WooCommerce. The live API returns zero products (categories and shops exist). The 2026-12-09 note says all 953 live products were ARCHIVED; the live database was not re-checked or changed.
 - No API key or store credential for any of the four is in the env files, so nothing has been imported.
 - Correction: Dawurobo DOES have public docs (docs.dawurobo.com). Staging keys are self-serve and free; staging catalogue reads work. Whether staging returns real products is not documented.
 - Built `modules/sourcing/adapters/dawurobo.ts` (HMAC-signed, redirects refused, catalogue and stock only). New supplier setting `inStockUnits` (admin UI) because Dawurobo only says in stock or not; unset means sold out, and the safety buffer (default 1) is subtracted. New `ListPage.partial` so a list capped at 200 never marks products unavailable.
 - Checks: lint and typecheck clean; API 439/439; `e2e/sourcing.spec.ts` 18/18 (other Playwright specs not re-run). No migration needed.
+- Later, at the owner's request: committed and pushed the adapter (`e5ee3b8`; Vercel deploy and CI, including all Playwright specs, passed).
+- Changed the LIVE database: set the 943 seeded demo products (SKU `SKU-s-*`, approved shops) from ARCHIVED to ACTIVE; live `/api/v1/products` and `/api/v1/home` return them. The other 10 archived products are E2E test leftovers and stay archived. To undo, archive the products with those SKUs again. These are made-up demo items; replace them with real supplier products before taking real orders.
