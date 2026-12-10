@@ -1513,3 +1513,6 @@ remain admin-recorded, not provider-triggered, with no separate reason field.
 
 ### 2026-12-10 — Deploy fix: migrations use the direct database connection
 - At the owner’s request, `vercel.json` now removes `-pooler` from the database host for `prisma migrate deploy`, so the migrate advisory lock is no longer left behind on a pooled connection.
+- `bbc9527` deployed successfully; no migrate lock held afterwards.
+- Asked to add more items from Jumia Ghana screenshots. Prepared 28 products and cropped photos (session scratchpad), but the permission check blocked writing them to the LIVE site: nothing uploaded or added.
+- The owner then approved it: added the 28 products to the LIVE site (oraimo 1, HomeStar Appliances 14, Tema Gadget Store 7, Adinkra Fashion House 3, Sporty GH 2, Osu Beauty Bar 1; SKUs `ADD-*`) with pictures under `product-images/demo/add-*`. Prices as in the screenshots, stock 10 as a placeholder, no ratings copied. All 28 open on the live site with working pictures. To undo, archive the `ADD-*` products.
