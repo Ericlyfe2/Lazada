@@ -91,6 +91,11 @@ export const DEMO_PHOTOS: Readonly<Record<string, readonly string[]>> = {
 /** Shown for a product that was added without a photo. */
 export const NO_PHOTO_URL = `${BASE}/no-photo-4733d235.jpg`;
 
+/** The 360px copy of one of these pictures, kept under card/. Null for any other address. */
+export function demoCardUrl(url: string): string | null {
+  return url.startsWith(`${BASE}/`) ? `${BASE}/card/${url.slice(BASE.length + 1)}` : null;
+}
+
 /** The photos of one item, starting at a different one per product so a grid does not repeat itself. */
 export function demoPhotoUrls(item: string, n: number): string[] {
   const hashes = DEMO_PHOTOS[item] ?? [];

@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { toMoney, type ProductCard, type RateContext, type SellerMini } from "@lazaada/shared";
+import { demoCardUrl } from "../../db/demoPhotos.js";
 
 export const cardInclude = {
   seller: true,
@@ -11,9 +12,9 @@ export type CardRow = Prisma.ProductGetPayload<{ include: typeof cardInclude }>;
 const COIN_BPS = 200n; // 2% of price returned as coins on eligible items
 const CARD_IMAGE_PX = 360; // card slots are ~195 CSS px; 360 covers 2x screens without shipping the 600px original
 
-/** Placeholder-image hosts take their size from the URL; serve cards a right-sized copy. */
+/** Serve cards a right-sized copy: our demo photos have one stored, placeholder hosts take the size from the URL. */
 export function thumb(url: string, px: number = CARD_IMAGE_PX): string {
-  return url.replace(/^(https:\/\/picsum\.photos\/seed\/[^/]+)\/\d+\/\d+$/, `$1/${px}/${px}`);
+  return demoCardUrl(url) ?? url.replace(/^(https:\/\/picsum\.photos\/seed\/[^/]+)\/\d+\/\d+$/, `$1/${px}/${px}`);
 }
 
 export function toSeller(s: CardRow["seller"]): SellerMini {

@@ -73,8 +73,8 @@ describe("feed cache", () => {
   it("serves thumbnails sized for cards, and gzips JSON", async () => {
     const res = await request(app).get("/api/v1/products?limit=20").set("Accept-Encoding", "gzip").expect(200);
     expect(res.headers["content-encoding"]).toBe("gzip");
-    for (const i of res.body.items) expect(i.imageUrl).toMatch(/\/360\/360$/);
+    for (const i of res.body.items) expect(i.imageUrl).toMatch(/\/demo\/card\/[^/]+\.jpg$/);
     const detail = await request(app).get(`/api/v1/products/${res.body.items[0].slug}`).expect(200);
-    expect(detail.body.images[0]).toMatch(/\/600\/600$/);
+    expect(detail.body.images[0]).toMatch(/\/demo\/[^/]+\.jpg$/); // the product page gets the full-size photo
   });
 });
