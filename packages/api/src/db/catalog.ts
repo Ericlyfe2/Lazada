@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { demoPhotoUrls } from "./demoPhotos.js";
 
 /** Deterministic RNG so the same seed gives the same catalogue. */
 export function rng(seed: number): () => number {
@@ -87,7 +88,7 @@ export async function generateProducts(prisma: PrismaClient, opts: GenerateOptio
           soldCount: Math.floor(Math.pow(rand(), 2.2) * 12000),
           freeShipping: rand() < 0.6,
           coinEligible: rand() < 0.45,
-          images: { create: [0, 1, 2].map((i) => ({ url: `https://picsum.photos/seed/${slug}-${i}/600/600`, sort: i })) },
+          images: { create: demoPhotoUrls(slugify(noun[0]), n).map((url, sort) => ({ url, sort })) },
           variants: {
             create: [
               { name: "Default", sku: `SKU-${tag}-${n}-A`, priceDeltaMinor: 0n, stock: between(5, 200) },

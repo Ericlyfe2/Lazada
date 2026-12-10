@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { EXPONENT, decimalToMinor, minorToDecimalString, type AdminProduct } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { bumpFeedVersion } from "../../db/redis.js";
+import { NO_PHOTO_URL } from "../../db/demoPhotos.js";
 import { AppError } from "../../lib/errors.js";
 
 export const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || "item";
@@ -81,7 +82,7 @@ export async function createProduct(b: NewProduct): Promise<AdminProduct> {
       compareAtMinor: b.compareAt ? toMinor(b.compareAt) : null,
       freeShipping: b.freeShipping,
       coinEligible: b.coinEligible ?? false,
-      images: { create: [{ url: b.imageUrl ?? `https://picsum.photos/seed/${slug}/600/600`, sort: 0 }] },
+      images: { create: [{ url: b.imageUrl ?? NO_PHOTO_URL, sort: 0 }] },
       variants: { create: [{ name: "Default", sku: `SKU-${slug}`, stock: b.stock }] },
     },
     include: withStock,

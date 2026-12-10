@@ -2,6 +2,7 @@ import { parseScaledRate } from "@lazaada/shared";
 import { prisma } from "./prisma.js";
 import { recordRate } from "../modules/currency/service.js";
 import { CATEGORIES, SELLERS, generateProducts, rng, slugify } from "./catalog.js";
+import { categoryIconUrl } from "./demoPhotos.js";
 
 const rand = rng(20261206);
 const between = (lo: number, hi: number) => lo + Math.floor(rand() * (hi - lo + 1));
@@ -17,7 +18,7 @@ async function main() {
   ]);
 
   const cats = await Promise.all(
-    CATEGORIES.map((c, i) => prisma.category.create({ data: { name: c.name, slug: c.slug, sort: i, iconUrl: `https://picsum.photos/seed/cat-${c.slug}/120/120` } })),
+    CATEGORIES.map((c, i) => prisma.category.create({ data: { name: c.name, slug: c.slug, sort: i, iconUrl: categoryIconUrl(c.slug) } })),
   );
   const sellers = await Promise.all(
     SELLERS.map((s) =>

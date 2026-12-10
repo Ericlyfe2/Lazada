@@ -1,6 +1,7 @@
 import request from "supertest";
 import { afterEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/createApp.js";
+import { slugify } from "../src/db/catalog.js";
 
 const app = createApp();
 const url = "/api/v1/internal/fx-refresh";
@@ -52,5 +53,19 @@ describe("new arrivals cron", () => {
     expect(first.body.created).toBeGreaterThan(0);
     const second = await request(app).get("/api/v1/internal/new-arrivals").set("Authorization", "Bearer s3cret-value").expect(200);
     expect(second.body.created).toBe(0);
+  });
+
+  it("gives each new product photos of the item named in its title", async () => {
+    process.env["CRON_SECRET"] = "s3cret-value";
+    await request(app).get("/api/v1/internal/new-arrivals").set("Authorization", "Bearer s3cret-value").expect(200);
+    const { prisma } = await import("../src/db/prisma.js");
+    const made = await prisma.product.findMany({ where: { slug: { contains: `-${today}-` } }, select: { title: true, images: { select: { url: true } } } });
+    expect(made.length).toBeGreaterThan(0);
+    const wrong = made.filter((p) => {
+      const title = slugify(p.title.replace(/ #\d+$/, ""));
+      const shown = p.images.map((i) => /\/demo\/(.+)-[0-9a-f]{8}\.jpg$/.exec(i.url)?.[1]);
+      return shown.length === 0 || !shown.every((item) => item && title.endsWith(item));
+    });
+    expect(wrong).toEqual([]);
   });
 });

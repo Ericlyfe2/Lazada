@@ -1488,3 +1488,12 @@ remain admin-recorded, not provider-triggered, with no separate reason field.
 - Checks: lint and typecheck clean; API 439/439; `e2e/sourcing.spec.ts` 18/18 (other Playwright specs not re-run). No migration needed.
 - Later, at the owner's request: committed and pushed the adapter (`e5ee3b8`; Vercel deploy and CI, including all Playwright specs, passed).
 - Changed the LIVE database: set the 943 seeded demo products (SKU `SKU-s-*`, approved shops) from ARCHIVED to ACTIVE; live `/api/v1/products` and `/api/v1/home` return them. The other 10 archived products are E2E test leftovers and stay archived. To undo, archive the products with those SKUs again. These are made-up demo items; replace them with real supplier products before taking real orders.
+
+### 2026-12-10 — Product pictures did not match their titles (football showed coffee beans) — fixed on LIVE; code committed and pushed at the owner’s request
+- Cause: the demo generator (`db/catalog.ts`) used `picsum.photos/seed/<slug>`, which returns a random stock photo.
+- Picked public-domain/CC0 photos for all 80 item types, checked by eye, cropped to 600x600 (175 pictures). Air fryer and resistance bands are our own drawings (no usable free photo). Kente shirt shows the fabric, and a few are loose matches (screen protector shows two phones). Credits: `docs/demo-photo-credits.md`.
+- Uploaded them to the Neon bucket `product-images/demo/`. Changed the LIVE database: repointed 2049 images on the 943 demo products, removed 780 surplus placeholder rows (some items have fewer than 3 photos), updated 8 category icons. 0 live products still use a random image. Checked the live football page and home page in a browser.
+- Undo data (old URLs) is in the session scratchpad only: `image-backup-2026-12-10.json`.
+- Code: new `db/demoPhotos.ts` used by the generator and seed; a product added without a photo now gets a "No photo yet" picture instead of a random one. New `tests/demoPhotos.test.ts` and one cron test (failed first, then passed).
+- Checks: lint and typecheck clean; API 444/444, shared 37/37, web 5/5. Playwright not re-run. Started Docker Desktop and the local Postgres/Redis containers for the tests; left running.
+- Until this is deployed, the live site still gives a random picture to a new product added without a photo.
