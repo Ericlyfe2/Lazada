@@ -1500,3 +1500,12 @@ remain admin-recorded, not provider-triggered, with no separate reason field.
 - CI for `46ed1ae` failed (Vercel deploy passed): `cache.test.ts` expects 360px card thumbnails and `thumb()` only knew picsum URLs. It passed locally only because the local database still had the old seed. Fixed by uploading 360px copies to `product-images/demo/card/` (average 51 KB to 21 KB) and using them on cards.
 - Re-checked on a freshly migrated and seeded throwaway database, as CI does: lint, typecheck, 486/486 unit and API tests, Playwright 52/52.
 - `3c91ef9`: CI passed (including Playwright) but the Vercel deployment failed; the same build succeeds locally. Log not read (no Vercel CLI here). Retried by pushing this entry.
+- The retry (`7738805`) also failed to deploy. A read-only query showed the Prisma migrate advisory lock (72707369) held on a pooled (pgbouncer) connection of the live database, with all 17 migrations applied. Likely cause of both failures (build log not read). Releasing it was blocked by the permission check, so it is still held; the live site runs `46ed1ae`.
+- Lasting fix: set `MIGRATE_DATABASE_URL` in Vercel to the direct (non-pooler) Neon connection string.
+
+### 2026-12-10 — Released-lock follow-up and new `oraimo` shop on LIVE
+- Owner approved releasing the migration lock; by then none was held (0), so nothing was released. This commit is also the new deploy attempt.
+- At the owner’s request (typed "oriamo"; used the brand spelling from the screenshots) created shop `oraimo` (not Mall, no owner login) in the LIVE database with the 12 priced products in their screenshots. Names, prices, old prices and features are from the screenshots; photos are cropped from them (`product-images/demo/oraimo-*`, with card copies). The source site’s ratings were not copied.
+- Placeholders to correct: stock 10 each (Watch 6RN is 0, shown sold out) and city Accra. The watch photo has "Sold Out" printed on it.
+- Not added (no price in the screenshots): PowerNova L21, PowerNova L11, PowerNova QF1, PowerJet 130, PowerSpark, Toast 22.5 Byte. gh.oraimo.com refused the automated fetch (403).
+- The photos and name are oraimo’s; whether the owner is permitted to sell under them was not checked.
