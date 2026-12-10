@@ -1509,3 +1509,7 @@ remain admin-recorded, not provider-triggered, with no separate reason field.
 - Placeholders to correct: stock 10 each (Watch 6RN is 0, shown sold out) and city Accra. The watch photo has "Sold Out" printed on it.
 - Not added (no price in the screenshots): PowerNova L21, PowerNova L11, PowerNova QF1, PowerJet 130, PowerSpark, Toast 22.5 Byte. gh.oraimo.com refused the automated fetch (403).
 - The photos and name are oraimo’s; whether the owner is permitted to sell under them was not checked.
+- `6aeeea9` deployed; card thumbnails confirmed live. That deploy left the migrate lock held again (pooled connection); released it with `pg_advisory_unlock` from that session, 0 held afterwards. It will recur until migrations use the direct connection. This line is not committed (pushing would deploy again).
+
+### 2026-12-10 — Deploy fix: migrations use the direct database connection
+- At the owner’s request, `vercel.json` now removes `-pooler` from the database host for `prisma migrate deploy`, so the migrate advisory lock is no longer left behind on a pooled connection.
