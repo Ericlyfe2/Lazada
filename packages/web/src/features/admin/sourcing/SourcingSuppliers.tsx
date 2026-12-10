@@ -64,6 +64,8 @@ function Detail({ s, mayManage }: { s: Supplier; mayManage: boolean }) {
   const act = useAction();
   const [cred, setCred] = useState<Record<string, string>>({});
   const [cur, setCur] = useState(s.settings.currency ?? "");
+  const savedUnits = typeof s.settings["inStockUnits"] === "number" ? String(s.settings["inStockUnits"]) : "";
+  const [units, setUnits] = useState(savedUnits);
   const post = (path: string, done: string, body: unknown = undefined) => void act.run("POST", `/suppliers/${s.id}${path}`, body, done);
   const caps = CAPS.filter(([k]) => s.capabilities[k]).map(([, t]) => t);
   const credsFilled = Object.values(cred).some((v) => v.trim());
@@ -91,6 +93,16 @@ function Detail({ s, mayManage }: { s: Supplier; mayManage: boolean }) {
         </div>
       ) : null}
       {["CSV_FEED", "JSON_FEED", "XML_FEED"].includes(s.integration) ? <SupplierFeedFile supplierId={s.id} current={s.feedUpload} hasUrl={!!s.endpointUrl} mayManage={mayManage} /> : null}
+      {s.integration === "DAWUROBO" && mayManage ? (
+        <form className="space-y-1" onSubmit={(e) => { e.preventDefault(); void act.run("PATCH", `/suppliers/${s.id}`, { settings: { inStockUnits: units ? Number(units) : null } }, "Saved. Sync the catalogue to apply it."); }}>
+          <label htmlFor={`units-${s.id}`} className="t-meta block font-semibold">Units to offer when Dawurobo says an item is in stock</label>
+          <div className="flex flex-wrap items-center gap-2">
+            <input id={`units-${s.id}`} type="number" min={1} max={1000} step={1} value={units} onChange={(e) => setUnits(e.target.value)} className={`${inputCls} w-28`} />
+            <Btn kind="ghost" type="submit" disabled={units === savedUnits || act.busy}>Save units</Btn>
+          </div>
+          <p className="t-meta text-ink-600">Dawurobo does not give a count. Left blank, its products show as sold out. The safety buffer in Sourcing Settings is taken off this number.</p>
+        </form>
+      ) : null}
       <SupplierRules key={s.id} supplierId={s.id} settings={s.settings} mayManage={mayManage} />
       {mayManage ? (
         <>

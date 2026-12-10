@@ -252,6 +252,19 @@ describe("job queue", () => {
     expect(r.recovered).toBeGreaterThanOrEqual(1);
     expect((await prisma.supplierSyncJob.findUniqueOrThrow({ where: { id: job.id } })).status).toBe("SUCCEEDED");
   });
+  it("never marks a product unavailable when the supplier could only show part of its catalogue", async () => {
+    const s = await createSupplier({ name: `${tag} Partial`, kind: "GHANAIAN", country: "GH", integration: "MANUAL" });
+    const items = [1, 2, 3].map((n) => lamp({ externalId: `${tag}-p${n}`, title: `${tag} Partial ${n}`, barcode: undefined, currency: "GHS", categoryPath: "Lamps" }));
+    for (const item of items) await ingestProduct(s, item, new Date(Date.now() - 60_000), null);
+    setAdapterForTests("MANUAL", { ...feed(items.slice(0, 2)), listProducts: async () => ({ items: items.slice(0, 2), next: null, partial: true }) });
+    const job = await enqueueJob({ kind: "DISCOVER", supplierId: s.id, params: { full: true } });
+    await runDueJobs({ budgetMs: 10_000 });
+    setAdapterForTests("MANUAL", null);
+    expect((await prisma.supplierSyncJob.findUniqueOrThrow({ where: { id: job.id } })).status).toBe("SUCCEEDED");
+    const unseen = await prisma.supplierProduct.findFirstOrThrow({ where: { supplierId: s.id, externalId: `${tag}-p3` } });
+    await prisma.supplier.delete({ where: { id: s.id } });
+    expect(unseen.status).toBe("DISCOVERED");
+  });
   it("marks products missing from a complete full run as unavailable, but not on a mass disappearance", async () => {
     const ids = [1, 2, 3, 4, 5, 6].map((n) => `${tag}-m${n}`);
     for (const id of ids) await ingestProduct({ id: supB, kind: "GHANAIAN" }, lamp({ externalId: id, title: `${tag} Mass ${id}`, barcode: `60055${id.slice(-1)}0000000`.slice(0, 13), currency: "GHS", categoryPath: "Lamps" }), now(), null);

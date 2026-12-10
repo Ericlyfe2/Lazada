@@ -24,7 +24,7 @@ export function supplierView(s: Supplier) {
   };
 }
 
-const SETTING_KEYS = ["currency", "fromCountry", "autoSync", "rule", "discoverIntervalHours", "stockIntervalHours", "orderSyncIntervalHours"] as const;
+const SETTING_KEYS = ["currency", "fromCountry", "autoSync", "rule", "discoverIntervalHours", "stockIntervalHours", "orderSyncIntervalHours", "inStockUnits"] as const;
 export function pickSettings(raw: unknown): Record<string, unknown> {
   const o = (raw ?? {}) as Record<string, unknown>;
   return Object.fromEntries(SETTING_KEYS.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));

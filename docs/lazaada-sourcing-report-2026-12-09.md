@@ -26,7 +26,7 @@ no import policy, no landed-cost pricing, no stock sync, no supplier-order flow,
 | Shopify store (GraphQL Admin API) | Read-only catalogue and stock, incremental by `updated_at`. Store address must be `name.myshopify.com` (the token is never sent elsewhere); prices are read in the store's own currency; untracked inventory is "unknown", never a number. Products with many variants are followed across pages. No order placement | simulated, NOT run against a live store |
 | Manual supplier | Admin-entered products and orders, no API | real (browser and API tests) |
 
-Awaiting verification (registered, refuse to run, return 501): **Dawurobo**. No public API documentation for it could be found, so no endpoints are assumed and no adapter was written; a Dawurobo supplier can still be used today through a CSV, JSON or XML feed or the manual supplier.
+**Dawurobo (added 2026-12-10).** Its docs are at docs.dawurobo.com (an earlier search missed them). A read-only adapter for its syndicated catalogue is built and tested against simulated responses only: signed requests, products, in-stock status. Dawurobo gives no stock count, so an admin sets how many units to offer for in-stock items; until then they show as sold out. The list call returns at most 200 products with no paging, so the adapter walks vendor by vendor and never marks products unavailable from a capped list. Order placement is not built.
 Nothing is scraped. Every adapter uses a documented API or a feed the supplier publishes.
 
 ## 3 and 4 and 5. Ghanaian and international support
@@ -44,7 +44,7 @@ A supplier's products are never published automatically unless the supplier is V
 | JSON / CSV feed | Supplier-published feed | No | Simulated only | Simulated only | Simulated only | No | Supplier-defined | No | A real feed URL from a real supplier |
 | Manual supplier | n/a | n/a | n/a (admin enters) | Works | Admin-set | Manual order, status steps, tracking required to ship | Admin-recorded | Admin-recorded | Process, not code |
 | Shopify | Yes (Admin GraphQL) | No | Simulated only | Simulated only | Simulated only | Not built (read-only) | Supplier-defined, not confirmed | No | Adapter now built (read-only); needs a live store and token test |
-| Dawurobo | Unknown, not verified | No | Not built | Not built | Not built | Not built | n/a | n/a | Confirm an official API exists before any work |
+| Dawurobo | Official docs, read 2026-12-10 | Yes, simulated tests only | API key + signing secret | Built (read-only) | In stock yes/no | Not built | n/a | n/a | Get a staging key from Partner Hub and run it for real |
 
 ## 6 and 7. Database changes and models
 
@@ -132,7 +132,7 @@ No pre-existing console errors appeared in these screens.
 - Real supplier accounts, API approval and contracts (CJ at minimum); a live test per adapter before any is marked VERIFIED in production.
 - Ghana shipping lines, costs and delivery times per supplier, confirmed with the supplier. The system stores supplier-stated values and shows "not confirmed" otherwise.
 - Business decisions: markup and minimum margin, duty and fee assumptions, price-review threshold, stock buffer, auto-publish policy.
-- Not built: a Dawurobo adapter (needs their API documentation and approval); a Shopify order-placement path (the Shopify adapter is read-only and has no order placement); customer shipping quotes at checkout; linking a supplier parcel's status to the customer's platform shipment and order status (parcels are shown beside it, they do not drive it); resizing or re-encoding copied images; feed uploads above 4 MB (host those at a URL).
+- Not built: Dawurobo order placement (needs a production key and spends from the partner wallet); a Shopify order-placement path (the Shopify adapter is read-only and has no order placement); customer shipping quotes at checkout; linking a supplier parcel's status to the customer's platform shipment and order status (parcels are shown beside it, they do not drive it); resizing or re-encoding copied images; feed uploads above 4 MB (host those at a URL).
 - Not tested: any real supplier, and the real storage bucket (tests use an in-memory stand-in, so the S3 calls are exercised only by the code path shared with product photo uploads). The order-status job runs when the daily cron or an admin triggers the queue, so on Vercel Hobby it is at best daily; faster needs a paid plan or an external scheduler.
 
 ## 27. Environment variables

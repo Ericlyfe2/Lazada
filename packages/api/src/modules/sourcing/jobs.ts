@@ -142,7 +142,7 @@ async function stepDiscover(job: SupplierSyncJob, supplier: Supplier, adapter: S
     }
   }
   const finished = page.next === null || startDone + ok + bad >= cap;
-  if (finished) await finishDiscovery(job, supplier, now, !!params.full || !incremental, page.next === null);
+  if (finished) await finishDiscovery(job, supplier, now, !!params.full || !incremental, page.next === null && !page.partial);
   return { done: finished, cursor: { cursor: page.next, imported }, total: page.total ?? null, addDone: ok, addFailed: bad };
 }
 

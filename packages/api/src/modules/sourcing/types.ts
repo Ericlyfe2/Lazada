@@ -95,6 +95,8 @@ export interface ListPage {
   items: SourceProduct[];
   next: string | null;
   total?: number | undefined;
+  /** True when the supplier cannot show its whole catalogue, so a missing product proves nothing. */
+  partial?: boolean | undefined;
 }
 
 export interface PlaceOrderInput {

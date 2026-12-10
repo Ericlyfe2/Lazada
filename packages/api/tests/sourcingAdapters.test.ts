@@ -145,11 +145,10 @@ describe("CJdropshipping adapter (simulated)", () => {
 describe("capability registry", () => {
   it("never claims what is not built, and says what is unverified", () => {
     const all = listIntegrations();
-    for (const k of ["DAWUROBO"] as const) {
-      expect(integrationInfo(k).status).toBe("AWAITING_VERIFICATION");
-      expect(integrationInfo(k).capabilities.listProducts).toBe(false);
-      expect(() => getAdapter(k)).toThrow(/awaiting verification/);
-    }
+    expect(integrationInfo("DAWUROBO").capabilities).toMatchObject({ listProducts: true, stock: true, placeOrder: false, shippingQuote: false });
+    expect(integrationInfo("DAWUROBO").credentialFields).toEqual(["apiKey", "signingSecret"]);
+    expect(integrationInfo("DAWUROBO").note).toMatch(/NOT yet run against a live/);
+    expect(() => getAdapter("DAWUROBO")).not.toThrow();
     expect(integrationInfo("SHOPIFY").capabilities).toMatchObject({ listProducts: true, stock: true, placeOrder: false, shippingQuote: false });
     expect(integrationInfo("SHOPIFY").note).toMatch(/NOT yet run against a live store/);
     expect(integrationInfo("WOOCOMMERCE").capabilities.placeOrder).toBe(false);

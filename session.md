@@ -1479,3 +1479,10 @@ remain admin-recorded, not provider-triggered, with no separate reason field.
 - Dawurobo: a web search found no public API documentation, so no adapter was written (inventing endpoints would break the brief's rule). It stays AWAITING_VERIFICATION and refuses to run; a Dawurobo supplier can use a CSV/JSON/XML feed or the manual supplier meanwhile.
 - Tests: 9 new SIMULATED adapter tests (`sourcingShopify.test.ts`), registry and admin tests updated, 1 new browser check. Existing flaky-by-data test fixed: `api.test.ts` "cart lines sum…" asked for 3 units of the first listed products, but the Playwright checkout specs use up their stock (one had 1 left), so it now adds 1.
 - Checks: lint and typecheck clean; API 424/424; Playwright 52/52. Not committed.
+
+### 2026-12-10 — Live shop is empty; Dawurobo adapter built — tested locally, NOT committed, no live key tested
+- Asked to populate the live shop from CJdropshipping, Dawurobo, Shopify or WooCommerce. The live API returns zero products (categories and shops exist). The 2026-12-09 note says all 953 live products were ARCHIVED; the live database was not re-checked or changed.
+- No API key or store credential for any of the four is in the env files, so nothing has been imported.
+- Correction: Dawurobo DOES have public docs (docs.dawurobo.com). Staging keys are self-serve and free; staging catalogue reads work. Whether staging returns real products is not documented.
+- Built `modules/sourcing/adapters/dawurobo.ts` (HMAC-signed, redirects refused, catalogue and stock only). New supplier setting `inStockUnits` (admin UI) because Dawurobo only says in stock or not; unset means sold out, and the safety buffer (default 1) is subtracted. New `ListPage.partial` so a list capped at 200 never marks products unavailable.
+- Checks: lint and typecheck clean; API 439/439; `e2e/sourcing.spec.ts` 18/18 (other Playwright specs not re-run). No migration needed.

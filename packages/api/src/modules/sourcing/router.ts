@@ -75,7 +75,7 @@ const supplierBody = z.object({
   agreementStatus: z.string().trim().max(120).optional(), notes: z.string().trim().max(1000).optional(),
 });
 const settingsPatch = z.object({
-  currency: z.string().refine(isSupplierCurrency).optional(), fromCountry: z.string().length(2).optional(), autoSync: z.boolean().optional(),
+  currency: z.string().refine(isSupplierCurrency).optional(), fromCountry: z.string().length(2).optional(), autoSync: z.boolean().optional(), inStockUnits: z.number().int().min(1).max(1000).nullable().optional(),
   discoverIntervalHours: z.number().int().min(1).max(24 * 14).nullable().optional(), stockIntervalHours: z.number().int().min(1).max(24 * 7).nullable().optional(), orderSyncIntervalHours: z.number().int().min(1).max(24 * 7).nullable().optional(),
   rule: z.object({
     markupBps: z.number().int().min(0).max(100_000), fixedMarkupMinor: z.number().int().min(0).max(100_000_000), minProfitMinor: z.number().int().min(0).max(100_000_000), minMarginBps: z.number().int().min(0).max(9_000),

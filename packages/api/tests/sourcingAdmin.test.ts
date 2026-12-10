@@ -75,18 +75,20 @@ describe("admin sourcing API", () => {
     expect(r.body.ok).toBe(false);
     expect(r.body.supplier.connection).toBe("AWAITING_CREDENTIALS");
   });
-  it("marks Dawurobo as awaiting verification and refuses to run it, while Shopify is built but says it is unverified", async () => {
-    const items = (await api("get", "/integrations").expect(200)).body.items as { integration: string; status: string }[];
-    expect(items.find((i) => i.integration === "SHOPIFY")?.status).toBe("IMPLEMENTED");
-    expect((items.find((i) => i.integration === "SHOPIFY") as { note?: string } | undefined)?.note).toMatch(/NOT yet run against a live store/);
-    expect(items.find((i) => i.integration === "DAWUROBO")?.status).toBe("AWAITING_VERIFICATION");
+  it("says the Shopify and Dawurobo connectors are built but unverified", async () => {
+    const items = (await api("get", "/integrations").expect(200)).body.items as { integration: string; status: string; note: string }[];
+    for (const k of ["SHOPIFY", "DAWUROBO"]) {
+      expect(items.find((i) => i.integration === k)?.status).toBe("IMPLEMENTED");
+      expect(items.find((i) => i.integration === k)?.note).toMatch(/NOT yet run against a live/);
+    }
+  });
+  it("registers a Dawurobo supplier and lets an admin choose, and clear, the units offered for in-stock items", async () => {
     const s = (await api("post", "/suppliers").send({ name: `Dawu ${stamp}`, kind: "GHANAIAN", country: "GH", integration: "DAWUROBO" }).expect(201)).body;
-    expect(s.connection).toBe("AWAITING_CREDENTIALS");
-    const job = await api("post", `/suppliers/${s.id}/jobs`).send({ kind: "DISCOVER" }).expect(202);
-    await api("post", "/jobs/run").send({ seconds: 5 }).expect(200);
-    const j = (await api("get", `/jobs?supplierId=${s.id}`).expect(200)).body.items.find((x: { id: string }) => x.id === job.body.id);
-    expect(j.status).toBe("FAILED");
-    expect(j.error).toMatch(/awaiting verification/);
+    expect(s.connection).toBe("DRAFT");
+    expect(s.credentialFields).toEqual(["apiKey", "signingSecret"]);
+    expect((await api("patch", `/suppliers/${s.id}`).send({ settings: { inStockUnits: 5 } }).expect(200)).body.settings.inStockUnits).toBe(5);
+    await api("patch", `/suppliers/${s.id}`).send({ settings: { inStockUnits: 0 } }).expect(400);
+    expect((await api("patch", `/suppliers/${s.id}`).send({ settings: { inStockUnits: null } }).expect(200)).body.settings.inStockUnits).toBeUndefined();
     await prisma.supplier.delete({ where: { id: s.id } });
   });
   it("pricing preview and fx validation", async () => {
