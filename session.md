@@ -1499,3 +1499,4 @@ remain admin-recorded, not provider-triggered, with no separate reason field.
 - Until this is deployed, the live site still gives a random picture to a new product added without a photo.
 - CI for `46ed1ae` failed (Vercel deploy passed): `cache.test.ts` expects 360px card thumbnails and `thumb()` only knew picsum URLs. It passed locally only because the local database still had the old seed. Fixed by uploading 360px copies to `product-images/demo/card/` (average 51 KB to 21 KB) and using them on cards.
 - Re-checked on a freshly migrated and seeded throwaway database, as CI does: lint, typecheck, 486/486 unit and API tests, Playwright 52/52.
+- `3c91ef9`: CI passed (including Playwright) but the Vercel deployment failed; the same build succeeds locally. Log not read (no Vercel CLI here). Retried by pushing this entry.
