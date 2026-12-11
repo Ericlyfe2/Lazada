@@ -211,6 +211,16 @@ sourcingRouter.post("/sourcing/products/import-batch", manage, async (req, res) 
   res.status(202).json(ser(job));
 });
 
+// Everything not yet imported from one supplier (optionally one of its categories), 200 at a time.
+sourcingRouter.post("/sourcing/products/import-matching", manage, async (req, res) => {
+  const { supplierId, categoryPath, publish } = parse(z.object({ supplierId: z.string().uuid(), categoryPath: z.string().trim().min(1).max(300).optional(), publish: z.boolean() }).strict(), req.body);
+  const where: Prisma.SupplierProductWhereInput = { supplierId, productId: null, status: "DISCOVERED", ...(categoryPath ? { categoryPath } : {}) };
+  const [rows, total] = await Promise.all([prisma.supplierProduct.findMany({ where, select: { id: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 200 }), prisma.supplierProduct.count({ where })]);
+  if (rows.length === 0) throw new AppError(409, "NOTHING_TO_IMPORT", "Nothing is waiting to be imported for that choice");
+  const job = await enqueueJob({ kind: "IMPORT", supplierId, params: { ids: rows.map((r) => r.id), publish }, adminId: requireUser(req) });
+  res.status(202).json(ser({ selected: rows.length, remaining: total - rows.length, job }));
+});
+
 sourcingRouter.post("/sourcing/products/:id/action", manage, async (req, res) => {
   const { action } = parse(z.object({ action: z.enum(["archive", "suspend", "restore", "approve-price", "reprice", "reject"]) }).strict(), req.body);
   const sp = await prisma.supplierProduct.findUnique({ where: { id: param(req, "id") } });
@@ -300,6 +310,10 @@ sourcingRouter.get("/sourcing/settings", view, async (_req, res) => res.json(awa
 const settingsBody = z.object({
   importsPaused: z.boolean(), autoImport: z.boolean(), maxImportsPerRun: z.number().int().min(0).max(500), stockFreshHours: z.number().int().min(1).max(24 * 14), stockBuffer: z.number().int().min(0).max(1000),
   priceReviewBps: z.number().int().min(100).max(10_000), discoverIntervalHours: z.number().int().min(1).max(24 * 14), stockIntervalHours: z.number().int().min(1).max(24 * 7), orderSyncIntervalHours: z.number().int().min(1).max(24 * 7), mirrorImages: z.boolean(), rule: settingsPatch.shape.rule,
+  scopedRules: z.array(z.object({
+    scope: z.enum(["category", "brand", "product"]), key: z.string().trim().min(1).max(200),
+    rule: z.object({ markupBps: z.number().int().min(0).max(100_000), fixedMarkupMinor: z.number().int().min(0).max(100_000_000), minProfitMinor: z.number().int().min(0).max(100_000_000), minMarginBps: z.number().int().min(0).max(9_000) }).strict().partial(),
+  }).strict()).max(200),
 }).partial().strict().refine((o) => Object.keys(o).length > 0, "Nothing to change");
 sourcingRouter.put("/sourcing/settings", manage, async (req, res) => {
   const body = parse(settingsBody, req.body);

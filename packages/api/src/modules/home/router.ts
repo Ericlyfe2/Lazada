@@ -73,7 +73,7 @@ homeRouter.get("/mall", async (req, res) => {
   const payload: MallPayload = {
     brands: brands.map(toSeller),
     banners,
-    trustBar: ["100% Original", "Free Shipping", "30-Day Returns"],
+    trustBar: ["Pay on delivery", "Prices in cedis or US dollars"],
     trends: [
       { title: "Easy Cooking", hashtags: ["#KitchenEssentials", "#CookEveryDay"], items: kitchen },
       { title: "Stylish Carry", hashtags: ["#BagsOfTheSeason", "#DailyFashion"], items: bags },

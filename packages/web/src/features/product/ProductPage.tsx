@@ -1,6 +1,7 @@
 import { ProductShelf } from "../../components/ui/ProductShelf";
 import { QuantityStepper } from "../../components/ui/QuantityStepper";
 import { ApiError } from "../../lib/api";
+import { noPhoto } from "../../lib/imageFallback";
 import { NotFoundPage } from "../misc/Misc";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -89,7 +90,7 @@ export function ProductPage() {
           aria-label="Product images"
         >
           {p.images.map((u, i) => (
-            <img key={u} id={`photo-${i}`} src={u} alt={i === 0 ? p.title : ""} className="aspect-square w-full shrink-0 snap-center object-cover" />
+            <img key={u} id={`photo-${i}`} src={u} alt={i === 0 ? p.title : ""} onError={noPhoto} className="aspect-square w-full shrink-0 snap-center object-cover" />
           ))}
         </div>
         <div className="absolute bottom-2 left-0 right-0 flex justify-center gap-1" aria-hidden="true">
@@ -99,7 +100,7 @@ export function ProductPage() {
           <div className="no-scrollbar hidden gap-2 overflow-x-auto p-2 lg:flex">
             {p.images.map((u, i) => (
               <button key={u} type="button" aria-label={`Show photo ${i + 1}`} aria-pressed={i === dot} onClick={() => document.getElementById(`photo-${i}`)?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" })} className={`h-16 w-16 shrink-0 overflow-hidden rounded-badge border-2 ${i === dot ? "border-pink" : "border-transparent"}`}>
-                <img src={u} alt="" className="h-full w-full object-cover" />
+                <img src={u} alt="" onError={noPhoto} className="h-full w-full object-cover" />
               </button>
             ))}
           </div>

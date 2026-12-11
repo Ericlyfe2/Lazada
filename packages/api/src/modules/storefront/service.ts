@@ -1,4 +1,4 @@
-import { COLLECTIONS, type DiscoveryCard, type ProductShelf, type RateContext, type StorefrontPayload } from "@lazaada/shared";
+import { COLLECTIONS, type Collection, type DiscoveryCard, type ProductShelf, type RateContext, type StorefrontPayload } from "@lazaada/shared";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../../db/prisma.js";
 import { cardInclude, toCard, type CardRow } from "../products/mapper.js";
@@ -15,18 +15,33 @@ const ranked = async (ids: string[]): Promise<CardRow[]> => {
   return rows.sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0)).slice(0, SHELF);
 };
 
+/** The card's first four tiles that have a picture to show, or two; each tile pictures a different product. */
+async function discoveryCard(c: Collection, ctx: RateContext): Promise<DiscoveryCard | null> {
+  const found = await Promise.all(c.tiles.map((t) => prisma.product.findMany({
+    where: { ...inCategories(t.category ? [t.category] : c.categorySlugs), images: { some: {} }, ...(t.q ? { title: { contains: t.q, mode: "insensitive" as const } } : {}) },
+    orderBy: [{ soldCount: "desc" }, { id: "asc" }],
+    take: 4,
+    include: cardInclude,
+  })));
+  const used = new Set<string>();
+  const tiles: DiscoveryCard["tiles"] = [];
+  c.tiles.forEach((t, i) => {
+    const product = found[i]!.map((r) => toCard(r, ctx)).find((p) => p.imageUrl && !used.has(p.imageUrl));
+    if (!product || tiles.length === 4) return;
+    used.add(product.imageUrl!);
+    const to = t.category ? `/c/${t.category}` : `/search?collection=${c.key}&q=${encodeURIComponent(t.q!)}`;
+    tiles.push({ label: t.label, to, title: product.title, imageUrl: product.imageUrl! });
+  });
+  if (tiles.length < 2) return null;
+  return { key: c.key, title: c.title, to: `/search?collection=${c.key}`, tiles: tiles.slice(0, tiles.length === 4 ? 4 : 2) };
+}
+
 /**
  * The home page's collections, every one a real query over products on sale. A shelf with fewer than two products and
  * a discovery card with fewer than two pictures are left out rather than padded.
  */
 export async function storefront(ctx: RateContext): Promise<Omit<StorefrontPayload, "rateStale">> {
-  const cards: DiscoveryCard[] = [];
-  for (const c of COLLECTIONS) {
-    if (cards.length === 8) break;
-    const rows = await prisma.product.findMany({ where: { ...inCategories(c.categorySlugs), images: { some: {} } }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: 4, include: cardInclude });
-    const tiles = rows.map((r) => toCard(r, ctx)).filter((p) => p.imageUrl).map((p) => ({ slug: p.slug, title: p.title, imageUrl: p.imageUrl! }));
-    if (tiles.length >= 2) cards.push({ key: c.key, title: c.title, to: `/search?collection=${c.key}`, tiles: tiles.slice(0, tiles.length >= 4 ? 4 : 2) });
-  }
+  const cards = (await Promise.all(COLLECTIONS.map((c) => discoveryCard(c, ctx)))).filter((c) => c !== null).slice(0, 8);
 
   const [trending, popular, deals, recent, fromSuppliers, brandRows] = await Promise.all([
     bestSellers(40, { sinceDays: 14 }).then(ranked),

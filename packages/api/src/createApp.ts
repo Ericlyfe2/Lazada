@@ -4,6 +4,7 @@ import cors from "cors";
 import express, { type Express } from "express";
 import { env, envProblems } from "./config/env.js";
 import { mountWeb } from "./lib/web.js";
+import { refuseCrossSiteWrites } from "./middleware/crossSite.js";
 import { currencyMiddleware } from "./middleware/currency.js";
 import { requireAdmin } from "./middleware/admin.js";
 import { auditAdmin } from "./middleware/audit.js";
@@ -37,6 +38,7 @@ export function createApp(): Express {
   }
   app.use(cors({ origin: env.CORS_ORIGIN.split(","), credentials: true, exposedHeaders: ["X-Currency-Applied"] }));
   app.use(compression());
+  app.use("/api", refuseCrossSiteWrites);
   // Keep the exact bytes of every request body: provider webhook signatures are computed over them.
   app.use(express.json({ limit: "100kb", verify: (req, _res, buf) => ((req as typeof req & { rawBody?: Buffer }).rawBody = Buffer.from(buf)) }));
   app.use(cookieParser(env.JWT_SECRET));

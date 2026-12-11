@@ -22,8 +22,8 @@ for (const [name, device] of Object.entries(sizes)) {
       const cards = page.getByTestId("discovery-card");
       await expect(cards.first()).toBeVisible();
       expect(await cards.first().locator("img").count()).toBeGreaterThanOrEqual(2);
-      await cards.first().click();
-      await expect(page).toHaveURL(/\/search\?/);
+      await cards.first().locator("li a").first().click();
+      await expect(page).toHaveURL(/\/(search\?|c\/)/);
       await expect(page.locator('a[href^="/p/"]').first()).toBeVisible();
       // the page never scrolls sideways
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
@@ -46,3 +46,9 @@ for (const [name, device] of Object.entries(sizes)) {
     });
   });
 }
+
+test("a picture that cannot load shows a 'No photo' square", async ({ page }) => {
+  await page.route(/\.(webp|jpe?g|png)(\?.*)?$/i, (route) => route.abort());
+  await page.goto("/");
+  await expect(page.getByTestId("discovery-card").first().locator("img").first()).toHaveAttribute("src", /^data:image\/svg/);
+});

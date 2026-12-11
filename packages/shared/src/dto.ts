@@ -68,7 +68,8 @@ export interface DiscoveryCard {
   key: string;
   title: string;
   to: string;
-  tiles: { slug: string; title: string; imageUrl: string }[];
+  /** `title` is the pictured product, for the image's description; `to` lists everything the tile stands for. */
+  tiles: { label: string; to: string; title: string; imageUrl: string }[];
 }
 
 /** Everything on the home page below the hero, built only from products on sale. Empty sections are left out. */

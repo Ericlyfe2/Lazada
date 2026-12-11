@@ -78,6 +78,7 @@ const ROUTES: { verb: Verb; path: string; needs: AdminPermission }[] = [
   { verb: "get", path: `/sourcing/products/${unknown}`, needs: "sourcing:view" },
   { verb: "post", path: `/sourcing/products/${unknown}/import`, needs: "sourcing:manage" },
   { verb: "post", path: `/sourcing/products/import-batch`, needs: "sourcing:manage" },
+  { verb: "post", path: `/sourcing/products/import-matching`, needs: "sourcing:manage" },
   { verb: "post", path: `/sourcing/products/${unknown}/action`, needs: "sourcing:manage" },
   { verb: "post", path: `/sourcing/products/${unknown}/publish`, needs: "sourcing:manage" },
   { verb: "get", path: `/sourcing/category-map`, needs: "sourcing:view" },

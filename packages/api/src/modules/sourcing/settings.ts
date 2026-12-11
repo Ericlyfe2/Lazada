@@ -3,6 +3,13 @@ import { prisma } from "../../db/prisma.js";
 import { DEFAULT_RULE, type PricingRule } from "./pricing.js";
 
 /** Global sourcing controls. Per-supplier overrides live in `supplier.settings` and win over these. */
+/** A margin rule for one category (slug), brand (name) or product (the last part of its web address). */
+export interface ScopedRule {
+  scope: "category" | "brand" | "product";
+  key: string;
+  rule: Partial<Pick<PricingRule, "markupBps" | "fixedMarkupMinor" | "minProfitMinor" | "minMarginBps">>;
+}
+
 export interface SourcingSettings {
   /** Emergency stop: no discovery, import or stock sync runs anywhere while true. */
   importsPaused: boolean;
@@ -22,11 +29,12 @@ export interface SourcingSettings {
   /** Copy imported products' pictures into Lazaada's own storage (when storage is set up). */
   mirrorImages: boolean;
   rule: PricingRule;
+  scopedRules: ScopedRule[];
 }
 
 export const DEFAULT_SETTINGS: SourcingSettings = {
   importsPaused: false, autoImport: false, maxImportsPerRun: 25, stockFreshHours: 24, stockBuffer: 1, priceReviewBps: 2000,
-  discoverIntervalHours: 24, stockIntervalHours: 6, orderSyncIntervalHours: 2, mirrorImages: true, rule: DEFAULT_RULE,
+  discoverIntervalHours: 24, stockIntervalHours: 6, orderSyncIntervalHours: 2, mirrorImages: true, rule: DEFAULT_RULE, scopedRules: [],
 };
 
 const KEY = "global";
@@ -60,4 +68,13 @@ export function supplierInterval(settings: SourcingSettings, supplierSettings: u
 export function supplierRule(settings: SourcingSettings, supplierSettings: unknown): PricingRule {
   const own = (supplierSettings as { rule?: Partial<PricingRule> } | null)?.rule ?? {};
   return { ...settings.rule, ...definedOnly(own) };
+}
+
+/** The rule that prices one product: global, then supplier, category, brand and product, each overriding the last. */
+export function ruleFor(settings: SourcingSettings, supplierSettings: unknown, product: { category: string; brand: string | null; slug?: string }): PricingRule {
+  const keys = { category: product.category, brand: product.brand, product: product.slug ?? null };
+  return (["category", "brand", "product"] as const).reduce<PricingRule>((rule, scope) => {
+    const hit = settings.scopedRules.find((r) => r.scope === scope && r.key.toLowerCase() === keys[scope]?.toLowerCase());
+    return hit ? { ...rule, ...definedOnly(hit.rule) } : rule;
+  }, supplierRule(settings, supplierSettings));
 }

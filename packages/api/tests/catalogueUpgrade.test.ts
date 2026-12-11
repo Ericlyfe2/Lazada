@@ -103,7 +103,15 @@ describe("catalogue search and product page", () => {
   it("builds home shelves and discovery cards only from real products", async () => {
     const s = (await request(app).get("/api/v1/storefront").expect(200)).body;
     for (const shelf of s.shelves) expect(shelf.items.length).toBeGreaterThanOrEqual(2);
-    for (const card of s.cards) expect(card.tiles.length).toBeGreaterThanOrEqual(2);
+    for (const card of s.cards) {
+      expect([2, 4]).toContain(card.tiles.length);
+      // each tile is labelled, pictures its own product and leads somewhere with products
+      expect(new Set(card.tiles.map((t: { imageUrl: string }) => t.imageUrl)).size).toBe(card.tiles.length);
+      for (const t of card.tiles) {
+        const query = t.to.startsWith("/c/") ? `category=${t.to.slice(3)}` : t.to.split("?")[1];
+        expect((await request(app).get(`/api/v1/products?${query}&limit=1`).expect(200)).body.items.length).toBe(1);
+      }
+    }
     expect(s.shelves.map((x: { key: string }) => x.key)).toContain("supplier");
   });
 });

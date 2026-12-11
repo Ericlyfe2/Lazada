@@ -14,7 +14,7 @@ import { requestImageMirror } from "./mirror.js";
 import { normaliseProduct } from "./normalise.js";
 import { ensurePlatformSeller } from "./platform.js";
 import { priceMovedBps, priceOffer } from "./pricing.js";
-import { getSettings, supplierRule, type SourcingSettings } from "./settings.js";
+import { getSettings, ruleFor, type SourcingSettings } from "./settings.js";
 import type { SourceProduct } from "./types.js";
 
 const slugify = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "").slice(0, 60) || "item";
@@ -153,7 +153,8 @@ export async function importProduct(supplierProductId: string, opts: { publish: 
 
   // Price every variant before anything is created.
   const fx = await getFx(sp.currency);
-  const rule = supplierRule(settings, sp.supplier.settings);
+  const { slug: categorySlug } = await prisma.category.findUniqueOrThrow({ where: { id: cat.categoryId }, select: { slug: true } });
+  const rule = ruleFor(settings, sp.supplier.settings, { category: categorySlug, brand: sp.brand });
   // Real shipping quotes from the supplier (best-effort; null means "use the estimate").
   const quotes = new Map<string, bigint | null>();
   await Promise.all(sp.variants.map(async (v) => { quotes.set(v.externalId, await quoteShippingMinor(sp.supplier, v.externalId, 1, sp.currency, now)); }));
@@ -211,7 +212,8 @@ export async function applyPricingAndStock(supplierProductId: string, opts: { no
   if (!sp?.productId) return { held: false };
   const productId = sp.productId;
   const fx = await getFx(sp.currency);
-  const rule = supplierRule(settings, sp.supplier.settings);
+  const target = await prisma.product.findUniqueOrThrow({ where: { id: productId }, select: { slug: true, brand: true, category: { select: { slug: true } } } });
+  const rule = ruleFor(settings, sp.supplier.settings, { category: target.category.slug, brand: target.brand, slug: target.slug });
   const pvs = await prisma.productVariant.findMany({ where: { productId }, select: { id: true } });
   const offers = await prisma.supplierOffer.findMany({ where: { productVariantId: { in: pvs.map((p) => p.id) } }, include: { supplierVariant: { include: { supplierProduct: { include: { supplier: true } } } } } });
 

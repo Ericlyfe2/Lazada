@@ -72,6 +72,14 @@ export function SourcingCatalogue() {
   const bulk = useAction();
   const set = (k: string, v: string) => { const n = new URLSearchParams(params); if (v) n.set(k, v); else n.delete(k); setParams(n, { replace: true }); setPicked(new Set()); };
   const rows = list.data?.items ?? [];
+  const [category, setCategory] = useState("");
+  const categories = [...new Set(rows.flatMap((r) => (r.categoryPath ? [r.categoryPath] : [])))];
+  const importAll = (publish: boolean) => {
+    const what = category.trim() ? `in “${category.trim()}”` : "from this supplier";
+    if (window.confirm(`Queue every product not yet imported ${what} (up to 200 at a time)${publish ? " and publish those that pass the checks" : " as drafts"}?`)) {
+      void bulk.run("POST", "/products/import-matching", { supplierId, publish, ...(category.trim() ? { categoryPath: category.trim() } : {}) }, "Import queued. Run it again for any left over.");
+    }
+  };
   const chosen = rows.filter((r) => picked.has(r.id));
   const oneSupplier = new Set(chosen.map((r) => r.supplierId)).size === 1;
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -89,6 +97,16 @@ export function SourcingCatalogue() {
             <select id="ci" value={imported} onChange={(e) => set("imported", e.target.value)} className={inputCls}><option value="">All</option><option value="no">Not imported</option><option value="yes">Imported</option></select></div>
         </div>
       </Card>
+      {mayManage && supplierId ? (
+        <Card title="Import everything waiting from this supplier">
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="space-y-0.5"><label htmlFor="cat" className="t-meta block font-semibold">Supplier category (empty for all)</label><input id="cat" list="cat-list" value={category} onChange={(e) => setCategory(e.target.value)} className={`${inputCls} w-64`} /><datalist id="cat-list">{categories.map((c) => <option key={c} value={c} />)}</datalist></div>
+            <Btn disabled={bulk.busy} onClick={() => importAll(false)}>Import all as drafts</Btn>
+            <Btn kind="ghost" disabled={bulk.busy} onClick={() => importAll(true)}>Import all and publish</Btn>
+            {chosen.length === 0 ? <Note note={bulk.note} /> : null}
+          </div>
+        </Card>
+      ) : null}
       {mayManage && chosen.length > 0 ? (
         <Card>
           <div className="flex flex-wrap items-center gap-2">

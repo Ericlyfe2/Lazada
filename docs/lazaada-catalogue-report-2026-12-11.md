@@ -4,7 +4,7 @@
 
 - **Verified supplier products: 0 of 2,000. Shortfall: 2,000.** No supplier account, API key or authorised product file exists, so nothing could be imported. Nothing was invented to fill the gap.
 - The machinery and storefront for a large catalogue are built and tested locally.
-- Committed locally on `main`; nothing is pushed or deployed. The live database was not touched.
+- Committed and pushed to `main` at the owner's request; the Vercel build applies the new migration to the live database.
 
 ## What already existed and was reused
 
@@ -46,7 +46,10 @@ Live shop, from `session.md` (not re-queried): 943 made-up demo products with in
 - **Search:** brand, model and SKU search; collection, brand, stock and deal filters; best-selling from real orders.
 - **Storefront:** discovery cards and shelves built from products on sale; related, similar and recently viewed; 404, share, quantity. Removed the fake "New User" voucher, fake flash-sale countdown and unsupported banner claims.
 - **Cart:** price changes are shown and must be accepted.
-- **Admin:** X / 2,000 progress, CSV export, quality audit, reject a listing.
+- **Admin:** X / 2,000 progress, CSV export, quality audit, reject a listing, import everything waiting from a supplier or one of its categories (200 at a time), markup and minimum-margin rules by category, brand or product.
+- **Safety:** changes started by another website are refused (`Sec-Fetch-Site`); product pictures that fail to load show "No photo"; the Mall page no longer claims "100% Original", "Free Shipping" or "30-Day Returns".
+- **Warranty:** shown with the specifications when a supplier states it; nothing is shown otherwise.
+- **Discovery cards:** redesigned from the owner's reference screenshot (four labelled pictures each).
 
 Brief's lifecycle names map to: PENDING_REVIEW = `NEEDS_REVIEW`, PRICE_CHANGED = `PRICE_REVIEW`, UNAVAILABLE = `SUPPLIER_UNAVAILABLE`, REJECTED is new.
 
@@ -61,8 +64,8 @@ Prices are stored and charged in GHS pesewas. USD (and GBP) are display only; th
 | Lint, typecheck, build | pass |
 | Shared unit tests | 37/37 |
 | Web unit tests | 5/5 |
-| API tests | 455/455 |
-| Browser tests (phone and desktop) | 58/58 |
+| API tests | 460/460 |
+| Browser tests (phone and desktop) | 59/59 |
 
 - One API test (`auditFindings.test.ts`, "marks an order with nothing sent as cancelled") failed once with 404 instead of 409, then passed on reruns. It takes `shipments[0]` without ordering; this predates this work.
 - On the old local development database one `cache.test.ts` case fails because its pictures are outdated.
@@ -71,12 +74,9 @@ Prices are stored and charged in GHS pesewas. USD (and GBP) are display only; th
 ## Not built or not covered
 
 - Amazon, Temu, Jumia and Icecat adapters; image-similarity dedup.
-- Personalised recommendations (recently viewed is used); guest checkout (sign-in is required); warranty field.
-- Pricing rules by category, brand or product (only global and per supplier); shipping is a flat amount.
-- Rating filter (current ratings are demo data); "import everything matching" bulk action.
-- No CSRF token or dedicated CSRF test; sessions rely on `SameSite=Lax` cookies and the origin settings.
-- The Mall page still claims "100% Original", "Free Shipping" and "30-Day Returns".
-- The brief's screenshot was not attached, so the discovery cards follow its written description.
+- Personalised recommendations (recently viewed is used); guest checkout (sign-in is required).
+- Shipping is a flat amount; rating filter (current ratings are demo data).
+- The new admin pricing-rule and bulk-import controls are tested through the API; their buttons were not clicked in a browser test.
 
 ## Deploying
 
@@ -87,7 +87,6 @@ Prices are stored and charged in GHS pesewas. USD (and GBP) are display only; th
 
 ## Approvals, credentials and agreements outstanding
 
-- Go-ahead to push and migrate live.
 - A supplier account or signed feed (see the table), including written image rights.
 - Permission to sell under the oraimo name and to use the screenshot photos.
 - Decision on the demo products and invented ratings on the live shop.

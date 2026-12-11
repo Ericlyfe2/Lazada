@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import type { ProductCard as Card } from "@lazaada/shared";
+import { noPhoto } from "../../lib/imageFallback";
 import { AddToCartButton } from "./AddToCartButton";
 import { BadgeRibbon } from "./BadgeRibbon";
 import { PriceTag } from "./PriceTag";
@@ -13,6 +14,7 @@ export function ProductCard({ product, variant = "feed", priority = "none" }: { 
         <div className="relative aspect-square w-full bg-surface-alt">
           {product.imageUrl ? <img
               src={product.imageUrl}
+              onError={noPhoto}
               alt=""
               width={360}
               height={360}

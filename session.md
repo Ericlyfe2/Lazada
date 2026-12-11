@@ -1532,3 +1532,15 @@ remain admin-recorded, not provider-triggered, with no separate reason field.
 - Built: migration `20261223000000_catalogue_upgrade` (additive, applied locally only), image checks and thumbnails (`sharp`), brand/SKU search and filters, storefront cards and shelves, fuller product page, price-change confirmation, frozen displayed order total, admin progress/export/audit/reject. Removed the fake voucher, flash-sale countdown and unsupported banner claims.
 - Checked on a fresh local database: lint, typecheck, build, shared 37, web 5, API 455, Playwright 58. One older test (`auditFindings`, nothing-sent cancel) failed once and passed on reruns.
 - Committed locally on `main`; not pushed or deployed; live database untouched. Pushing would apply the migration to live.
+
+### 2026-12-11 — Collection cards redesigned from the owner's reference screenshot
+- White bordered cards, bold title with chevron, 2×2 square pictures each labelled and linking to its own list. Four across on wide screens, two on tablets, one on phones. Tiles come from real products; empty ones are skipped.
+- Checked on a fresh local database: lint, typecheck, shared 37, web 5, API 455, Playwright 58. Not committed yet.
+- A pasted "10x deposit crediting" prompt came with the request; not built. The app has no user wallet or deposits; asked the owner first.
+
+### 2026-12-11 — Remaining catalogue-brief gaps
+- The owner sent the catalogue brief again with the reference screenshot. Added: pricing rules by category/brand/product (stored in sourcing settings, no migration), import everything waiting by supplier or supplier category, refusal of cross-site writes, "No photo" fallback, Mall page claims removed.
+- Fresh local database: lint, typecheck, build, shared 37, web 5, API 460, Playwright 59. Not committed or pushed. Verified supplier products still 0.
+
+### 2026-12-11 — Commit and push to main
+- At the owner's request, committed everything (including `.vscode/settings.json`) and pushed `main`. The Vercel build applies migration `20261223000000_catalogue_upgrade` to the live database.

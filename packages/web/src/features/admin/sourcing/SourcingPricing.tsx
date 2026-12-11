@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
+import { ScopedRules, type ScopedRule } from "./ScopedRules";
 import { Table, inputCls } from "../cells";
 import { useCan } from "../hooks";
 import { Badge, Btn, Card, Loading, Note, money, rateText, useAction, useSourcing, when } from "./common";
 
-interface Settings { rule: Rule }
+interface Settings { rule: Rule; scopedRules: ScopedRule[] }
 interface Rule { markupBps: number; fixedMarkupMinor: number; minProfitMinor: number; minMarginBps: number; defaultShippingMinor: number; customsBps: number; otherFeeBps: number; fixedFeeMinor: number; roundToMinor: number; minRetailMinor: number | null; maxRetailMinor: number | null; maxFxAgeHours: number }
 interface Fx { items: { currency: string; ghsPerUnit: string | null; at: string | null; source: string | null; stale: boolean | null }[]; maxAgeHours: number }
 interface Preview { outcome: string; costGhsMinor: string; shippingMinor: string; shippingIsEstimate: boolean; customsMinor: string; feesMinor: string; landedMinor: string; retailMinor: string | null; profitMinor: string | null; marginBps: number | null; markupBps: number | null; fxSource: string | null }
@@ -116,6 +117,7 @@ export function SourcingPricing() {
         <p className="t-meta mb-3 text-ink-600">The default rule for every supplier. A supplier can override it. Prices are calculated in whole pesewas, always round up, and are saved with every input so any price can be explained later.</p>
         <RuleEditor rule={s.data.rule} mayManage={mayManage} />
       </Card>
+      <Card title="Rules for a category, brand or product"><ScopedRules rules={s.data.scopedRules} mayManage={mayManage} /></Card>
       <Card title="Try a price"><Simulator /></Card>
     </>
   );
