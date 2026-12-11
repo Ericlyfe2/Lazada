@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import type { CategoryNode } from "@lazaada/shared";
+import { COLLECTIONS, type CategoryNode } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { cedisToPesewas } from "../../lib/hooks";
 import { CurrencySwitcher } from "../../components/ui/CurrencySwitcher";
@@ -10,7 +10,7 @@ import { HeroFx } from "../../components/ui/HeroFx";
 import { ProductFeed } from "../../components/ui/ProductFeed";
 
 const SORTS = [
-  { v: "sold", l: "Popular" }, { v: "price_asc", l: "Price: low" }, { v: "price_desc", l: "Price: high" }, { v: "newest", l: "Newest" },
+  { v: "sold", l: "Popular" }, { v: "best_selling", l: "Best selling" }, { v: "price_asc", l: "Price: low" }, { v: "price_desc", l: "Price: high" }, { v: "newest", l: "Newest" },
 ] as const;
 
 export function SearchPage() {
@@ -21,6 +21,10 @@ export function SearchPage() {
   const [q, setQ] = useState(sp.get("q") ?? "");
   const [min, setMin] = useState("");
   const [max, setMax] = useState("");
+  const [brand, setBrand] = useState(sp.get("brand") ?? "");
+  const [inStock, setInStock] = useState(sp.get("inStock") === "true");
+  const collection = COLLECTIONS.find((c) => c.key === sp.get("collection"));
+  const heading = collection?.title ?? (sp.get("deals") === "true" ? "Deals" : sp.get("brand"));
   const cats = useQuery({ queryKey: ["categories"], queryFn: () => api<{ categories: CategoryNode[] }>("/categories"), enabled: Boolean(slug) });
   const sort = sp.get("sort") ?? "sold";
   const category = slug ?? sp.get("category") ?? undefined;
@@ -40,6 +44,8 @@ export function SearchPage() {
     const lo = cedisToPesewas(min), hi = cedisToPesewas(max);
     if (lo) n.set("minPrice", lo); else n.delete("minPrice");
     if (hi) n.set("maxPrice", hi); else n.delete("maxPrice");
+    if (brand.trim()) n.set("brand", brand.trim()); else n.delete("brand");
+    if (inStock) n.set("inStock", "true"); else n.delete("inStock");
     setSp(n, { replace: true });
     setSheet(false);
   };
@@ -77,9 +83,11 @@ export function SearchPage() {
         </div>
       ) : null}
 
+      {!slug && heading ? <h1 className="t-title px-3 pt-3">{heading}</h1> : null}
+
       <div className="pt-2">
         <ProductFeed
-          params={{ q: sp.get("q") ?? undefined, category, sort, minPrice: sp.get("minPrice") ?? undefined, maxPrice: sp.get("maxPrice") ?? undefined, seller: sp.get("seller") ?? undefined, mall: sp.get("mall") ?? undefined }}
+          params={{ q: sp.get("q") ?? undefined, category, sort, minPrice: sp.get("minPrice") ?? undefined, maxPrice: sp.get("maxPrice") ?? undefined, seller: sp.get("seller") ?? undefined, mall: sp.get("mall") ?? undefined, brand: sp.get("brand") ?? undefined, collection: sp.get("collection") ?? undefined, inStock: sp.get("inStock") ?? undefined, deals: sp.get("deals") ?? undefined }}
           empty={{ title: "No products match your search.", action: { label: "Back to home", to: "/" } }}
         />
       </div>
@@ -96,6 +104,10 @@ export function SearchPage() {
               <input inputMode="decimal" aria-label="Maximum price in cedis" placeholder="Max" value={max} onChange={(e) => setMax(e.target.value)} className="w-full rounded-badge border border-hairline px-2 py-2" />
             </div>
             <p className="t-meta mt-1 text-ink-400">Filters use the base GH₵ price.</p>
+            <label className="t-body mt-3 block">Brand
+              <input aria-label="Brand" value={brand} onChange={(e) => setBrand(e.target.value)} className="mt-1 w-full rounded-badge border border-hairline px-2 py-2" />
+            </label>
+            <label className="t-body mt-3 flex items-center gap-2"><input type="checkbox" checked={inStock} onChange={(e) => setInStock(e.target.checked)} /> In stock only</label>
             <button type="button" onClick={apply} className="mt-4 w-full rounded-pill bg-pink py-2.5 font-semibold text-white">Apply</button>
           </div>
         </div>

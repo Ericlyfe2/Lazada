@@ -2,7 +2,7 @@ import { Router } from "express";
 import { cartAddSchema, cartPatchSchema } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { AppError, param, parse } from "../../lib/errors.js";
-import { addItem, assertStock, buildCartPayload, changeVariant, getOrCreateCart } from "./service.js";
+import { acceptPrices, addItem, assertStock, buildCartPayload, changeVariant, getOrCreateCart } from "./service.js";
 
 export const cartRouter = Router();
 
@@ -16,6 +16,13 @@ cartRouter.post("/cart/items", async (req, res) => {
   const cart = await getOrCreateCart(req, res);
   await addItem(cart.id, body);
   res.status(201).json(await buildCartPayload(cart.id, req.currency));
+});
+
+/** The shopper has seen the changed prices and keeps their cart. */
+cartRouter.post("/cart/accept-prices", async (req, res) => {
+  const cart = await getOrCreateCart(req, res);
+  await acceptPrices(cart.id);
+  res.json(await buildCartPayload(cart.id, req.currency));
 });
 
 cartRouter.patch("/cart/items/:id", async (req, res) => {

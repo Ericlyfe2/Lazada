@@ -150,8 +150,8 @@ async function stepDiscover(job: SupplierSyncJob, supplier: Supplier, adapter: S
 async function finishDiscovery(job: SupplierSyncJob, supplier: Supplier, now: Date, full: boolean, complete: boolean): Promise<void> {
   await prisma.supplier.update({ where: { id: supplier.id }, data: { lastDiscoveredAt: now } });
   if (!full || !complete || !job.startedAt) return;
-  const known = await prisma.supplierProduct.count({ where: { supplierId: supplier.id, status: { notIn: ["SUPPLIER_UNAVAILABLE", "ARCHIVED", "IMPORT_FAILED"] } } });
-  const missing = await prisma.supplierProduct.findMany({ where: { supplierId: supplier.id, lastSyncedAt: { lt: job.startedAt }, status: { notIn: ["SUPPLIER_UNAVAILABLE", "ARCHIVED", "IMPORT_FAILED"] } }, select: { id: true, productId: true } });
+  const known = await prisma.supplierProduct.count({ where: { supplierId: supplier.id, status: { notIn: ["SUPPLIER_UNAVAILABLE", "ARCHIVED", "IMPORT_FAILED", "REJECTED"] } } });
+  const missing = await prisma.supplierProduct.findMany({ where: { supplierId: supplier.id, lastSyncedAt: { lt: job.startedAt }, status: { notIn: ["SUPPLIER_UNAVAILABLE", "ARCHIVED", "IMPORT_FAILED", "REJECTED"] } }, select: { id: true, productId: true } });
   if (missing.length === 0) return;
   if (known > 4 && missing.length > known / 2) {
     await logEvent({ level: "WARN", kind: "MASS_DISAPPEARANCE", message: `${missing.length} of ${known} products vanished from the feed in one run. Not marking them unavailable; check the supplier.`, supplierId: supplier.id, jobId: job.id });

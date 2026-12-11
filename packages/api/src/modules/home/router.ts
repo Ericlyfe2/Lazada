@@ -4,13 +4,16 @@ import { prisma } from "../../db/prisma.js";
 import { parse } from "../../lib/errors.js";
 import { cardInclude, toCard, toSeller } from "../products/mapper.js";
 import { listProducts } from "../products/service.js";
+import { storefront } from "../storefront/service.js";
 
 export const homeRouter = Router();
 
 const FLASH_WINDOW_MS = 3 * 60 * 60 * 1000;
 
 async function topCategories(): Promise<CategoryNode[]> {
-  const rows = await prisma.category.findMany({ where: { parentId: null }, orderBy: [{ sort: "asc" }] });
+  // a category with nothing to sell is not offered on the home page
+  const onSale = { status: "ACTIVE" as const, seller: { status: "APPROVED" as const } };
+  const rows = await prisma.category.findMany({ where: { parentId: null, OR: [{ products: { some: onSale } }, { children: { some: { products: { some: onSale } } } }] }, orderBy: [{ sort: "asc" }] });
   return rows.map((c) => ({ id: c.id, name: c.name, slug: c.slug, iconUrl: c.iconUrl, children: [] }));
 }
 
@@ -38,6 +41,10 @@ homeRouter.get("/home", async (req, res) => {
     rateStale: ctx.stale,
   };
   res.json(payload);
+});
+
+homeRouter.get("/storefront", async (req, res) => {
+  res.json({ ...(await storefront(req.currency)), rateStale: req.currency.stale });
 });
 
 homeRouter.get("/mall", async (req, res) => {

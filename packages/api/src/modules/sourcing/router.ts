@@ -17,6 +17,8 @@ import { cleanFilename, getFeedUploadMeta, guessFormat, MAX_UPLOAD_BYTES, remove
 import { clearCredentials, createSupplier, disconnect, performance, saveCredentials, setPaused, setVerification, supplierView, updateSupplier } from "./suppliers.js";
 import { sellableStock } from "./inventory.js";
 import { ensurePlatformSeller } from "./platform.js";
+import { csvLine } from "../../lib/csv.js";
+import { catalogueAudit, catalogueProgress } from "./audit.js";
 import { decimalToMinor, isSupplierCurrency, minorToDecimal } from "./money.js";
 import { bumpFeedVersion } from "../../db/redis.js";
 
@@ -47,8 +49,10 @@ sourcingRouter.get("/sourcing/overview", view, async (_req, res) => {
     Promise.all(["USD", "EUR", "GBP", "CNY"].map(async (c) => ({ currency: c, quote: await getFx(c) }))),
     prisma.supplierSyncEvent.findMany({ where: { level: { in: ["WARN", "ERROR"] } }, orderBy: { createdAt: "desc" }, take: 8, select: { id: true, level: true, kind: true, message: true, createdAt: true, supplierId: true } }),
   ]);
+  const progress = await catalogueProgress();
   const count = (rows: { status: string; _count: { _all: number } }[], s: string) => rows.find((r) => r.status === s)?._count._all ?? 0;
   res.json(ser({
+    progress,
     suppliers: { total: suppliers.length, connected: suppliers.filter((s) => s.connection === "CONNECTED").length, awaiting: suppliers.filter((s) => s.connection === "AWAITING_CREDENTIALS" || s.connection === "DRAFT").length, errored: suppliers.filter((s) => s.connection === "ERROR").length, paused: suppliers.filter((s) => s.paused).length, verified: suppliers.filter((s) => s.verification === "VERIFIED").length },
     products: { total: byStatus.reduce((a, r) => a + r._count._all, 0), byStatus: Object.fromEntries(byStatus.map((r) => [r.status, r._count._all])) },
     attention: { duplicates: dupes, unmappedCategories: unmapped.length, priceReview: count(byStatus, "PRICE_REVIEW"), needsReview: count(byStatus, "NEEDS_REVIEW"), failedImports: count(byStatus, "IMPORT_FAILED"), deadLetterJobs: count(jobs, "FAILED") },
@@ -152,7 +156,7 @@ sourcingRouter.post("/sourcing/suppliers/:id/disconnect", manage, async (req, re
 sourcingRouter.get("/sourcing/performance", view, async (_req, res) => res.json({ items: await performance() }));
 
 // ---------- catalogue / discovery / import queue ----------
-const STATUSES = ["DISCOVERED", "IMPORT_PENDING", "IMPORTING", "IMPORTED", "NEEDS_REVIEW", "APPROVED", "PUBLISHED", "OUT_OF_STOCK", "PRICE_REVIEW", "SUPPLIER_UNAVAILABLE", "SUSPENDED", "ARCHIVED", "IMPORT_FAILED"] as const;
+const STATUSES = ["DISCOVERED", "IMPORT_PENDING", "IMPORTING", "IMPORTED", "NEEDS_REVIEW", "APPROVED", "PUBLISHED", "OUT_OF_STOCK", "PRICE_REVIEW", "SUPPLIER_UNAVAILABLE", "SUSPENDED", "ARCHIVED", "IMPORT_FAILED", "REJECTED"] as const;
 sourcingRouter.get("/sourcing/products", view, async (req, res) => {
   const q = parse(pageQ.extend({ supplierId: z.string().uuid().optional(), status: z.enum(STATUSES).optional(), imported: z.enum(["yes", "no"]).optional() }), req.query);
   const where: Prisma.SupplierProductWhereInput = {
@@ -173,6 +177,19 @@ sourcingRouter.get("/sourcing/products", view, async (req, res) => {
     })),
   }));
 });
+
+/** The staged catalogue as a spreadsheet. Costs are admin-only, which this route already is. */
+sourcingRouter.get("/sourcing/catalogue.csv", view, async (_req, res) => {
+  const rows = await prisma.supplierProduct.findMany({ orderBy: [{ supplierId: "asc" }, { createdAt: "asc" }], take: 20_000, include: { supplier: { select: { name: true } }, variants: { select: { costMinor: true, stock: true } } } });
+  const lines = rows.map((r) => csvLine([r.supplier.name, r.externalId, r.title, r.brand, r.categoryPath, r.status, r.statusReason, r.currency,
+    r.variants.length ? minorToDecimal(r.variants.reduce((m, v) => (v.costMinor < m ? v.costMinor : m), r.variants[0]!.costMinor)) : null,
+    r.variants.every((v) => v.stock === null) ? null : r.variants.reduce((a, v) => a + (v.stock ?? 0), 0), r.productId]));
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", 'attachment; filename="sourced-catalogue.csv"');
+  res.send([csvLine(["supplier", "supplier_product_id", "title", "brand", "supplier_category", "status", "reason", "currency", "cost_from", "stock", "product_id"]), ...lines].join("\r\n"));
+});
+
+sourcingRouter.get("/sourcing/audit", view, async (_req, res) => res.json(await catalogueAudit()));
 
 sourcingRouter.get("/sourcing/products/:id", view, async (req, res) => {
   const sp = await prisma.supplierProduct.findUnique({ where: { id: param(req, "id") }, include: { supplier: { select: { id: true, name: true, verification: true } }, variants: { include: { offers: { include: { calcs: { orderBy: { createdAt: "desc" }, take: 5 } } } } }, duplicates: true } });
@@ -195,7 +212,7 @@ sourcingRouter.post("/sourcing/products/import-batch", manage, async (req, res) 
 });
 
 sourcingRouter.post("/sourcing/products/:id/action", manage, async (req, res) => {
-  const { action } = parse(z.object({ action: z.enum(["archive", "suspend", "restore", "approve-price", "reprice"]) }).strict(), req.body);
+  const { action } = parse(z.object({ action: z.enum(["archive", "suspend", "restore", "approve-price", "reprice", "reject"]) }).strict(), req.body);
   const sp = await prisma.supplierProduct.findUnique({ where: { id: param(req, "id") } });
   if (!sp) throw new AppError(404, "NOT_FOUND", "Supplier product not found");
   if (action === "approve-price" || action === "reprice") {
@@ -203,7 +220,7 @@ sourcingRouter.post("/sourcing/products/:id/action", manage, async (req, res) =>
     const r = await applyPricingAndStock(sp.id, { approvePriceMove: action === "approve-price" });
     return void res.json(ser({ ...r, product: await prisma.supplierProduct.findUnique({ where: { id: sp.id }, select: { status: true, statusReason: true } }) }));
   }
-  const to: SupplierProductStatus = action === "archive" ? "ARCHIVED" : action === "suspend" ? "SUSPENDED" : sp.productId ? "IMPORTED" : "DISCOVERED";
+  const to: SupplierProductStatus = action === "archive" ? "ARCHIVED" : action === "reject" ? "REJECTED" : action === "suspend" ? "SUSPENDED" : sp.productId ? "IMPORTED" : "DISCOVERED";
   await prisma.supplierProduct.update({ where: { id: sp.id }, data: { status: to, statusReason: action === "restore" ? null : `Set by an admin (${action})` } });
   if (sp.productId && action !== "restore") {
     await prisma.product.update({ where: { id: sp.productId }, data: { status: "DRAFT" } });
@@ -219,7 +236,7 @@ sourcingRouter.post("/sourcing/products/:id/publish", manage, async (req, res) =
   if (!sp.productId) throw new AppError(409, "NOT_IMPORTED", "Import the product first");
   if (live) {
     if (sp.supplier.verification === "SUSPENDED" || sp.supplier.paused) throw new AppError(409, "SUPPLIER_BLOCKED", "This supplier is paused or suspended");
-    if (["PRICE_REVIEW", "NEEDS_REVIEW", "SUSPENDED", "ARCHIVED", "SUPPLIER_UNAVAILABLE"].includes(sp.status)) throw new AppError(409, "NEEDS_ATTENTION", `Resolve the ${sp.status.toLowerCase().replace("_", " ")} first`);
+    if (["PRICE_REVIEW", "NEEDS_REVIEW", "SUSPENDED", "ARCHIVED", "SUPPLIER_UNAVAILABLE", "REJECTED"].includes(sp.status)) throw new AppError(409, "NEEDS_ATTENTION", `Resolve the ${sp.status.toLowerCase().replace("_", " ")} first`);
   }
   await prisma.product.update({ where: { id: sp.productId }, data: { status: live ? "ACTIVE" : "DRAFT" } });
   await prisma.supplierProduct.update({ where: { id: sp.id }, data: { status: live ? "PUBLISHED" : "IMPORTED", statusReason: null } });

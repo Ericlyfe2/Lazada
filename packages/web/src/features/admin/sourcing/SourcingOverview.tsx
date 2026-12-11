@@ -1,9 +1,11 @@
 import { Link } from "react-router";
 import { ErrorCard } from "../../../components/ui/States";
 import { useCan } from "../hooks";
+import { apiBlob } from "../../../lib/api";
 import { Badge, Bars, Btn, Card, Loading, Meter, Note, StatusBadge, label, rateText, useAction, useSourcing, when } from "./common";
 
 interface Overview {
+  progress: { target: number; verified: number; shortfall: number; groups: { key: string; label: string; target: number; verified: number }[] };
   suppliers: { total: number; connected: number; awaiting: number; errored: number; paused: number; verified: number };
   products: { total: number; byStatus: Record<string, number> };
   attention: { duplicates: number; unmappedCategories: number; priceReview: number; needsReview: number; failedImports: number; deadLetterJobs: number };
@@ -25,6 +27,15 @@ export function SourcingOverview() {
   const q = useSourcing<Overview>("/overview");
   const mayManage = useCan("sourcing:manage");
   const pause = useAction();
+  // fetched with the admin's sign-in, then handed to the browser as a download
+  const exportCsv = async () => {
+    const url = URL.createObjectURL(await apiBlob("/admin/sourcing/catalogue.csv"));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `lazaada-sourced-catalogue-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
   if (q.isError) return <ErrorCard onRetry={() => void q.refetch()} />;
   const o = q.data;
   if (!o) return <Loading />;
@@ -49,6 +60,14 @@ export function SourcingOverview() {
         <Tile i={2} n={published} text="Products for sale" tone="green" to="/admin/sourcing/catalogue?status=PUBLISHED" />
         <Tile i={3} n={attention} text="Waiting on you" tone="gold" to="/admin/sourcing/review" />
       </ul>
+
+      <Card title="Catalogue target" aside={<button type="button" className="t-meta text-pink" onClick={() => void exportCsv()}>Export CSV</button>}>
+        <p className="t-body" data-testid="catalogue-progress"><span className="font-semibold tabular-nums">{o.progress.verified.toLocaleString()} / {o.progress.target.toLocaleString()}</span> verified supplier products on sale · {o.progress.shortfall.toLocaleString()} short</p>
+        <progress className="mt-2 h-2 w-full" max={o.progress.target} value={o.progress.verified} aria-label="Progress towards the catalogue target" />
+        <ul className="t-meta mt-2 grid gap-1 sm:grid-cols-2">
+          {o.progress.groups.map((g) => <li key={g.key} className="flex justify-between gap-2"><span>{g.label}</span><span className="tabular-nums">{g.verified} / {g.target}</span></li>)}
+        </ul>
+      </Card>
 
       <div className="grid gap-3 lg:grid-cols-2">
         <Card title="New products found, last 14 days">

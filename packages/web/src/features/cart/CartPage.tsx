@@ -31,6 +31,10 @@ export function CartPage() {
     toast(e.message, "error");
     void qc.invalidateQueries({ queryKey: ["cart"] });
   };
+  const acceptPrices = async () => {
+    await api("/cart/accept-prices", { method: "POST" });
+    await qc.invalidateQueries({ queryKey: ["cart"] });
+  };
   const patch = useMutation({
     mutationFn: (v: { id: string; qty?: number; variantId?: string }) => api<CartPayload>(`/cart/items/${v.id}`, { method: "PATCH", body: { qty: v.qty, variantId: v.variantId } }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["cart"] }),
@@ -75,6 +79,13 @@ export function CartPage() {
         </div>
       ) : null}
 
+      {d?.groups.some((g) => g.items.some((i) => i.previousUnitPrice)) ? (
+        <div role="alert" className="mx-3 mt-2 flex flex-wrap items-center justify-between gap-2 rounded-card border border-hairline bg-surface p-3">
+          <p className="t-body">Some prices changed since you added these items. The totals below use the new prices.</p>
+          <button type="button" onClick={() => void acceptPrices()} className="rounded-pill bg-pink px-4 py-1.5 t-body font-semibold text-white">OK, keep them</button>
+        </div>
+      ) : null}
+
       {d?.groups.map((g) => (
         <Section key={g.seller.id} className="mt-2 p-3">
           <h2 className="t-body mb-2 font-semibold">
@@ -109,6 +120,7 @@ export function CartPage() {
                       <p className="t-meta text-ink-600">{i.variantName}</p>
                     )}
                     <p className="t-meta text-ink-600">{i.unitPrice.formatted} each</p>
+                    {i.previousUnitPrice ? <p role="status" className="t-meta text-accent-orange">Price changed from {i.previousUnitPrice.formatted}</p> : null}
                     {message ? <p role={notice.blocks ? "alert" : undefined} className={`t-meta mt-0.5 ${notice.blocks ? "font-semibold text-mall" : "text-accent-orange"}`}>{message}</p> : null}
                     <div className="mt-1 flex items-center justify-between">
                       <span className="t-price text-pink" data-testid="line-total">{i.lineTotal.formatted}</span>

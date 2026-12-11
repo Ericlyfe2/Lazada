@@ -20,6 +20,8 @@ async function main() {
   const cats = await Promise.all(
     CATEGORIES.map((c, i) => prisma.category.create({ data: { name: c.name, slug: c.slug, sort: i, iconUrl: categoryIconUrl(c.slug) } })),
   );
+  // the other groups of the catalogue plan start empty: nothing is generated into them
+  await prisma.category.createMany({ data: [["Electronics", "electronics"], ["Computers", "computers"], ["Shoes", "shoes"], ["Furniture & Decor", "furniture-decor"], ["Baby & Children", "baby-children"], ["Watches & Jewellery", "watches-jewellery"], ["Automotive", "automotive"], ["Other", "other"]].map(([name, slug], i) => ({ name: name!, slug: slug!, sort: 100 + i })) });
   const sellers = await Promise.all(
     SELLERS.map((s) =>
       prisma.seller.create({

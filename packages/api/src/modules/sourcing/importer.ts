@@ -20,6 +20,13 @@ import type { SourceProduct } from "./types.js";
 const slugify = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "").slice(0, 60) || "item";
 const short = (): string => randomBytes(4).toString("hex");
 
+/** The supplier's stated attributes become the product's specifications; "model" also gets its own column. */
+function productFacts(attributes: unknown): { model: string | null; specs: Prisma.InputJsonValue } {
+  const entries = Object.entries((attributes ?? {}) as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string" && e[1] !== "");
+  const model = entries.find(([k]) => /^model( (number|no\.?))?$/i.test(k))?.[1] ?? null;
+  return { model, specs: Object.fromEntries(entries.filter(([, v]) => v !== model)) };
+}
+
 export type IngestOutcome = "CREATED" | "UPDATED" | "UNCHANGED" | "FAILED";
 
 /**
@@ -36,8 +43,11 @@ export async function ingestProduct(supplier: Pick<Supplier, "id" | "kind">, raw
     const sp = await prisma.supplierProduct.upsert({
       where: { supplierId_externalId: { supplierId: supplier.id, externalId } },
       create: { supplierId: supplier.id, externalId, title: String(raw.title ?? "").slice(0, 200) || "(untitled)", currency: String(raw.currency ?? "").slice(0, 8), contentHash: "", status: "IMPORT_FAILED", statusReason: reason, lastSyncedAt: now },
-      update: { status: "IMPORT_FAILED", statusReason: reason, lastSyncedAt: now },
+      update: { lastSyncedAt: now },
     });
+    // an admin's rejection stands, whatever the supplier sends next
+    if (sp.status !== "REJECTED" && sp.status !== "IMPORT_FAILED") await prisma.supplierProduct.update({ where: { id: sp.id }, data: { status: "IMPORT_FAILED", statusReason: reason } });
+    else if (sp.status === "IMPORT_FAILED") await prisma.supplierProduct.update({ where: { id: sp.id }, data: { statusReason: reason } });
     await logEvent({ level: "WARN", kind: "IMPORT_REJECTED", message: `Listing ${externalId} rejected: ${reason}`, supplierId: supplier.id, jobId, supplierProductId: sp.id });
     return { outcome: "FAILED", supplierProductId: sp.id };
   }
@@ -114,6 +124,7 @@ export async function importProduct(supplierProductId: string, opts: { publish: 
   if (settings.importsPaused) throw new AppError(409, "IMPORTS_PAUSED", "Importing is paused in Sourcing Settings");
   if (sp.supplier.paused) throw new AppError(409, "SUPPLIER_PAUSED", "This supplier is paused");
   if (sp.supplier.verification === "SUSPENDED") throw new AppError(409, "SUPPLIER_SUSPENDED", "This supplier is suspended");
+  if (sp.status === "REJECTED") throw new AppError(409, "LISTING_REJECTED", "An admin rejected this listing. Restore it first.");
   if (sp.status === "IMPORT_FAILED") throw new AppError(409, "LISTING_INVALID", sp.statusReason ?? "This listing failed validation");
 
   await setStatus(sp.id, "IMPORTING", null);
@@ -163,7 +174,7 @@ export async function importProduct(supplierProductId: string, opts: { publish: 
     const created = await tx.product.create({
       data: {
         sellerId: shop.id, categoryId: cat.categoryId, title: sp.title, slug: `${slugify(sp.title)}-${short()}`, description: sp.description, priceMinor: base, baseCurrency: "GHS",
-        status: wantLive ? "ACTIVE" : "DRAFT", source: "SOURCED", brand: sp.brand, freeShipping: false, coinEligible: false,
+        status: wantLive ? "ACTIVE" : "DRAFT", source: "SOURCED", brand: sp.brand, ...productFacts(sp.attributes), freeShipping: false, coinEligible: false,
         images: { create: images.map((url, i) => ({ url, sort: i })) },
       },
     });
@@ -212,7 +223,7 @@ export async function applyPricingAndStock(supplierProductId: string, opts: { no
 
   for (const o of offers) {
     const sv = o.supplierVariant;
-    const off = !o.active || sv.supplierProduct.supplier.paused || sv.supplierProduct.supplier.verification === "SUSPENDED" || ["SUPPLIER_UNAVAILABLE", "SUSPENDED", "ARCHIVED"].includes(sv.supplierProduct.status);
+    const off = !o.active || sv.supplierProduct.supplier.paused || sv.supplierProduct.supplier.verification === "SUSPENDED" || ["SUPPLIER_UNAVAILABLE", "SUSPENDED", "ARCHIVED", "REJECTED"].includes(sv.supplierProduct.status);
     if (!off) stockByPv.set(o.productVariantId, (stockByPv.get(o.productVariantId) ?? 0) + sellableStock(sv.stock, sv.stockAt, now, settings));
     const ofx = sv.supplierProduct.id === sp.id ? fx : await getFx(sv.currency);
     const quotedShip = await quoteShippingMinor(sv.supplierProduct.supplier, sv.externalId, 1, sv.currency, now);

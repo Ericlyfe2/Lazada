@@ -1526,3 +1526,9 @@ remain admin-recorded, not provider-triggered, with no separate reason field.
 - `bd6fbc5` (USD default) passed CI, deployed, and a new visitor sees USD on the live site.
 - At the owner’s request, appended rates to the LIVE `fx_rates` ledger: 1 GHS = 0.083173 USD, 0.063927 GBP (source open.er-api.com, 2026-12-11). Previous: 0.0818 / 0.0646. The live API returns them with `stale: false`.
 - They go stale again after 36 hours unless updated.
+
+### 2026-12-11 — Catalogue upgrade (target 2,000 verified products)
+- Result: 0 verified supplier products, shortfall 2,000. No supplier account, key or authorised file exists; nothing was invented. Details: `docs/lazaada-catalogue-report-2026-12-11.md`.
+- Built: migration `20261223000000_catalogue_upgrade` (additive, applied locally only), image checks and thumbnails (`sharp`), brand/SKU search and filters, storefront cards and shelves, fuller product page, price-change confirmation, frozen displayed order total, admin progress/export/audit/reject. Removed the fake voucher, flash-sale countdown and unsupported banner claims.
+- Checked on a fresh local database: lint, typecheck, build, shared 37, web 5, API 455, Playwright 58. One older test (`auditFindings`, nothing-sent cancel) failed once and passed on reruns.
+- Committed locally on `main`; not pushed or deployed; live database untouched. Pushing would apply the migration to live.

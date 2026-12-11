@@ -68,11 +68,13 @@ export async function buildCartPayload(cartId: string, ctx: RateContext & { stal
     orderBy: { id: "asc" },
     include: { variant: { include: { product: { include: { seller: true, images: { orderBy: { sort: "asc" }, take: 1 }, variants: { orderBy: { sku: "asc" }, select: { id: true, name: true, stock: true } } } } } } },
   });
-  // the cart shows today's price, which is what an order will charge
+  // The cart shows today's price, which is what an order will charge. When it differs from the price the shopper saw
+  // when adding it, the old price is reported until they accept it (POST /cart/accept-prices) or placing the order does.
+  const previous = new Map<string, bigint>();
   for (const i of items) {
     const now = i.variant.product.priceMinor + i.variant.priceDeltaMinor;
     if (i.unitPriceMinor !== now) {
-      await prisma.cartItem.updateMany({ where: { id: i.id }, data: { unitPriceMinor: now } });
+      previous.set(i.id, i.unitPriceMinor);
       i.unitPriceMinor = now;
     }
   }
@@ -95,6 +97,7 @@ export async function buildCartPayload(cartId: string, ctx: RateContext & { stal
       imageUrl: p.images[0]?.url ?? null,
       qty: i.qty,
       unitPrice: toMoney(i.unitPriceMinor, ctx),
+      ...(previous.has(i.id) ? { previousUnitPrice: toMoney(previous.get(i.id)!, ctx) } : {}),
       lineTotal: lineMoney[idx] as CartPayload["groups"][number]["items"][number]["lineTotal"],
       stock: i.variant.stock,
       availability: availabilityOf(i.qty, i.variant.stock, p.status, p.seller.status),
@@ -148,6 +151,14 @@ export async function buildCartPayload(cartId: string, ctx: RateContext & { stal
     subtotal: toMoneyWith(baseTotal, ctx.code === "GHS" ? baseTotal : converted.total, ctx),
     rateStale: ctx.stale,
   };
+}
+
+export async function acceptPrices(cartId: string): Promise<void> {
+  const items = await prisma.cartItem.findMany({ where: { cartId }, include: { variant: { include: { product: { select: { priceMinor: true } } } } } });
+  for (const i of items) {
+    const now = i.variant.product.priceMinor + i.variant.priceDeltaMinor;
+    if (i.unitPriceMinor !== now) await prisma.cartItem.updateMany({ where: { id: i.id }, data: { unitPriceMinor: now } });
+  }
 }
 
 export async function addItem(cartId: string, input: { variantId?: string | undefined; productId?: string | undefined; qty: number }) {

@@ -56,7 +56,39 @@ export interface ReviewDto {
   author: string;
 }
 
+export interface ProductShelf {
+  key: string;
+  title: string;
+  /** Where "see all" goes: the same filter that produced the items. */
+  to: string;
+  items: ProductCard[];
+}
+
+export interface DiscoveryCard {
+  key: string;
+  title: string;
+  to: string;
+  tiles: { slug: string; title: string; imageUrl: string }[];
+}
+
+/** Everything on the home page below the hero, built only from products on sale. Empty sections are left out. */
+export interface StorefrontPayload {
+  cards: DiscoveryCard[];
+  shelves: ProductShelf[];
+  brands: { name: string; products: number }[];
+  rateStale: boolean;
+}
+
+export interface RelatedPayload {
+  related: ProductCard[];
+  similar: ProductCard[];
+  rateStale: boolean;
+}
+
 export interface ProductDetail extends ProductCard {
+  brand: string | null;
+  model: string | null;
+  category: { name: string; slug: string };
   description: string;
   images: string[];
   variants: VariantDto[];
@@ -93,6 +125,8 @@ export interface CartLine {
   imageUrl: string | null;
   qty: number;
   unitPrice: Money;
+  /** Set when the price changed since the shopper added the item. */
+  previousUnitPrice?: Money;
   lineTotal: Money;
   /** Units on hand for this variant right now (server value). */
   stock: number;

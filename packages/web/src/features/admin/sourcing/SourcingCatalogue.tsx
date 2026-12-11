@@ -10,7 +10,7 @@ interface Detail {
   id: string; title: string; description: string; status: string; statusReason: string | null; currency: string; productId: string | null; sourceUrl: string | null; shipDaysMin: number | null; shipDaysMax: number | null; supplier: { name: string; verification: string };
   variants: { id: string; name: string; sku: string | null; costMinor: string; currency: string; stock: number | null; stockAt: string | null; offers: { id: string; active: boolean; landedMinor: string | null; retailMinor: string | null; marginBps: number | null; calcs: { id: string; fxScaled: string; fxSource: string; retailMinor: string; marginBps: number; createdAt: string; outcome: string }[] }[] }[];
 }
-const STATUSES = ["DISCOVERED", "NEEDS_REVIEW", "IMPORTED", "PUBLISHED", "OUT_OF_STOCK", "PRICE_REVIEW", "SUPPLIER_UNAVAILABLE", "SUSPENDED", "ARCHIVED", "IMPORT_FAILED"];
+const STATUSES = ["DISCOVERED", "NEEDS_REVIEW", "IMPORTED", "PUBLISHED", "OUT_OF_STOCK", "PRICE_REVIEW", "SUPPLIER_UNAVAILABLE", "SUSPENDED", "ARCHIVED", "IMPORT_FAILED", "REJECTED"];
 
 function DetailPanel({ id, mayManage, onClose }: { id: string; mayManage: boolean; onClose: () => void }) {
   const q = useSourcing<Detail>(`/products/${id}`);
@@ -48,7 +48,7 @@ function DetailPanel({ id, mayManage, onClose }: { id: string; mayManage: boolea
               {d.productId && d.status === "PUBLISHED" ? <Btn kind="ghost" onClick={() => post("/publish", { live: false }, "Taken off sale (kept as a draft).")} disabled={act.busy}>Take off sale</Btn> : null}
               {d.status === "PRICE_REVIEW" ? <Btn onClick={() => post("/action", { action: "approve-price" }, "New price approved and applied.")} disabled={act.busy}>Approve new price</Btn> : null}
               {d.productId ? <Btn kind="ghost" onClick={() => post("/action", { action: "reprice" }, "Price and stock refreshed.")} disabled={act.busy}>Recalculate price</Btn> : null}
-              {d.status === "ARCHIVED" || d.status === "SUSPENDED" ? <Btn kind="ghost" onClick={() => post("/action", { action: "restore" }, "Restored.")} disabled={act.busy}>Restore</Btn> : <><Btn kind="danger" onClick={() => post("/action", { action: "suspend" }, "Suspended and taken off sale.")} disabled={act.busy}>Suspend</Btn><Btn kind="danger" onClick={() => post("/action", { action: "archive" }, "Archived.")} disabled={act.busy}>Archive</Btn></>}
+              {d.status === "ARCHIVED" || d.status === "SUSPENDED" || d.status === "REJECTED" ? <Btn kind="ghost" onClick={() => post("/action", { action: "restore" }, "Restored.")} disabled={act.busy}>Restore</Btn> : <><Btn kind="danger" onClick={() => post("/action", { action: "suspend" }, "Suspended and taken off sale.")} disabled={act.busy}>Suspend</Btn><Btn kind="danger" onClick={() => post("/action", { action: "archive" }, "Archived.")} disabled={act.busy}>Archive</Btn><Btn kind="danger" onClick={() => { if (window.confirm("Reject this listing? It comes off sale and later supplier updates will not bring it back.")) post("/action", { action: "reject" }, "Rejected."); }} disabled={act.busy}>Reject</Btn></>}
             </div>
           ) : null}
           <Note note={act.note} />

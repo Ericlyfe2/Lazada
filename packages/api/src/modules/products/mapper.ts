@@ -45,7 +45,7 @@ export function toRaw(row: CardRow): RawCard {
     id: row.id,
     slug: row.slug,
     title: row.title,
-    imageUrl: first ? thumb(first) : null,
+    imageUrl: first ? (row.images[0]?.thumbUrl ?? thumb(first)) : null,
     priceMinor: row.priceMinor.toString(),
     compareAtMinor: row.compareAtMinor === null ? null : row.compareAtMinor.toString(),
     freeShipping: row.freeShipping,

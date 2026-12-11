@@ -22,7 +22,7 @@ export const apiErrorSchema = z.object({
 });
 export type ApiError = z.infer<typeof apiErrorSchema>;
 
-export const productSortSchema = z.enum(["relevance", "sold", "price_asc", "price_desc", "newest"]);
+export const productSortSchema = z.enum(["relevance", "sold", "best_selling", "price_asc", "price_desc", "newest"]);
 
 export const productsQuerySchema = z.object({
   q: z.string().trim().min(1).optional(),
@@ -31,6 +31,13 @@ export const productsQuerySchema = z.object({
   maxPrice: z.coerce.number().int().nonnegative().optional(),
   mall: z.enum(["true", "false"]).optional(),
   seller: z.string().optional(),
+  brand: z.string().trim().min(1).max(80).optional(),
+  /** A storefront collection (a set of categories), see COLLECTIONS. */
+  collection: z.string().max(40).optional(),
+  inStock: z.enum(["true", "false"]).optional(),
+  deals: z.enum(["true", "false"]).optional(),
+  /** Specific products, e.g. "recently viewed" kept in the browser. */
+  slugs: z.string().max(2000).optional(),
   sort: productSortSchema.default("sold"),
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),

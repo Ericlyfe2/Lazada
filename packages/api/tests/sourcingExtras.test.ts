@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import request from "supertest";
+import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/createApp.js";
 import { prisma } from "../src/db/prisma.js";
@@ -32,8 +33,13 @@ let catId = "";
 const made = { users: [] as string[], orders: [] as string[] };
 const api = (verb: "get" | "post" | "put" | "patch" | "delete", path: string) => request(app)[verb](`/api/v1/admin/sourcing${path}`).set("Authorization", `Bearer ${admin}`);
 
-const jpeg = (n = 800, fill = 7): Buffer => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(n, fill)]);
-const png = (n = 800): Buffer => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(n, 3)]);
+// Real, decodable pictures (the copier refuses anything else). A tiny or huge `n` makes a deliberately bad file.
+const picture = async (format: "jpeg" | "png", shade: number): Promise<Buffer> =>
+  sharp({ create: { width: 240, height: 240, channels: 3, background: { r: shade * 20, g: 90, b: 160 } } })[format]().toBuffer();
+const REAL = { j7: await picture("jpeg", 7), j1: await picture("jpeg", 1), j5: await picture("jpeg", 5), png: await picture("png", 3) };
+const jpeg = (n = 800, fill = 7): Buffer =>
+  n < 100 || n > 1_000_000 ? Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(n, fill)]) : fill === 1 ? REAL.j1 : fill === 5 ? REAL.j5 : REAL.j7;
+const png = (_n = 800): Buffer => REAL.png;
 const publicResolver = async () => ["93.184.216.34"];
 const respond = (body: Buffer, status = 200): typeof fetch => (async () => new Response(new Uint8Array(body), { status, headers: { "content-type": "image/jpeg" } })) as unknown as typeof fetch;
 

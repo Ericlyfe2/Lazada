@@ -194,6 +194,9 @@ model Product {
   status         ProductStatus    @default(ACTIVE)
   source         ProductSource    @default(SELLER)
   brand          String?
+  model          String?
+  /// Facts the supplier or seller stated (label -> value). Nothing here is inferred.
+  specs          Json             @default("{}")
   createdAt      DateTime         @default(now()) @map("created_at")
   seller         Seller           @relation(fields: [sellerId], references: [id])
   category       Category         @relation(fields: [categoryId], references: [id])
@@ -205,6 +208,10 @@ model Product {
 
   // Raw SQL migration adds: GIN index on to_tsvector('simple', title)
   @@index([categoryId, status, soldCount(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
+  @@index([status, priceMinor])
+  @@index([status, brand])
+  @@index([sellerId, status])
   @@map("products")
 }
 
@@ -212,6 +219,10 @@ model ProductImage {
   id        String  @id @default(uuid())
   productId String  @map("product_id")
   url       String
+  /// A smaller copy for cards, when we made one.
+  thumbUrl  String? @map("thumb_url")
+  width     Int?
+  height    Int?
   sort      Int     @default(0)
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
@@ -297,6 +308,7 @@ model Order {
   totalMinor      BigInt                 @map("total_minor")
   displayCurrency Currency               @map("display_currency")
   fxRateScaled    BigInt                 @map("fx_rate_scaled") // frozen at placement; 1e8 for GHS
+  displayTotalMinor BigInt?              @map("display_total_minor") // the total the customer was shown, in displayCurrency
   placedAt        DateTime               @default(now()) @map("placed_at")
   user            User                   @relation(fields: [userId], references: [id])
   address         Address?               @relation(fields: [addressId], references: [id])
@@ -667,6 +679,7 @@ enum SupplierProductStatus {
   SUSPENDED
   ARCHIVED
   IMPORT_FAILED
+  REJECTED
 }
 
 enum SyncJobKind {

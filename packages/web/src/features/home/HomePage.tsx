@@ -1,20 +1,17 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { AddToCartButton } from "../../components/ui/AddToCartButton";
 import { Link, useNavigate } from "react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type { HomePayload } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { takeEarly } from "../../lib/early";
 import { useAuth } from "../../providers/AuthProvider";
 import { useCurrency } from "../../providers/CurrencyProvider";
-import { CountdownTimer } from "../../components/ui/CountdownTimer";
 import { CurrencySwitcher } from "../../components/ui/CurrencySwitcher";
 import { HeroFx } from "../../components/ui/HeroFx";
 import { HorizontalRail, RailItem } from "../../components/ui/HorizontalRail";
+import { Storefront } from "./Storefront";
 import { Icon } from "../../components/ui/Icon";
-import { BrandStrip } from "../../components/ui/BrandStrip";
 import { PromoBanners } from "../../components/ui/PromoBanners";
-import { PriceTag } from "../../components/ui/PriceTag";
 import { ProductFeed } from "../../components/ui/ProductFeed";
 import { ErrorCard, Section } from "../../components/ui/States";
 
@@ -22,7 +19,6 @@ export function HomePage() {
   const { currency } = useCurrency();
   const { user, ready } = useAuth();
   const navigate = useNavigate();
-  const qc = useQueryClient();
   const [q, setQ] = useState("");
   const [scrolled, setScrolled] = useState(false);
   const home = useQuery({ queryKey: ["home", currency], queryFn: () => (takeEarly<HomePayload>("home", currency)?.catch(() => api<HomePayload>("/home?limit=1")) ?? api<HomePayload>("/home?limit=1")) });
@@ -93,47 +89,6 @@ export function HomePage() {
 
           <Section><PromoBanners /></Section>
 
-          <div className="lg:grid lg:grid-cols-2 lg:gap-2">
-          <Section>
-            <HorizontalRail title={<><span>New User</span> <span className="text-pink">Promo</span></>} seeAllTo="/register" seeAllLabel="View">
-              {d.promos.products.map((p) => (
-                <RailItem key={p.id} className="relative w-28">
-                  <Link to={`/p/${p.slug}`} className="block">
-                    <img src={p.imageUrl ?? ""} alt="" loading="lazy" className="aspect-square w-full rounded-card object-cover" />
-                    <PriceTag price={p.price} discountPct={p.discountPct} />
-                  </Link>
-                  <AddToCartButton productId={p.id} title={p.title} size="sm" className="right-1 top-1" />
-                </RailItem>
-              ))}
-              <RailItem className="w-36">
-                <div className="flex h-full flex-col items-center justify-center gap-1 rounded-card border border-dashed border-pink bg-pink-soft p-2 text-center">
-                  <span className="t-price text-pink">{d.promos.voucher.formatted}</span>
-                  <span className="t-meta text-ink-600">New user voucher</span>
-                  <Link to="/register" className="t-badge rounded-badge bg-pink px-3 py-1.5 text-white">Claim</Link>
-                </div>
-              </RailItem>
-            </HorizontalRail>
-          </Section>
-
-          <Section>
-            <HorizontalRail
-              title="Flash Sale"
-              right={<CountdownTimer endsAt={d.flashSale.endsAt} serverNow={d.serverNow} onEnd={() => void qc.invalidateQueries({ queryKey: ["home"] })} />}
-              seeAllTo="/search?sort=sold"
-              seeAllLabel="See all"
-            >
-              {d.flashSale.items.map((p) => (
-                <RailItem key={p.id} className="relative w-28">
-                  <Link to={`/p/${p.slug}`} className="block">
-                    <img src={p.imageUrl ?? ""} alt="" loading="lazy" className="aspect-square w-full rounded-card object-cover" />
-                    <PriceTag price={p.price} discountPct={p.discountPct} />
-                  </Link>
-                  <AddToCartButton productId={p.id} title={p.title} size="sm" className="right-1 top-1" />
-                </RailItem>
-              ))}
-            </HorizontalRail>
-          </Section>
-          </div>
         </>
       ) : !home.isError ? (
         <div className="mt-2" aria-hidden="true">
@@ -141,7 +96,7 @@ export function HomePage() {
         </div>
       ) : null}
 
-      <Section><BrandStrip /></Section>
+      {d ? <Storefront /> : null}
       <ProductFeed params={{ sort: "sold" }} />
 
       {ready && !user ? (

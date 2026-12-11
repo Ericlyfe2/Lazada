@@ -1,8 +1,11 @@
-import { MoreProducts } from "../../components/ui/MoreProducts";
+import { ProductShelf } from "../../components/ui/ProductShelf";
+import { QuantityStepper } from "../../components/ui/QuantityStepper";
+import { ApiError } from "../../lib/api";
+import { NotFoundPage } from "../misc/Misc";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ProductDetail } from "@lazaada/shared";
+import type { Page, ProductCard, ProductDetail, RelatedPayload } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { useAddToCart } from "../../lib/hooks";
 import { useAuth } from "../../providers/AuthProvider";
@@ -23,6 +26,10 @@ export function ProductPage() {
   const add = useAddToCart();
   const [variantId, setVariantId] = useState<string | undefined>();
   const [dot, setDot] = useState(0);
+  const [qty, setQty] = useState(1);
+  const [shared, setShared] = useState("");
+  // read once per product, before this page records itself
+  const [recentSlugs, setRecentSlugs] = useState<string[]>([]);
   const q = useQuery({ queryKey: ["product", currency, slug], queryFn: () => api<ProductDetail>(`/products/${slug}`) });
   const p = q.data;
   const loadedSlug = p?.slug;
@@ -30,14 +37,35 @@ export function ProductPage() {
   useEffect(() => {
     if (!loadedSlug) return;
     const recent = (JSON.parse(localStorage.getItem("recent") ?? "[]") as string[]).filter((s) => s !== loadedSlug);
+    setRecentSlugs(recent.slice(0, 10));
+    setQty(1);
+    setShared("");
     localStorage.setItem("recent", JSON.stringify([loadedSlug, ...recent].slice(0, 12)));
   }, [loadedSlug]);
+
+  const more = useQuery({ queryKey: ["related", currency, slug], queryFn: () => api<RelatedPayload>(`/products/${slug}/related`), enabled: Boolean(loadedSlug) });
+  const seen = useQuery({
+    queryKey: ["recent", currency, recentSlugs],
+    queryFn: () => api<Page<ProductCard>>(`/products?${new URLSearchParams({ slugs: recentSlugs.join(","), limit: "10" }).toString()}`),
+    enabled: recentSlugs.length > 0,
+  });
+
+  const share = async () => {
+    const url = window.location.href;
+    try {
+      if (navigator.share) await navigator.share({ title: p?.title ?? "Lazaada", url });
+      else { await navigator.clipboard.writeText(url); setShared("Link copied"); }
+    } catch {
+      /* the shopper closed the share sheet, or the browser refused the clipboard */
+    }
+  };
 
   const wish = useMutation({
     mutationFn: () => api(`/wishlist/${p?.id ?? ""}`, { method: "POST" }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["wishlist"] }),
   });
 
+  if (q.error instanceof ApiError && q.error.status === 404) return <NotFoundPage />;
   if (q.isError) return <ErrorCard onRetry={() => void q.refetch()} message="Couldn't load this product." />;
   if (!p) {
     return (
@@ -61,12 +89,21 @@ export function ProductPage() {
           aria-label="Product images"
         >
           {p.images.map((u, i) => (
-            <img key={u} src={u} alt={i === 0 ? p.title : ""} className="aspect-square w-full shrink-0 snap-center object-cover" />
+            <img key={u} id={`photo-${i}`} src={u} alt={i === 0 ? p.title : ""} className="aspect-square w-full shrink-0 snap-center object-cover" />
           ))}
         </div>
         <div className="absolute bottom-2 left-0 right-0 flex justify-center gap-1" aria-hidden="true">
           {p.images.map((u, i) => <span key={u} className={`h-1.5 w-1.5 rounded-full ${i === dot ? "bg-pink" : "bg-white/70"}`} />)}
         </div>
+        {p.images.length > 1 ? (
+          <div className="no-scrollbar hidden gap-2 overflow-x-auto p-2 lg:flex">
+            {p.images.map((u, i) => (
+              <button key={u} type="button" aria-label={`Show photo ${i + 1}`} aria-pressed={i === dot} onClick={() => document.getElementById(`photo-${i}`)?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" })} className={`h-16 w-16 shrink-0 overflow-hidden rounded-badge border-2 ${i === dot ? "border-pink" : "border-transparent"}`}>
+                <img src={u} alt="" className="h-full w-full object-cover" />
+              </button>
+            ))}
+          </div>
+        ) : null}
         <button type="button" aria-label="Back" onClick={() => void navigate(-1)} className="absolute left-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white">
           <Icon name="chevron" className="rotate-180" size={18} />
         </button>
@@ -81,6 +118,10 @@ export function ProductPage() {
         <div className="flex items-center justify-between"><RatingStars rating={p.rating} sold={p.soldCount} /><CurrencySwitcher compact /></div>
         {p.coinSavings ? <p className="t-meta text-accent-orange">Coins save {p.coinSavings.formatted}</p> : null}
         <p className="t-meta text-accent-green">{p.freeShipping ? "Free shipping" : "Shipping calculated at checkout"}</p>
+        {p.brand ? <p className="t-meta text-ink-600">Brand: <Link to={`/search?brand=${encodeURIComponent(p.brand)}`} className="underline">{p.brand}</Link></p> : null}
+        <p className="t-meta text-ink-600">SKU: {variant?.sku ?? "not stated"}</p>
+        <p className="t-meta font-semibold" data-testid="stock-line">{!variant || variant.stock < 1 ? "Out of stock" : variant.stock <= 5 ? `Only ${variant.stock} left` : "In stock"}</p>
+        <button type="button" onClick={() => void share()} className="t-meta font-semibold text-pink">{shared || "Share"}</button>
       </Section>
 
       <Section className="p-3 lg:order-2 lg:col-start-2 lg:rounded-card lg:p-5">
@@ -93,13 +134,16 @@ export function ProductPage() {
               role="radio"
               aria-checked={variant?.id === v.id}
               disabled={v.stock < 1}
-              onClick={() => setVariantId(v.id)}
+              onClick={() => { setVariantId(v.id); setQty(1); }}
               className={`t-body rounded-pill border px-3 py-1 ${variant?.id === v.id ? "border-pink bg-pink-soft text-pink" : "border-hairline"} disabled:text-ink-400 disabled:line-through`}
             >
               {v.name} · {v.price.formatted}
             </button>
           ))}
         </div>
+        {variant && variant.stock > 0 ? (
+          <div className="mt-3 flex items-center gap-3"><span className="t-body">Quantity</span><QuantityStepper qty={Math.min(qty, variant.stock)} max={variant.stock} onChange={(n) => setQty(Math.max(1, Math.min(n, variant.stock)))} /></div>
+        ) : null}
       </Section>
 
       <Section className="flex items-center justify-between p-3 lg:order-4 lg:col-start-2 lg:rounded-card lg:p-5">
@@ -147,15 +191,16 @@ export function ProductPage() {
         </button>
         <button
           type="button"
-          onClick={() => add.mutate({ variantId: variant?.id ?? "" })}
-          disabled={add.isPending}
+          onClick={() => add.mutate({ variantId: variant?.id ?? "", qty })}
+          disabled={add.isPending || !variant || variant.stock < 1}
           className="t-body flex-1 rounded-pill border border-pink py-2.5 font-semibold text-pink"
         >
           {add.isSuccess ? "Added ✓" : "Add to Cart"}
         </button>
         <button
           type="button"
-          onClick={() => void add.mutateAsync({ variantId: variant?.id ?? "" }).then(() => navigate(user ? "/checkout" : "/login?next=/checkout"))}
+          disabled={add.isPending || !variant || variant.stock < 1}
+          onClick={() => void add.mutateAsync({ variantId: variant?.id ?? "", qty }).then(() => navigate(user ? "/checkout" : "/login?next=/checkout"))}
           className="t-body flex-1 rounded-pill bg-pink py-2.5 font-semibold text-white"
         >
           Buy Now
@@ -165,7 +210,11 @@ export function ProductPage() {
         <p role="alert" className="t-meta fixed bottom-28 left-1/2 -translate-x-1/2 rounded-badge bg-ink-900 px-3 py-1 text-white">{add.error.message}</p>
       ) : null}
       </div>
-      <MoreProducts title="You may also like" />
+      <div className="mt-3 pb-16">
+        {more.data?.related.length ? <Section><ProductShelf title="You may also like" items={more.data.related} seeAllTo={`/c/${p.category.slug}`} /></Section> : null}
+        {more.data?.similar.length ? <Section><ProductShelf title={p.brand ? `More from ${p.brand}` : "Similar price"} items={more.data.similar} /></Section> : null}
+        {seen.data?.items.length ? <Section><ProductShelf title="Recently viewed" items={seen.data.items} /></Section> : null}
+      </div>
     </div>
   );
 }

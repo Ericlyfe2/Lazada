@@ -56,6 +56,8 @@ const ROUTES: { verb: Verb; path: string; needs: AdminPermission }[] = [
   { verb: "get", path: `/payments/attempts/${unknown}`, needs: "payments:view" },
   { verb: "post", path: `/payments/attempts/${unknown}/reconcile`, needs: "payments:manage" },
   { verb: "get", path: `/sourcing/overview`, needs: "sourcing:view" },
+  { verb: "get", path: `/sourcing/catalogue.csv`, needs: "sourcing:view" },
+  { verb: "get", path: `/sourcing/audit`, needs: "sourcing:view" },
   { verb: "get", path: `/sourcing/integrations`, needs: "sourcing:view" },
   { verb: "get", path: `/sourcing/suppliers`, needs: "sourcing:view" },
   { verb: "post", path: `/sourcing/suppliers`, needs: "sourcing:manage" },

@@ -2,7 +2,7 @@ import { Router } from "express";
 import { productsQuerySchema, type CategoryNode } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { AppError, param, parse } from "../../lib/errors.js";
-import { getProductDetail, listProducts, listProductsCached } from "./service.js";
+import { getProductDetail, listProducts, listProductsCached, relatedProducts } from "./service.js";
 import { toSeller } from "./mapper.js";
 
 export const productsRouter = Router();
@@ -17,6 +17,11 @@ productsRouter.get("/products", async (req, res) => {
 productsRouter.get("/products/:slug", async (req, res) => {
   const detail = await getProductDetail(param(req, "slug"), req.currency);
   res.json({ ...detail, rateStale: req.currency.stale });
+});
+
+productsRouter.get("/products/:slug/related", async (req, res) => {
+  const data = await relatedProducts(param(req, "slug"), req.currency);
+  res.json({ ...data, rateStale: req.currency.stale });
 });
 
 productsRouter.get("/categories", async (_req, res) => {

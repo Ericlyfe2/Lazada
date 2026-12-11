@@ -52,7 +52,7 @@ function toOrderPayload(o: OrderRow): OrderPayload {
   const conv = convertCart([...itemBase, o.shippingMinor], o.fxRateScaled);
   const disp = (idx: number): bigint => (ghs ? ([...itemBase, o.shippingMinor][idx] ?? 0n) : (conv.lines[idx] ?? 0n));
   const itemsDisplaySum = itemBase.reduce((acc, _b, idx) => acc + disp(idx), 0n);
-  const totalDisplay = ghs ? o.totalMinor : conv.total;
+  const totalDisplay = ghs ? o.totalMinor : (o.displayTotalMinor ?? conv.total);
   const charged = toMoney(o.totalMinor, baseContext(o.placedAt));
   return {
     id: o.id,
@@ -156,6 +156,7 @@ ordersRouter.post("/orders", rateLimit(30, 60_000), async (req, res) => {
         subtotalMinor: subtotal,
         shippingMinor: shipping,
         totalMinor: subtotal + shipping,
+        displayTotalMinor: ctx.code === "GHS" ? subtotal + shipping : convertCart([...items.map((i) => i.unitPriceMinor * BigInt(i.qty)), shipping], frozen).total,
         displayCurrency: ctx.code,
         fxRateScaled: frozen,
         items: {
