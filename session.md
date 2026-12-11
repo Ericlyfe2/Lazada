@@ -1521,3 +1521,8 @@ remain admin-recorded, not provider-triggered, with no separate reason field.
 - At the owner’s request, the site now opens in USD (`DEFAULT_DISPLAY_CURRENCY` in shared, and the early-fetch script in `index.html`), and signing in no longer switches the display back to GHS. `BASE_CURRENCY` is unchanged: prices are stored and charged in cedis.
 - Tests written first and seen failing. Then on a fresh local database: lint and typecheck clean, 486 unit/API tests and 54 browser tests pass.
 - Noticed: the live USD/GBP rates are dated 2026-12-07, so the switcher shows “Rates last updated”. The daily refresh does nothing without `FX_PROVIDER_URL` (whether it is set on Vercel was not checked).
+
+### 2026-12-11 — Today’s exchange rate on the live site
+- `bd6fbc5` (USD default) passed CI, deployed, and a new visitor sees USD on the live site.
+- At the owner’s request, appended rates to the LIVE `fx_rates` ledger: 1 GHS = 0.083173 USD, 0.063927 GBP (source open.er-api.com, 2026-12-11). Previous: 0.0818 / 0.0646. The live API returns them with `stale: false`.
+- They go stale again after 36 hours unless updated.
