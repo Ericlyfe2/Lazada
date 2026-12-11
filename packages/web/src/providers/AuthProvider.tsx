@@ -144,7 +144,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const me = await api<MePayload>("/auth/session", { method: "POST" });
       localStorage.setItem("hasSession", "1");
       setUser(me);
-      window.dispatchEvent(new Event("lazaada:signin")); // CurrencyProvider switches the display to cedis
       await qc.invalidateQueries();
       return me;
     } catch (err) {

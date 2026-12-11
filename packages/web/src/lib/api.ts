@@ -1,7 +1,7 @@
-import type { CurrencyCode } from "@lazaada/shared";
+import { DEFAULT_DISPLAY_CURRENCY, type CurrencyCode } from "@lazaada/shared";
 import { authToken } from "./auth";
 
-let currency: CurrencyCode = "GHS";
+let currency: CurrencyCode = DEFAULT_DISPLAY_CURRENCY;
 let signedIn = false;
 
 export function setApiCurrency(c: CurrencyCode): void {

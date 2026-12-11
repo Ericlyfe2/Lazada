@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { preferencesSchema, isCurrencyCode, profileSchema, type AdminRole, type MePayload } from "@lazaada/shared";
+import { preferencesSchema, isCurrencyCode, profileSchema, DEFAULT_DISPLAY_CURRENCY, type AdminRole, type MePayload } from "@lazaada/shared";
 import { env, facebookConfigured } from "../../config/env.js";
 import { prisma } from "../../db/prisma.js";
 import { AppError, parse, requireUser } from "../../lib/errors.js";
@@ -50,10 +50,10 @@ authRouter.post("/auth/logout", (_req, res) => {
 authRouter.post("/auth/session", rateLimit(30, 60_000), async (req, res) => {
   const id = requireUser(req);
   await mergeGuestCart(req, res, id);
-  // Every sign-in resets the display currency to cedis; the shopper can switch afterwards.
+  // Every sign-in resets the saved display currency to the default; the web app keeps showing what the shopper chose.
   const user = await prisma.user.update({
     where: { id },
-    data: { displayCurrency: "GHS", lastLoginAt: new Date() },
+    data: { displayCurrency: DEFAULT_DISPLAY_CURRENCY, lastLoginAt: new Date() },
   });
   res.json(me(user));
 });

@@ -37,8 +37,9 @@ test("guest adds to cart, registers, and checks out in USD with a visible GHS se
   await page.getByLabel("Street address").fill("1 Ring Road");
   await page.getByLabel("City").fill("Accra");
   await page.getByLabel("Region").fill("Greater Accra");
-  // a new account defaults to cedis, whatever the guest was browsing in
-  await expect(page.getByTestId("checkout-total")).toContainText("GH₵");
+  // the new account stays in the dollars the guest was browsing in; cedis are one click away
+  await expect(page.getByTestId("checkout-total")).toContainText("$");
+  await page.getByRole("group", { name: "Currency" }).getByRole("button", { name: "GHS" }).click();
   await expect(page.getByTestId("settlement-line")).toContainText("You will be charged in GH₵.");
   await page.getByRole("group", { name: "Currency" }).getByRole("button", { name: "USD" }).click();
   // the guest cart must have merged into the new account's cart

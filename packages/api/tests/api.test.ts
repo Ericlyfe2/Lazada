@@ -72,7 +72,7 @@ describe("auth, cart and frozen order rate", () => {
   it("accepts a Neon Auth token and creates the shop account once", async () => {
     token = await signUp(email);
     const first = await request(app).post("/api/v1/auth/session").set("Authorization", `Bearer ${token}`).expect(200);
-    expect(first.body).toMatchObject({ email, displayCurrency: "GHS", isAdmin: false });
+    expect(first.body).toMatchObject({ email, displayCurrency: "USD", isAdmin: false });
     const again = await request(app).get("/api/v1/me").set("Authorization", `Bearer ${token}`).expect(200);
     expect(again.body.id).toBe(first.body.id);
   });

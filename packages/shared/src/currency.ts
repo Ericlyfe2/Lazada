@@ -2,6 +2,8 @@ export const CURRENCY_CODES = ["GHS", "USD", "GBP"] as const;
 export type CurrencyCode = (typeof CURRENCY_CODES)[number];
 
 export const BASE_CURRENCY: CurrencyCode = "GHS";
+/** What shoppers see until they switch. Prices are still stored and charged in BASE_CURRENCY. */
+export const DEFAULT_DISPLAY_CURRENCY: CurrencyCode = "USD";
 
 /** Minor-unit exponent per currency. Always read from here, never assume 2. */
 export const EXPONENT: Readonly<Record<CurrencyCode, number>> = {

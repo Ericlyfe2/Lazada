@@ -1,12 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { isCurrencyCode, type CurrencyCode, type MePayload } from "@lazaada/shared";
+import { DEFAULT_DISPLAY_CURRENCY, isCurrencyCode, type CurrencyCode, type MePayload } from "@lazaada/shared";
 import { api, setApiCurrency } from "../lib/api";
 import { useAuth } from "./AuthProvider";
 
 const STORAGE_KEY = "currency";
 
-/** Every new visit opens in Ghana cedis. A `?currency=` link or a switch lasts only for this browser tab session. */
+/** Every new visit opens in US dollars. A `?currency=` link or a switch lasts for this browser tab session, signing in included. */
 function initial(): CurrencyCode {
   const fromQuery = new URLSearchParams(window.location.search).get("currency")?.toUpperCase();
   if (isCurrencyCode(fromQuery)) {
@@ -14,7 +14,7 @@ function initial(): CurrencyCode {
     return fromQuery;
   }
   const stored = sessionStorage.getItem(STORAGE_KEY);
-  return isCurrencyCode(stored) ? stored : "GHS";
+  return isCurrencyCode(stored) ? stored : DEFAULT_DISPLAY_CURRENCY;
 }
 
 interface CurrencyState {
@@ -41,13 +41,6 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
     },
     [currency, qc, user, setUser],
   );
-
-  // Every sign-in or registration puts the display back on cedis (the server also resets the saved preference).
-  useEffect(() => {
-    const onSignIn = () => setCurrency("GHS");
-    window.addEventListener("lazaada:signin", onSignIn);
-    return () => window.removeEventListener("lazaada:signin", onSignIn);
-  }, [setCurrency]);
 
   const value = useMemo(() => ({ currency, setCurrency }), [currency, setCurrency]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 test("switching GHS -> USD -> GBP re-prices the first product card, and every API request carries X-Currency", async ({ page }) => {
   const missingHeader: string[] = [];
@@ -30,4 +30,41 @@ test("switching GHS -> USD -> GBP re-prices the first product card, and every AP
   expect(missingHeader).toEqual([]);
   expect(Object.keys(seen).sort()).toEqual(["GBP", "GHS", "USD"]);
   expect(await page.evaluate(() => sessionStorage.getItem("currency"))).toBe("GBP");
+});
+
+const firstPrice = (page: Page) => page.getByTestId("feed").getByTestId("product-card").first().getByTestId("price");
+const currencyButton = (page: Page, code: string) => page.getByRole("group", { name: "Currency" }).first().getByRole("button", { name: code });
+
+test("a new visitor sees US dollars until they switch, and the switch survives a reload", async ({ page }) => {
+  const asked = new Set<string>();
+  page.on("request", (req) => {
+    if (new URL(req.url()).pathname.startsWith("/api/")) asked.add(req.headers()["x-currency"] ?? "(none)");
+  });
+
+  await page.goto("/");
+  await expect(firstPrice(page)).toContainText("$");
+  await expect(currencyButton(page, "USD")).toHaveAttribute("aria-pressed", "true");
+  // includes the early fetch in index.html, which runs before the app does
+  expect([...asked]).toEqual(["USD"]);
+
+  await currencyButton(page, "GHS").click();
+  await expect(firstPrice(page)).toContainText("GH₵");
+  await page.reload();
+  await expect(firstPrice(page)).toContainText("GH₵");
+});
+
+test("signing up keeps the currency the shopper switched to", async ({ page }) => {
+  await page.goto("/register?currency=GBP");
+  await page.getByLabel("First name").fill("Ama");
+  await page.getByLabel("Last name").fill("Mensah");
+  await page.getByLabel("Email").fill(`e2e-cur-${Date.now()}@lazaada.test`);
+  await page.getByLabel("Password", { exact: true }).fill("Passw0rd!23");
+  await page.getByLabel("Confirm password").fill("Passw0rd!23");
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Register" }).click();
+  await expect(page).not.toHaveURL(/\/register/);
+
+  await page.goto("/");
+  await expect(currencyButton(page, "GBP")).toHaveAttribute("aria-pressed", "true");
+  await expect(firstPrice(page)).toContainText("£");
 });

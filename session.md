@@ -243,7 +243,7 @@ Key behaviour:
   OWN_ROLE`), and only a super admin can change anyone's. Payment status moves only PENDING → PAID →
   REFUNDED.
 - **Guest cart:** signed `sid` cookie; merged into the user's cart at sign-in.
-- **Every sign-in resets the saved display currency to GHS.**
+- **Every sign-in resets the saved display currency to USD** (the web app keeps showing the shopper’s own choice).
 - **Feed cache:** Redis `feed:<version>:<sha1(query)>`, 60s. Only base-currency data is cached.
   Admin and review writes bump the version. Redis failures are ignored and Postgres is used. The client
   now disables the offline queue and uses 2s connect/command timeouts, so a missing Redis adds no latency.
@@ -327,8 +327,8 @@ its own products inline, moves its own shipments, and can upload a product photo
 - **Placeholders (not working features):** Messages, image search, Claim Coins and the voucher claim,
   voucher codes in the cart, and the Account page's Coins/Vouchers/Wallet, games, channels, finance and
   "My Reviews" tiles.
-- **Currency:** every new visit opens in GHS. `?currency=` or the switcher lasts for the tab
-  (`sessionStorage`). Signing in switches back to GHS.
+- **Currency:** every new visit opens in USD. `?currency=` or the switcher lasts for the tab
+  (`sessionStorage`), signing in included. Prices are still stored and charged in GHS.
 - **Early fetch:** a script in `index.html` starts the Home requests before the JS bundle loads.
 - **Visuals:** `HeroFx` animated backdrops, `ScrollReveal` (below-the-fold fade-in), both respect
   reduced motion. `PromoBanners` and `BrandStrip` on Home and Mall are hard-coded content.
@@ -1516,3 +1516,8 @@ remain admin-recorded, not provider-triggered, with no separate reason field.
 - `bbc9527` deployed successfully; no migrate lock held afterwards.
 - Asked to add more items from Jumia Ghana screenshots. Prepared 28 products and cropped photos (session scratchpad), but the permission check blocked writing them to the LIVE site: nothing uploaded or added.
 - The owner then approved it: added the 28 products to the LIVE site (oraimo 1, HomeStar Appliances 14, Tema Gadget Store 7, Adinkra Fashion House 3, Sporty GH 2, Osu Beauty Bar 1; SKUs `ADD-*`) with pictures under `product-images/demo/add-*`. Prices as in the screenshots, stock 10 as a placeholder, no ratings copied. All 28 open on the live site with working pictures. To undo, archive the `ADD-*` products.
+
+### 2026-12-11 — US dollars as the default currency
+- At the owner’s request, the site now opens in USD (`DEFAULT_DISPLAY_CURRENCY` in shared, and the early-fetch script in `index.html`), and signing in no longer switches the display back to GHS. `BASE_CURRENCY` is unchanged: prices are stored and charged in cedis.
+- Tests written first and seen failing. Then on a fresh local database: lint and typecheck clean, 486 unit/API tests and 54 browser tests pass.
+- Noticed: the live USD/GBP rates are dated 2026-12-07, so the switcher shows “Rates last updated”. The daily refresh does nothing without `FX_PROVIDER_URL` (whether it is set on Vercel was not checked).

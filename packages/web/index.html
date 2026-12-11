@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://br-tiny-thunder-aq0xn1qb.storage.c-8.us-east-1.aws.neon.tech" />
     <script>
       // Early fetch: start the Home API calls while the JS bundle is still downloading.
-      // Mirrors CurrencyProvider's resolution (?currency= -> this tab's choice -> GHS: every new visit opens in cedis);
+      // Mirrors CurrencyProvider's resolution (?currency= -> this tab's choice -> USD: every new visit opens in dollars);
       // the app only uses this data when its resolved currency matches, otherwise it refetches.
       (function () {
         try {
@@ -17,7 +17,7 @@
           var ok = /^(GHS|USD|GBP)$/;
           var c = (new URLSearchParams(location.search).get("currency") || "").toUpperCase();
           if (!ok.test(c)) c = sessionStorage.getItem("currency") || "";
-          if (!ok.test(c)) c = "GHS";
+          if (!ok.test(c)) c = "USD";
           var get = function (u) {
             return fetch(u, { headers: { "X-Currency": c } }).then(function (r) {
               if (!r.ok) throw new Error(String(r.status));
