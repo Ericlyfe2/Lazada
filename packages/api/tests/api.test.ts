@@ -88,10 +88,10 @@ describe("auth, cart and frozen order rate", () => {
       .set("Authorization", `Bearer ${token}`)
       .send({ firstName: "  Ama  ", lastName: "Mensah", phone: "024 000 0000" })
       .expect(200);
-    expect(saved.body).toMatchObject({ firstName: "Ama", lastName: "Mensah", phone: "024 000 0000" });
+    expect(saved.body).toMatchObject({ firstName: "Ama", lastName: "Mensah", phone: "+233240000000" });
 
     const me = await request(app).get("/api/v1/me").set("Authorization", `Bearer ${token}`).expect(200);
-    expect(me.body).toMatchObject({ firstName: "Ama", lastName: "Mensah", phone: "024 000 0000" });
+    expect(me.body).toMatchObject({ firstName: "Ama", lastName: "Mensah", phone: "+233240000000" });
   });
 
   it("rejects an empty or malformed profile without changing the saved one", async () => {

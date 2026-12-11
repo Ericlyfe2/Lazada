@@ -103,6 +103,8 @@ model User {
   firstName       String?          @map("first_name")
   lastName        String?          @map("last_name")
   phone           String?          @map("phone")
+  /// the number written one way (+233…); sign-in by phone looks it up here
+  phoneKey        String?          @unique @map("phone_key")
   displayCurrency Currency         @default(GHS) @map("display_currency")
   locale          String           @default("en-GH")
   isAdmin         Boolean          @default(false) @map("is_admin")

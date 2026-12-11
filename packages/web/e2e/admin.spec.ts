@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { uniquePhone } from "./phone";
 import { expect, test } from "@playwright/test";
 
 const ADMIN = { email: `admin-${Date.now()}@lazaada.test`, password: "Passw0rd!23" };
@@ -10,6 +11,7 @@ test("admin adds a product, edits its price inline, sees it in GBP on the storef
   await page.goto("/register");
   await page.getByLabel("First name").fill("Ada");
   await page.getByLabel("Last name").fill("Admin");
+  await page.getByLabel("Mobile number").fill(uniquePhone());
   await page.getByLabel("Email").fill(ADMIN.email);
   await page.getByLabel("Password", { exact: true }).fill(ADMIN.password);
   await page.getByLabel("Confirm password").fill(ADMIN.password);
@@ -79,6 +81,7 @@ test("a signed-in shopper cannot open the admin area", async ({ page }) => {
   await page.goto("/register");
   await page.getByLabel("First name").fill("Sho");
   await page.getByLabel("Last name").fill("Pper");
+  await page.getByLabel("Mobile number").fill(uniquePhone());
   await page.getByLabel("Email").fill(`shopper-${Date.now()}@lazaada.test`);
   await page.getByLabel("Password", { exact: true }).fill("Passw0rd!23");
   await page.getByLabel("Confirm password").fill("Passw0rd!23");

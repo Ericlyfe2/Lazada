@@ -1,3 +1,4 @@
+import { normalizePhone } from "../phone.js";
 import { z } from "zod";
 import { CURRENCY_CODES } from "../currency.js";
 
@@ -47,12 +48,12 @@ export type ProductsQuery = z.infer<typeof productsQuerySchema>;
 
 export const preferencesSchema = z.object({ displayCurrency: currencyCodeSchema });
 
-/** Phone is optional; when present it must look like a dialable number. */
+/** Phone is optional on a profile; when present it starts with + or 0 (see normalizePhone). */
 export const phoneSchema = z
   .string()
   .trim()
   .max(30)
-  .regex(/^\+?[0-9 ()-]{6,30}$/, "Enter a valid phone number");
+  .refine((v) => normalizePhone(v).ok, "Start your number with + or 0, for example 0241234567.");
 
 export const profileSchema = z.object({
   firstName: z.string().trim().min(1, "First name is required").max(60),

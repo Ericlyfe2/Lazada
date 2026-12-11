@@ -1544,3 +1544,11 @@ remain admin-recorded, not provider-triggered, with no separate reason field.
 
 ### 2026-12-11 — Commit and push to main
 - At the owner's request, committed everything (including `.vscode/settings.json`) and pushed `main`. The Vercel build applies migration `20261223000000_catalogue_upgrade` to the live database.
+
+### 2026-12-11 — Sign in or sign up with a mobile number; email optional
+- Sign-in has one box, "Mobile number or email address", plus a pill Sign in button and an outlined "Create an account" button (layout taken from the owner's Facebook screenshot). Sign-up asks for a mobile number (required, must start with + or 0) and an optional email.
+- Numbers are stored one way (+233…): 0241234567, 024 123 4567 and +233241234567 are one account. Rules live in `packages/shared/src/phone.ts`; the password rules moved to `packages/shared/src/password.ts` so the API uses the same ones.
+- With no email, the shop keeps the account itself (scrypt-hashed password, `passwordHash.ts`) and signs it in with its own session cookie, like Facebook sign-in. The email column holds a stand-in `@phone.lazaada.invalid` address that is never shown or mailed. With an email, Neon Auth works as before; signing in by number on such an account makes the server check the password with Neon Auth.
+- Migration `20261224000000_phone_login` (additive: one nullable unique column `phone_key`; existing valid profile numbers are copied in). Applied only to a throwaway local database. Pushing `main` applies it to live.
+- Known limit: a phone-only account cannot get a password reset code yet (no email, no SMS provider); the forgot-password page says so. Needs an SMS provider to fix.
+- Checked on a fresh local database: lint, typecheck, shared 44, web 5, API 469, Playwright 64 (incl. 4 new phone/email sign-in tests). Not committed or pushed.

@@ -17,7 +17,7 @@ export function ForgotPasswordPage() {
     if (busy) return;
     const value = email.trim();
     if (!/^\S+@\S+\.\S+$/.test(value)) {
-      setError("Enter a valid email address.");
+      setError(value && !value.includes("@") ? "Reset codes are sent by email, so enter the email on your account. An account made with only a mobile number can't be reset yet." : "Enter a valid email address.");
       return;
     }
     setBusy(true);

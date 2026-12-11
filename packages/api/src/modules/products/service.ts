@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { COLLECTIONS, toMoney, type Page, type ProductCard, type ProductDetail, type ProductsQuery, type RateContext } from "@lazaada/shared";
+import { COLLECTIONS, isPlaceholderEmail, toMoney, type Page, type ProductCard, type ProductDetail, type ProductsQuery, type RateContext } from "@lazaada/shared";
 import { createHash } from "node:crypto";
 import { bestSellers } from "../storefront/sales.js";
 import { prisma } from "../../db/prisma.js";
@@ -220,7 +220,7 @@ export async function getProductDetail(slug: string, ctx: RateContext): Promise<
         rating: r.rating,
         body: r.body,
         createdAt: r.createdAt.toISOString(),
-        author: (r.user.email.split("@")[0] ?? "user").slice(0, 3) + "***",
+        author: (isPlaceholderEmail(r.user.email) ? "user" : (r.user.email.split("@")[0] ?? "user").slice(0, 3)) + "***",
       })),
     },
     seller: toSeller(row.seller),

@@ -1,4 +1,6 @@
 export * from "./catalogue.js";
+export * from "./phone.js";
+export * from "./password.js";
 export * from "./currency.js";
 export * from "./money.js";
 export * from "./payments.js";

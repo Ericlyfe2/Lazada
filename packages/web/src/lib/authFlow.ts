@@ -14,7 +14,7 @@ export function homeFor(user: MePayload | null): string {
 
 export function fullName(user: MePayload): string {
   const name = [user.firstName, user.lastName].filter(Boolean).join(" ").trim();
-  return name || user.email;
+  return name || user.email || user.phone || "Your account";
 }
 
 export function splitName(name: string | undefined | null): { firstName: string; lastName: string } {

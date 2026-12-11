@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { uniquePhone } from "./phone";
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -78,6 +79,7 @@ for (const size of SIZES) {
       await page.goto("/register?next=/checkout");
       await page.getByLabel("First name").fill("Ama");
       await page.getByLabel("Last name").fill("Mensah");
+      await page.getByLabel("Mobile number").fill(uniquePhone());
       await page.getByLabel("Email").fill(email);
       await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
       await page.getByLabel("Confirm password").fill(PASSWORD);

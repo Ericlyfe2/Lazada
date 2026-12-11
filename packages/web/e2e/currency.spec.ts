@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { uniquePhone } from "./phone";
 
 test("switching GHS -> USD -> GBP re-prices the first product card, and every API request carries X-Currency", async ({ page }) => {
   const missingHeader: string[] = [];
@@ -57,6 +58,7 @@ test("signing up keeps the currency the shopper switched to", async ({ page }) =
   await page.goto("/register?currency=GBP");
   await page.getByLabel("First name").fill("Ama");
   await page.getByLabel("Last name").fill("Mensah");
+  await page.getByLabel("Mobile number").fill(uniquePhone());
   await page.getByLabel("Email").fill(`e2e-cur-${Date.now()}@lazaada.test`);
   await page.getByLabel("Password", { exact: true }).fill("Passw0rd!23");
   await page.getByLabel("Confirm password").fill("Passw0rd!23");

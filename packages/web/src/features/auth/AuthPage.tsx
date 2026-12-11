@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
+import { looksLikeEmail, normalizePhone } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { AuthLayout } from "./AuthLayout";
 import { FacebookButton, FormAlert, FormDivider, GoogleButton, SubmitButton } from "./parts";
@@ -27,7 +28,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const next = safeNext(sp.get("next"));
   const isLogin = mode === "login";
 
-  const [form, setForm] = useState({ firstName: "", lastName: "", email: "", phone: "", password: "", confirm: "" });
+  const [form, setForm] = useState({ firstName: "", lastName: "", identifier: "", email: "", phone: "", password: "", confirm: "" });
   const [remember, setRemember] = useState(true);
   const [terms, setTerms] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
@@ -56,14 +57,23 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
 
   const validate = (): Errors => {
     const e: Errors = {};
-    if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) e.email = "Enter a valid email address.";
     if (isLogin) {
+      const who = form.identifier.trim();
+      if (!who) e.identifier = "Enter your mobile number or email address.";
+      else if (looksLikeEmail(who)) {
+        if (!/^\S+@\S+\.\S+$/.test(who)) e.identifier = "Enter a valid email address.";
+      } else {
+        const phone = normalizePhone(who);
+        if (!phone.ok) e.identifier = phone.message;
+      }
       if (!form.password) e.password = "Enter your password.";
       return e;
     }
+    if (form.email.trim() && !/^\S+@\S+\.\S+$/.test(form.email.trim())) e.email = "Enter a valid email address, or leave it empty.";
     if (!form.firstName.trim()) e.firstName = "First name is required.";
     if (!form.lastName.trim()) e.lastName = "Last name is required.";
-    if (form.phone.trim() && !/^\+?[0-9 ()-]{6,30}$/.test(form.phone.trim())) e.phone = "Enter a valid phone number.";
+    const phone = normalizePhone(form.phone);
+    if (!phone.ok) e.phone = phone.message;
     const problem = passwordProblem(form.password, form.confirm);
     if (problem) {
       if (problem === "Passwords do not match.") e.confirm = problem;
@@ -84,14 +94,14 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
     setBusy(true);
     try {
       if (isLogin) {
-        await login(form.email.trim(), form.password, remember);
+        await login(form.identifier.trim(), form.password, remember);
         // GuestOnly redirects as soon as the user lands in context (keeping ?next=).
       } else {
         const result = await register({
           firstName: form.firstName.trim(),
           lastName: form.lastName.trim(),
-          email: form.email.trim(),
-          phone: form.phone.trim() || undefined,
+          email: form.email.trim() || undefined,
+          phone: form.phone.trim(),
           password: form.password,
         });
         if (result.needsVerification) {
@@ -129,9 +139,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
       title={isLogin ? "Welcome back" : "Create your account"}
       subtitle={isLogin ? "Sign in to track orders, save products and check out faster." : "One account for shopping, wishlists and selling."}
       footer={
-        isLogin ? (
-          <>New to Lazaada? <Link to={`/register${next ? `?next=${encodeURIComponent(next)}` : ""}`} className="font-semibold text-pink">Create an account</Link></>
-        ) : (
+        isLogin ? undefined : (
           <>Already have an account? <Link to={`/login${next ? `?next=${encodeURIComponent(next)}` : ""}`} className="font-semibold text-pink">Sign in</Link></>
         )
       }
@@ -165,33 +173,46 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
           </div>
         ) : null}
 
-        <TextField
-          label="Email"
-          type="email"
-          inputMode="email"
-          autoComplete="email"
-          autoCapitalize="none"
-          spellCheck={false}
-          value={form.email}
-          onChange={(e) => update("email")(e.target.value)}
-          onBlur={() => {
-            if (form.email && !/^\S+@\S+\.\S+$/.test(form.email.trim())) setErrors((e) => ({ ...e, email: "Enter a valid email address." }));
-          }}
-          error={errors.email}
-        />
-
-        {!isLogin ? (
+        {isLogin ? (
           <TextField
-            label="Phone number (optional)"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            value={form.phone}
-            onChange={(e) => update("phone")(e.target.value)}
-            error={errors.phone}
-            hint="Used for delivery updates only."
+            label="Mobile number or email address"
+            type="text"
+            inputMode="email"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="Mobile number or email address"
+            value={form.identifier}
+            onChange={(e) => update("identifier")(e.target.value)}
+            error={errors.identifier}
           />
-        ) : null}
+        ) : (
+          <>
+            <TextField
+              label="Mobile number"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              placeholder="0241234567 or +233241234567"
+              value={form.phone}
+              onChange={(e) => update("phone")(e.target.value)}
+              error={errors.phone}
+              hint="Start with + or 0. You can sign in with it."
+            />
+            <TextField
+              label="Email (optional)"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={form.email}
+              onChange={(e) => update("email")(e.target.value)}
+              error={errors.email}
+              hint="Add one to get a reset code if you forget your password."
+            />
+          </>
+        )}
 
         <PasswordField
           label="Password"
@@ -255,7 +276,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
           </div>
         )}
 
-        <SubmitButton type="submit" busy={busy}>
+        <SubmitButton type="submit" busy={busy} className={isLogin ? "!rounded-full !py-3.5" : ""}>
           {busy ? (isLogin ? "Signing in…" : "Creating account…") : isLogin ? "Sign in" : "Register"}
         </SubmitButton>
 
@@ -265,6 +286,11 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
             {showGoogle ? <GoogleButton onClick={() => startSocial("google")} busy={socialBusy !== null || busy} /> : null}
             {showFacebook ? <FacebookButton onClick={() => startSocial("facebook")} busy={socialBusy !== null || busy} /> : null}
           </div>
+        ) : null}
+        {isLogin ? (
+          <Link to={`/register${next ? `?next=${encodeURIComponent(next)}` : ""}`} className="flex w-full items-center justify-center rounded-full border border-pink px-4 py-3 t-body font-semibold text-pink transition hover:bg-pink-soft">
+            Create an account
+          </Link>
         ) : null}
       </form>
     </AuthLayout>

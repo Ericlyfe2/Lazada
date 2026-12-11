@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { uniquePhone } from "./phone";
 
 const PASSWORD = "Passw0rd!23";
 const NEW_PASSWORD = "Lazaada-Shop-2026";
@@ -7,6 +8,7 @@ async function register(page: Page, email: string, password = PASSWORD) {
   await page.goto("/register");
   await page.getByLabel("First name").fill("Ama");
   await page.getByLabel("Last name").fill("Mensah");
+  await page.getByLabel("Mobile number").fill(uniquePhone());
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByLabel("Confirm password").fill(password);
@@ -124,6 +126,7 @@ test("protected pages bounce guests to sign in and return them afterwards", asyn
 
   await page.getByLabel("First name").fill("Kojo");
   await page.getByLabel("Last name").fill("Boateng");
+  await page.getByLabel("Mobile number").fill(uniquePhone());
   await page.getByLabel("Email").fill(`next-${Date.now()}@lazaada.test`);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByLabel("Confirm password").fill(PASSWORD);
@@ -150,9 +153,125 @@ test("the sign-up form validates names, password strength and terms before calli
   await page.getByRole("button", { name: "Register" }).click();
   await expect(page.getByText("First name is required.")).toBeVisible();
   await expect(page.getByText("Last name is required.")).toBeVisible();
-  await expect(page.getByText("Enter a valid email address.")).toBeVisible();
+  await expect(page.getByText("Enter your mobile number.")).toBeVisible();
   await expect(page.getByText("Please accept the Terms and Privacy Policy.")).toBeVisible();
 
   await page.getByLabel("Password", { exact: true }).fill("short");
   await expect(page.getByTestId("password-strength")).toContainText("Too short");
+});
+
+/** Signs out and waits until the page really is signed out (the cookie is cleared by a request that a fast reload would cut off). */
+async function signOut(page: Page) {
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+}
+
+test("an account can be made with a mobile number alone, and signs in with it written either way", async ({ page }) => {
+  const digits = uniquePhone();
+  const consoleErrors: string[] = [];
+  page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
+  await page.goto("/register");
+  await page.getByLabel("First name").fill("Esi");
+  await page.getByLabel("Last name").fill("Owusu");
+  await page.getByLabel("Mobile number").fill(digits);
+  await expect(page.getByLabel("Email (optional)")).toHaveValue("");
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("Confirm password").fill(PASSWORD);
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Register" }).click();
+  await expect(page).toHaveURL(/\/account/);
+  await expect(page.getByRole("heading", { name: "Esi Owusu" })).toBeVisible();
+
+  await signOut(page);
+  for (const written of [digits, `+233${digits.slice(1)}`, `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`]) {
+    await page.goto("/login");
+    await page.getByLabel("Mobile number or email address").fill(written);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page).toHaveURL(/\/account/);
+    await expect(page.getByRole("heading", { name: "Esi Owusu" })).toBeVisible();
+    await signOut(page);
+  }
+  expect(consoleErrors.filter((e) => !/401|Failed to load resource/.test(e))).toEqual([]);
+});
+
+test("a wrong password for a number is refused with the same message as an email", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Mobile number or email address").fill("0200000009");
+  await page.getByLabel("Password", { exact: true }).fill("NotThePassword1!");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("alert")).toContainText("Mobile number or password is incorrect.");
+});
+
+test("the sign-in box checks what was typed before calling anything", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByText("Enter your mobile number or email address.")).toBeVisible();
+  await page.getByLabel("Mobile number or email address").fill("241234567");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByText("Start your number with + or 0.")).toBeVisible();
+  await page.getByLabel("Mobile number or email address").fill("not-an@email");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByText("Enter a valid email address.")).toBeVisible();
+});
+
+test("sign-up refuses a number that starts with neither + nor 0, and a number that is already taken", async ({ page }) => {
+  const digits = uniquePhone();
+  await register(page, `taken-${Date.now()}@lazaada.test`);
+  await expect(page).toHaveURL(/\/account/);
+  await signOut(page);
+
+  await page.goto("/register");
+  await page.getByLabel("First name").fill("Yaw");
+  await page.getByLabel("Last name").fill("Asare");
+  await page.getByLabel("Mobile number").fill("241234567");
+  await page.getByRole("button", { name: "Register" }).click();
+  await expect(page.getByText("Start your number with + or 0.")).toBeVisible();
+
+  // a number saved on the first account's profile cannot be used to make a second one
+  await page.goto("/register");
+  await page.getByLabel("First name").fill("Yaw");
+  await page.getByLabel("Last name").fill("Asare");
+  await page.getByLabel("Mobile number").fill(digits);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("Confirm password").fill(PASSWORD);
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Register" }).click();
+  await expect(page).toHaveURL(/\/account/);
+  await signOut(page);
+  await page.goto("/register");
+  await page.getByLabel("First name").fill("Kwesi");
+  await page.getByLabel("Last name").fill("Asare");
+  await page.getByLabel("Mobile number").fill(digits);
+  await page.getByLabel("Email (optional)").fill(`dup-${Date.now()}@lazaada.test`);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("Confirm password").fill(PASSWORD);
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Register" }).click();
+  await expect(page.getByRole("alert")).toContainText("already has an account");
+  await expect(page).toHaveURL(/\/register/);
+});
+
+test("an account made with an email can later sign in with its mobile number", async ({ page }) => {
+  const email = `both-${Date.now()}@lazaada.test`;
+  const digits = uniquePhone();
+  await page.goto("/register");
+  await page.getByLabel("First name").fill("Nana");
+  await page.getByLabel("Last name").fill("Addo");
+  await page.getByLabel("Mobile number").fill(`+233${digits.slice(1)}`);
+  await page.getByLabel("Email (optional)").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("Confirm password").fill(PASSWORD);
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Register" }).click();
+  await expect(page).toHaveURL(/\/account/);
+  await expect(page.getByText(email).first()).toBeVisible();
+  await signOut(page);
+
+  await page.goto("/login");
+  await page.getByLabel("Mobile number or email address").fill(digits);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/account/);
+  await expect(page.getByText(email).first()).toBeVisible();
 });

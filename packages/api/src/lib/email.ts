@@ -1,3 +1,4 @@
+import { isPlaceholderEmail } from "@lazaada/shared";
 import { env } from "../config/env.js";
 
 /**
@@ -6,6 +7,7 @@ import { env } from "../config/env.js";
  * it is a silent no-op, and it never blocks or fails a sign-up.
  */
 export async function sendWelcomeEmail(to: string, name: string | null): Promise<void> {
+  if (isPlaceholderEmail(to)) return;
   const key = env.RESEND_API_KEY;
   const from = env.EMAIL_FROM;
   if (!key || !from) return;
@@ -60,6 +62,7 @@ const escapeHtml = (v: string): string => v.replace(/&/g, "&amp;").replace(/</g,
  * responsible for sending it once (see `notifyPaymentConfirmed`).
  */
 export async function sendPaymentConfirmationEmail(input: { to: string; orderNumber: string; amount: string; methodLabel: string; orderId: string }): Promise<void> {
+  if (isPlaceholderEmail(input.to)) return;
   const key = env.RESEND_API_KEY;
   const from = env.EMAIL_FROM;
   if (!key || !from) return;

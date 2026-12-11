@@ -49,7 +49,7 @@ export function ProfileSection() {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="t-title">{fullName(user)}</h2>
-          <p className="t-meta text-ink-600">{user.email}</p>
+          {user.email ? <p className="t-meta text-ink-600">{user.email}</p> : null}
           <p className="t-meta text-ink-600">{user.phone || "No phone number saved"}</p>
         </div>
         {!editing ? (
@@ -87,9 +87,9 @@ export function ProfileSection() {
             autoComplete="tel"
             value={form.phone}
             onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
-            hint="Used for delivery updates only."
+            hint="Starts with + or 0. You can sign in with it."
           />
-          <TextField label="Email" value={user.email} readOnly disabled hint="Contact support to change your email." />
+          {user.email ? <TextField label="Email" value={user.email} readOnly disabled hint="Contact support to change your email." /> : null}
           <div className="flex gap-2">
             <button
               type="submit"

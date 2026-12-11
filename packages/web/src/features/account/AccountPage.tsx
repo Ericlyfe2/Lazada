@@ -46,7 +46,7 @@ export function AccountPage() {
         {user ? (
           <div>
             <p className="t-title">{fullName(user)}</p>
-            <p className="t-meta text-ink-600">{user.email}</p>
+            <p className="t-meta text-ink-600">{user.email || user.phone}</p>
             <button type="button" onClick={() => void logout()} className="t-meta mt-1 text-pink underline">Sign out</button>
           </div>
         ) : (

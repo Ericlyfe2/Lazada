@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { MePayload } from "@lazaada/shared";
+import { looksLikeEmail, normalizePhone, type MePayload } from "@lazaada/shared";
 import { api, ApiError, setSignedIn } from "../lib/api";
 import { authClient } from "../lib/auth";
 import { splitName } from "../lib/authFlow";
@@ -9,14 +9,16 @@ import { PASSWORD_MIN_LENGTH } from "../lib/password";
 export interface RegisterInput {
   firstName: string;
   lastName: string;
-  email: string;
-  phone?: string | undefined;
+  /** Optional: with no email the account is made with the mobile number alone. */
+  email?: string | undefined;
+  /** Required, and always starts with + or 0 (see normalizePhone). */
+  phone: string;
   password: string;
 }
 
 export interface RegisterResult {
   needsVerification: boolean;
-  email: string;
+  email: string; // empty for an account made with a mobile number alone
   user?: MePayload;
 }
 
@@ -51,6 +53,7 @@ interface AuthSdk {
 }
 
 const PENDING_EMAIL = "lazaada.pendingVerificationEmail";
+const PENDING_PHONE = "lazaada.pendingVerificationPhone";
 
 const sdk = async (): Promise<AuthSdk> => (await authClient()) as unknown as AuthSdk;
 
@@ -81,7 +84,8 @@ async function attempt<T>(fn: () => Promise<SdkResult<T>>, fallback: string): Pr
 interface AuthState {
   user: MePayload | null;
   ready: boolean;
-  login: (email: string, password: string, rememberMe?: boolean) => Promise<MePayload>;
+  /** `identifier` is an email address or a mobile number. */
+  login: (identifier: string, password: string, rememberMe?: boolean) => Promise<MePayload>;
   register: (input: RegisterInput) => Promise<RegisterResult>;
   verifyEmail: (email: string, otp: string) => Promise<MePayload>;
   resendVerification: (email: string) => Promise<void>;
@@ -183,7 +187,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = useCallback(
-    async (email: string, password: string, rememberMe = false): Promise<MePayload> => {
+    async (identifier: string, password: string, rememberMe = false): Promise<MePayload> => {
+      if (!looksLikeEmail(identifier)) {
+        const phone = normalizePhone(identifier);
+        if (!phone.ok) throw new Error(phone.message);
+        // the shop checks the number and password itself and sets the sign-in cookie
+        await api("/auth/login/phone", { method: "POST", body: { phone: phone.key, password } });
+        return bootstrap();
+      }
+      const email = identifier.trim();
       try {
         const { error } = await (await sdk()).signIn.email({ email, password, rememberMe });
         if (error) throw error;
@@ -203,7 +215,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const register = useCallback(
     async (input: RegisterInput): Promise<RegisterResult> => {
       if (input.password.length < PASSWORD_MIN_LENGTH) throw new Error(`Use at least ${PASSWORD_MIN_LENGTH} characters.`);
-      const email = input.email.trim().toLowerCase();
+      const phone = normalizePhone(input.phone);
+      if (!phone.ok) throw new Error(phone.message);
+      const email = (input.email ?? "").trim().toLowerCase();
+      if (!email) {
+        await api("/auth/signup/phone", { method: "POST", body: { firstName: input.firstName.trim(), lastName: input.lastName.trim(), phone: phone.key, password: input.password } });
+        const user = await bootstrap();
+        return { needsVerification: false, email: "", user };
+      }
+      await api("/auth/phone/check", { method: "POST", body: { phone: phone.key } }); // refuses a number that is taken, before any email account exists
       const data = await attempt(
         () =>
           sdk().then((s) =>
@@ -219,12 +239,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!data?.token) {
         // Verification is required: Neon has emailed a code, but has not opened a session.
         localStorage.setItem(PENDING_EMAIL, email);
+        localStorage.setItem(PENDING_PHONE, phone.key); // saved once the email is verified and there is a session
         return { needsVerification: true, email };
       }
 
       const me = await bootstrap();
-      const saved = await saveProfile({ firstName: input.firstName.trim(), lastName: input.lastName.trim(), phone: input.phone ?? "" }).catch(() => me);
+      const saved = await saveProfile({ firstName: input.firstName.trim(), lastName: input.lastName.trim(), phone: phone.key }).catch(() => me);
       localStorage.removeItem(PENDING_EMAIL);
+      localStorage.removeItem(PENDING_PHONE);
       return { needsVerification: false, email, user: saved };
     },
     [bootstrap, saveProfile],
@@ -236,11 +258,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         () => sdk().then((s) => s.emailOtp.verifyEmail({ email: email.trim().toLowerCase(), otp: otp.trim() })),
         "That code is invalid or has expired.",
       );
-      const me = await bootstrap();
+      const me = await fillProviderName(await bootstrap());
       localStorage.removeItem(PENDING_EMAIL);
-      return fillProviderName(me);
+      const phone = localStorage.getItem(PENDING_PHONE);
+      localStorage.removeItem(PENDING_PHONE);
+      if (phone && !me.phone && me.firstName) return saveProfile({ firstName: me.firstName, lastName: me.lastName ?? me.firstName, phone }).catch(() => me);
+      return me;
     },
-    [bootstrap, fillProviderName],
+    [bootstrap, fillProviderName, saveProfile],
   );
 
   const resendVerification = useCallback(async (email: string): Promise<void> => {

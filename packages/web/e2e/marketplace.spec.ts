@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { uniquePhone } from "./phone";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
 const stamp = Date.now();
@@ -9,6 +10,7 @@ async function newUser(browser: Browser, who: string): Promise<Page> {
   await page.goto("/register");
   await page.getByLabel("First name").fill(who[0]!.toUpperCase() + who.slice(1));
   await page.getByLabel("Last name").fill("Shopper");
+  await page.getByLabel("Mobile number").fill(uniquePhone());
   await page.getByLabel("Email").fill(email(who));
   await page.getByLabel("Password", { exact: true }).fill("Passw0rd!23");
   await page.getByLabel("Confirm password").fill("Passw0rd!23");

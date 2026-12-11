@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { uniquePhone } from "./phone";
 
 test("guest adds to cart, registers, and checks out in USD with a visible GHS settlement line", async ({ page }) => {
   const email = `e2e-${Date.now()}@lazaada.test`;
@@ -18,6 +19,7 @@ test("guest adds to cart, registers, and checks out in USD with a visible GHS se
   await page.goto("/register?next=/checkout");
   await page.getByLabel("First name").fill("Ama");
   await page.getByLabel("Last name").fill("Mensah");
+  await page.getByLabel("Mobile number").fill(uniquePhone());
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill("Passw0rd!23");
   await page.getByLabel("Confirm password").fill("Passw0rd!23");

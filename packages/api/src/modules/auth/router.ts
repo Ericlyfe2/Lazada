@@ -1,15 +1,18 @@
 import { Router } from "express";
-import { preferencesSchema, isCurrencyCode, profileSchema, DEFAULT_DISPLAY_CURRENCY, type AdminRole, type MePayload } from "@lazaada/shared";
+import { Prisma } from "@prisma/client";
+import { isPlaceholderEmail, normalizePhone, preferencesSchema, isCurrencyCode, profileSchema, DEFAULT_DISPLAY_CURRENCY, type AdminRole, type MePayload } from "@lazaada/shared";
 import { env, facebookConfigured } from "../../config/env.js";
 import { prisma } from "../../db/prisma.js";
 import { AppError, parse, requireUser } from "../../lib/errors.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
 import { mergeGuestCart } from "../cart/service.js";
 import { clearSession } from "./session.js";
+import { phoneAuthRouter } from "./phone.js";
 
 // Sign-up, sign-in, verification and password reset happen in Neon Auth; these routes cover
 // the shop's side of an account: its profile, display currency and guest-cart merge.
 export const authRouter = Router();
+authRouter.use(phoneAuthRouter);
 
 type MeRow = {
   id: string;
@@ -25,7 +28,7 @@ type MeRow = {
 function me(u: MeRow): MePayload {
   return {
     id: u.id,
-    email: u.email,
+    email: isPlaceholderEmail(u.email) ? "" : u.email,
     firstName: u.firstName,
     lastName: u.lastName,
     phone: u.phone,
@@ -75,13 +78,19 @@ authRouter.patch("/me/preferences", rateLimit(60, 60_000), async (req, res) => {
 /** Names and phone live in our database; Neon Auth keeps the credential fields. */
 authRouter.patch("/auth/profile", rateLimit(30, 60_000), async (req, res) => {
   const profile = parse(profileSchema, req.body);
-  const user = await prisma.user.update({
-    where: { id: requireUser(req) },
-    data: {
-      firstName: profile.firstName,
-      lastName: profile.lastName,
-      phone: profile.phone ? profile.phone : null,
-    },
-  });
-  res.json(me(user));
+  const id = requireUser(req);
+  const phone = profile.phone ? normalizePhone(profile.phone) : null;
+  const current = await prisma.user.findUnique({ where: { id }, select: { email: true } });
+  // A phone-only account signs in with its number, so the number cannot be removed.
+  if (!phone && current && isPlaceholderEmail(current.email)) throw new AppError(400, "PHONE_REQUIRED", "This account signs in with its mobile number, so it cannot be removed.");
+  try {
+    const user = await prisma.user.update({
+      where: { id },
+      data: { firstName: profile.firstName, lastName: profile.lastName, phone: phone?.ok ? phone.key : null, phoneKey: phone?.ok ? phone.key : null },
+    });
+    res.json(me(user));
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") throw new AppError(409, "PHONE_TAKEN", "That mobile number belongs to another account.");
+    throw err;
+  }
 });
