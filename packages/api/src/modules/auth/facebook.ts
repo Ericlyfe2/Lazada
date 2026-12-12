@@ -157,8 +157,10 @@ facebookRouter.get("/auth/facebook/callback", async (req: Request, res: Response
       }
     }
     if (!user) return backToLogin(res, "failed");
+    // A suspended, disabled or deleted account does not get a session.
+    if (user.deletedAt || user.status !== "ACTIVE") return backToLogin(res, "failed");
 
-    await issueSession(res, user.id);
+    await issueSession(res, user.id, user.sessionVersion);
     if (created) void sendWelcomeEmail(user.email, [user.firstName, user.lastName].filter(Boolean).join(" ") || null);
     const suffix = next ? `?next=${encodeURIComponent(next)}` : "";
     return res.redirect(303, `${webOrigin()}/auth/callback${suffix}`);

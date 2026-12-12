@@ -41,6 +41,7 @@ export const ADMIN_PERMISSIONS = [
   "payouts:view",
   "payouts:manage",
   "customers:view",
+  "customers:manage",
   "settings:manage",
   "admins:manage",
   "activity:view",

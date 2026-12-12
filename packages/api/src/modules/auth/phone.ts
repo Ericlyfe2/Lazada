@@ -58,9 +58,9 @@ phoneAuthRouter.post("/auth/signup/phone", rateLimit(10, 60_000), async (req, re
   try {
     const user = await prisma.user.create({
       data: { email: placeholderEmail(b.phone), phone: b.phone, phoneKey: b.phone, passwordHash: await hashPassword(b.password), firstName: b.firstName, lastName: b.lastName },
-      select: { id: true },
+      select: { id: true, sessionVersion: true },
     });
-    await issueSession(res, user.id);
+    await issueSession(res, user.id, user.sessionVersion);
     await mergeGuestCart(req, res, user.id);
     res.status(201).json({ ok: true });
   } catch (err) {
@@ -71,9 +71,12 @@ phoneAuthRouter.post("/auth/signup/phone", rateLimit(10, 60_000), async (req, re
 
 phoneAuthRouter.post("/auth/login/phone", rateLimit(10, 60_000), async (req, res) => {
   const b = parse(z.object({ phone: phoneField, password: z.string().min(1).max(200) }).strict(), req.body);
-  const user = await prisma.user.findUnique({ where: { phoneKey: b.phone }, select: { id: true, email: true, authId: true, passwordHash: true } });
+  const user = await prisma.user.findUnique({
+    where: { phoneKey: b.phone },
+    select: { id: true, email: true, authId: true, passwordHash: true, status: true, deletedAt: true, sessionVersion: true },
+  });
   const wrong = new AppError(401, "INVALID_LOGIN", "Mobile number or password is incorrect.");
-  if (!user) {
+  if (!user || user.deletedAt || user.status !== "ACTIVE") {
     await verifyPassword(b.password, null);
     throw wrong;
   }
@@ -88,6 +91,6 @@ phoneAuthRouter.post("/auth/login/phone", rateLimit(10, 60_000), async (req, res
     await verifyPassword(b.password, null);
     throw wrong;
   }
-  await issueSession(res, user.id);
+  await issueSession(res, user.id, user.sessionVersion);
   res.json({ ok: true });
 });

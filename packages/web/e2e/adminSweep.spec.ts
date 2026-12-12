@@ -13,7 +13,7 @@ const SECTIONS: [path: string, label: string, needs: AdminPermission][] = [
   ["overview", "Overview", "overview:view"], ["activity", "Activity", "activity:view"], ["sellers", "Sellers", "shops:view"],
   ["products", "Products", "products:view"], ["categories", "Categories", "products:view"], ["orders", "Orders", "orders:view"],
   ["payments", "Payments", "payments:view"], ["finance", "Finance", "finance:view"], ["payouts", "Payouts", "payouts:view"],
-  ["fx", "FX rates", "finance:view"], ["users", "Accounts", "customers:view"],
+  ["fx", "FX rates", "finance:view"], ["users", "User Management & Security", "customers:view"],
 ];
 
 async function account(email: string): Promise<{ id: string; token: string }> {

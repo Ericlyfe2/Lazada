@@ -1,6 +1,7 @@
 import { Router } from "express";
+import { z } from "zod";
 import { OrderStatus, type Prisma } from "@prisma/client";
-import { can, decimalToMinor, type AdminRole, adminListQuerySchema, adminUserPatchSchema, paymentPatchSchema, payoutCreateSchema, refundCreateSchema, commissionSchema, shopCommissionSchema, shipmentPatchSchema, type AdminActivityEntry, type AdminOrder, type AdminOverview, type AdminUser } from "@lazaada/shared";
+import { can, decimalToMinor, type AdminRole, adminListQuerySchema, paymentPatchSchema, payoutCreateSchema, refundCreateSchema, commissionSchema, shopCommissionSchema, shipmentPatchSchema, type AdminActivityEntry, type AdminOrder, type AdminOverview } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { bumpFeedVersion } from "../../db/redis.js";
 import { AppError, param, parse, requireUser } from "../../lib/errors.js";
@@ -120,43 +121,6 @@ operationsRouter.patch("/orders/:id/payment", requirePermission("payments:manage
   res.json(await loadOrder(orderId));
 });
 
-const userInclude = { shop: { select: { name: true } }, _count: { select: { orders: true } } } as const;
-const toAdminUser = (u: Prisma.UserGetPayload<{ include: typeof userInclude }>): AdminUser => ({
-  id: u.id, email: u.email, isAdmin: u.isAdmin, adminRole: u.adminRole, shop: u.shop?.name ?? null, orders: u._count.orders, createdAt: u.createdAt.toISOString(),
-});
-
-operationsRouter.get("/users", requirePermission("customers:view"), async (req, res) => {
-  const { q, page, take = 25 } = parse(adminListQuerySchema, req.query);
-  const where: Prisma.UserWhereInput = q ? { email: { contains: q, mode: "insensitive" } } : {};
-  const [total, rows] = await Promise.all([
-    prisma.user.count({ where }),
-    prisma.user.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "asc" }], skip: (page - 1) * take, take, include: userInclude }),
-  ]);
-  res.json({ items: rows.map(toAdminUser), total, page, take });
-});
-
-operationsRouter.patch("/users/:id", requirePermission("admins:manage"), async (req, res) => {
-  const b = parse(adminUserPatchSchema, req.body);
-  const id = param(req, "id");
-  // keeps at least the acting admin, so the shop cannot lock itself out
-  if (id === requireUser(req)) throw new AppError(409, "OWN_ROLE", "You cannot change your own role");
-  const target = await prisma.user.findUnique({ where: { id }, select: { isAdmin: true, adminRole: true } });
-  if (!target) throw new AppError(404, "USER_NOT_FOUND", "User not found");
-  const isAdmin = b.isAdmin ?? target.isAdmin;
-  // turning access off drops the old role with it
-  const role = b.role !== undefined ? b.role : isAdmin ? target.adminRole : null;
-  if (isAdmin && !role) throw new AppError(400, "VALIDATION_ERROR", "Choose a role for an admin");
-  if (!isAdmin && role) throw new AppError(400, "VALIDATION_ERROR", "Turn admin access off instead of keeping a role");
-  // Only a super admin reaches this point, and nobody may change their own role, so at least one
-  // super admin always remains to grant roles.
-  const updated = await prisma.user.update({
-    where: { id },
-    data: { isAdmin, adminRole: isAdmin ? role : null },
-    include: userInclude,
-  });
-  res.json(toAdminUser(updated));
-});
-
 operationsRouter.post("/orders/:id/refunds", requirePermission("payments:manage"), async (req, res) => {
   const b = parse(refundCreateSchema, req.body);
   const orderId = param(req, "id");
@@ -164,8 +128,10 @@ operationsRouter.post("/orders/:id/refunds", requirePermission("payments:manage"
   res.status(201).json(await loadOrder(orderId));
 });
 
-operationsRouter.get("/activity", requirePermission("activity:view"), async (_req, res) => {
-  res.json({ items: await activity(200) });
+// `?entity=users` narrows the trail to user-management actions (status, sessions, resets, deletes, roles).
+operationsRouter.get("/activity", requirePermission("activity:view"), async (req, res) => {
+  const { entity } = parse(z.object({ entity: z.enum(["users"]).optional() }), req.query);
+  res.json({ items: await activity(200, entity ? { entityType: entity } : {}) });
 });
 
 operationsRouter.get("/payouts", requirePermission("payouts:view"), async (_req, res) => {

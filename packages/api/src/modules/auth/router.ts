@@ -1,6 +1,7 @@
 import { Router } from "express";
+import { z } from "zod";
 import { Prisma } from "@prisma/client";
-import { isPlaceholderEmail, normalizePhone, preferencesSchema, isCurrencyCode, profileSchema, DEFAULT_DISPLAY_CURRENCY, type AdminRole, type MePayload } from "@lazaada/shared";
+import { isPlaceholderEmail, normalizePhone, preferencesSchema, isCurrencyCode, profileSchema, DEFAULT_DISPLAY_CURRENCY, passwordProblem, type AdminRole, type MePayload } from "@lazaada/shared";
 import { env, facebookConfigured } from "../../config/env.js";
 import { prisma } from "../../db/prisma.js";
 import { AppError, parse, requireUser } from "../../lib/errors.js";
@@ -93,4 +94,23 @@ authRouter.patch("/auth/profile", rateLimit(30, 60_000), async (req, res) => {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") throw new AppError(409, "PHONE_TAKEN", "That mobile number belongs to another account.");
     throw err;
   }
+});
+
+
+// Admin-issued password reset link (single-use token). Public endpoint but generic errors.
+authRouter.get("/auth/password-reset/confirm", rateLimit(20, 60_000), async (req, res) => {
+  const token = typeof req.query.token === "string" ? req.query.token : "";
+  if (!token) return res.json({ valid: false });
+  const { getPasswordResetTokenState } = await import("../admin/userManagement.js");
+  res.json(await getPasswordResetTokenState(token));
+});
+
+authRouter.post("/auth/password-reset/confirm", rateLimit(10, 60_000), async (req, res) => {
+  const body = parse(z.object({ token: z.string().min(10).max(500), password: z.string().min(1).max(200) }).strict(), req.body);
+  const problem = passwordProblem(body.password);
+  if (problem) throw new AppError(400, "WEAK_PASSWORD", problem);
+  const { consumePasswordResetToken } = await import("../admin/userManagement.js");
+  const { hashPassword } = await import("../../lib/passwordHash.js");
+  await consumePasswordResetToken(body.token, await hashPassword(body.password));
+  res.json({ ok: true });
 });

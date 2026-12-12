@@ -12,7 +12,7 @@ const GROUPS: [title: string, sections: Section[]][] = [
   ["Marketplace", [["sellers", "Sellers", "shops:view"], ["products", "Products", "products:view"], ["categories", "Categories", "products:view"]]],
   ["Sales", [["orders", "Orders", "orders:view"]]],
   ["Money", [["payments", "Payments", "payments:view"], ["finance", "Finance", "finance:view"], ["payouts", "Payouts", "payouts:view"], ["fx", "FX rates", "finance:view"]]],
-  ["People", [["users", "Accounts", "customers:view"]]],
+  ["People", [["users", "User Management & Security", "customers:view"]]],
   ["Sourcing", [
     ["sourcing", "Sourcing overview", "sourcing:view"], ["sourcing/suppliers", "Suppliers", "sourcing:view"], ["sourcing/catalogue", "Catalogue and imports", "sourcing:view"],
     ["sourcing/review", "Mapping and duplicates", "sourcing:view"], ["sourcing/pricing", "Pricing and rates", "sourcing:view"], ["sourcing/stock", "Stock sync", "sourcing:view"],

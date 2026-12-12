@@ -94,32 +94,50 @@ enum AdminRole {
   MARKETING_MANAGER
 }
 
-model User {
-  id              String           @id @default(uuid())
-  email           String           @unique
-  authId          String?          @unique @map("auth_id") // Neon Auth user id
-  facebookId      String?          @unique @map("facebook_id") // Facebook Login user id (verified server-side)
-  passwordHash    String?          @map("password_hash") // unused since Neon Auth; drop later
-  firstName       String?          @map("first_name")
-  lastName        String?          @map("last_name")
-  phone           String?          @map("phone")
-  /// the number written one way (+233…); sign-in by phone looks it up here
-  phoneKey        String?          @unique @map("phone_key")
-  displayCurrency Currency         @default(GHS) @map("display_currency")
-  locale          String           @default("en-GH")
-  isAdmin         Boolean          @default(false) @map("is_admin")
-  adminRole       AdminRole?       @map("admin_role")
-  createdAt       DateTime         @default(now()) @map("created_at")
-  lastLoginAt     DateTime?        @map("last_login_at")
-  carts           Cart[]
-  addresses       Address[]
-  orders          Order[]
-  reviews         Review[]
-  wishlist        WishlistItem[]
-  refreshTokens   RefreshToken[]
-  shop            Seller?
-  paymentAttempts PaymentAttempt[]
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DISABLED
+}
 
+model User {
+  id                 String               @id @default(uuid())
+  email              String               @unique
+  authId             String?              @unique @map("auth_id") // Neon Auth user id
+  facebookId         String?              @unique @map("facebook_id") // Facebook Login user id (verified server-side)
+  passwordHash       String?              @map("password_hash") // used by phone-auth accounts
+  firstName          String?              @map("first_name")
+  lastName           String?              @map("last_name")
+  phone              String?              @map("phone")
+  /// the number written one way (+233…); sign-in by phone looks it up here
+  phoneKey           String?              @unique @map("phone_key")
+  displayCurrency    Currency             @default(GHS) @map("display_currency")
+  locale             String               @default("en-GH")
+  isAdmin            Boolean              @default(false) @map("is_admin")
+  adminRole          AdminRole?           @map("admin_role")
+  status             UserStatus           @default(ACTIVE)
+  statusReason       String?              @map("status_reason")
+  statusUpdatedAt    DateTime?            @map("status_updated_at")
+  statusUpdatedBy    String?              @map("status_updated_by")
+  deletedAt          DateTime?            @map("deleted_at")
+  deletedBy          String?              @map("deleted_by")
+  sessionVersion     Int                  @default(0) @map("session_version")
+  passwordChangedAt  DateTime?            @map("password_changed_at")
+  mustChangePassword Boolean              @default(false) @map("must_change_password")
+  createdAt          DateTime             @default(now()) @map("created_at")
+  lastLoginAt        DateTime?            @map("last_login_at")
+  carts              Cart[]
+  addresses          Address[]
+  orders             Order[]
+  reviews            Review[]
+  wishlist           WishlistItem[]
+  refreshTokens      RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+  shop               Seller?
+  paymentAttempts    PaymentAttempt[]
+
+  @@index([status])
+  @@index([deletedAt])
   @@map("users")
 }
 
@@ -133,6 +151,25 @@ model RefreshToken {
 
   @@index([userId])
   @@map("refresh_tokens")
+}
+
+// Admin-initiated password recovery. Only a hash of the token is stored; raw token is shown once to the server for email delivery.
+model PasswordResetToken {
+  id             String    @id @default(uuid())
+  userId         String    @map("user_id")
+  tokenHash      String    @unique @map("token_hash")
+  expiresAt      DateTime  @map("expires_at")
+  usedAt         DateTime? @map("used_at")
+  invalidatedAt  DateTime? @map("invalidated_at")
+  requestedBy    String    @map("requested_by")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  deliveryStatus String    @default("PENDING") @map("delivery_status")
+  deliveryError  String?   @map("delivery_error")
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
 }
 
 model Seller {

@@ -323,7 +323,59 @@ export interface AdminPaymentEvent {
   at: string;
 }
 export interface AdminPaymentDetail { payment: AdminPayment; events: AdminPaymentEvent[] }
-export interface AdminUser { id: string; email: string; isAdmin: boolean; adminRole: AdminRole | null; shop: string | null; orders: number; createdAt: string }
+export type UserAccountStatus = "ACTIVE" | "SUSPENDED" | "DISABLED";
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  firstName: string | null;
+  lastName: string | null;
+  phone: string | null;
+  isAdmin: boolean;
+  adminRole: AdminRole | null;
+  status: UserAccountStatus;
+  deletedAt: string | null;
+  shop: string | null;
+  orders: number;
+  createdAt: string;
+  lastLoginAt: string | null;
+  authProvider: "email" | "phone" | "facebook" | "unknown";
+}
+
+export interface AdminUserDetail extends AdminUser {
+  locale: string;
+  displayCurrency: string;
+  statusReason: string | null;
+  statusUpdatedAt: string | null;
+  statusUpdatedBy: string | null;
+  mustChangePassword: boolean;
+  passwordChangedAt: string | null;
+  sessionVersion: number;
+  hasPassword: boolean;
+  hasGoogleAuth: boolean;
+  hasFacebookAuth: boolean;
+  hasPhoneAuth: boolean;
+  emailVerifiedHint: "verified_or_sso" | "phone_only" | "unknown";
+  reset: {
+    lastRequestedAt: string | null;
+    lastRequestedBy: string | null;
+    lastDeliveryStatus: string | null;
+    lastUsedAt: string | null;
+    hasActiveToken: boolean;
+    activeTokenExpiresAt: string | null;
+  };
+  recentSecurityActions: AdminActivityEntry[];
+}
+
+export interface AdminUserStats {
+  total: number;
+  active: number;
+  suspended: number;
+  disabled: number;
+  deleted: number;
+  admins: number;
+  newThisWeek: number;
+}
 export interface AdminOverview {
   orders: Record<string, number>;
   pendingSellers: number;

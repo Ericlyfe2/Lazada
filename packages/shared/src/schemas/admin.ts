@@ -119,7 +119,7 @@ export const adminPaymentQuerySchema = z
   .refine((v) => !v.from || !v.to || v.from <= v.to, { message: "The start date must be before the end date", path: ["from"] });
 
 /** Changing staff access: either turn it off, or give a role. A role without access is refused. */
-export const adminUserPatchSchema = z
+export const adminUserRolePatchSchema = z
   .object({
     isAdmin: z.boolean().optional(),
     role: z.enum(ADMIN_ROLES).nullable().optional(),
@@ -127,6 +127,42 @@ export const adminUserPatchSchema = z
   .refine((v) => v.isAdmin !== undefined || v.role !== undefined, { message: "Send isAdmin or role" })
   .refine((v) => v.isAdmin !== true || v.role !== undefined, { message: "Choose a role for an admin", path: ["role"] })
   .refine((v) => v.isAdmin !== false || v.role === undefined, { message: "Turn access off instead of setting a role", path: ["isAdmin"] });
+// Back-compat alias for existing code/tests.
+export const adminUserPatchSchema = adminUserRolePatchSchema;
+
+export const adminUserProfilePatchSchema = z
+  .object({
+    firstName: z.string().trim().max(60).optional(),
+    lastName: z.string().trim().max(60).optional(),
+    phone: z.string().trim().max(30).optional().or(z.literal("")),
+    locale: z.string().trim().min(2).max(20).optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, { message: "Send at least one field to update" });
+
+export const adminUserStatusPatchSchema = z.object({
+  status: z.enum(["ACTIVE", "SUSPENDED", "DISABLED"]),
+  reason: z.string().trim().max(300).optional(),
+});
+
+export const adminUserDeleteSchema = z.object({
+  reason: z.string().trim().max(300).optional(),
+  confirm: z.literal(true),
+});
+
+export const adminPasswordResetSchema = z.object({
+  reason: z.string().trim().max(300).optional(),
+});
+
+export const adminUsersQuerySchema = z.object({
+  q: z.string().trim().max(100).default(""),
+  status: z.enum(["ACTIVE", "SUSPENDED", "DISABLED"]).optional(),
+  role: z.enum(ADMIN_ROLES).optional(),
+  isAdmin: z.enum(["true", "false"]).optional(),
+  deleted: z.enum(["active", "deleted", "all"]).default("active"),
+  sort: z.enum(["newest", "oldest", "email", "last_login", "orders"]).default("newest"),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  take: z.coerce.number().int().min(1).max(200).default(25),
+});
 
 /** Search and paging for the admin lists. Each route picks its own page size when none is asked for. */
 export const adminListQuerySchema = z.object({

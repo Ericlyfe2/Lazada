@@ -26,6 +26,8 @@ const schema = z.object({
   FACEBOOK_REDIRECT_URI: z.string().url().optional(),
   // Where OAuth returns the browser after this API has set its session cookie.
   WEB_ORIGIN: z.string().url().optional(),
+  // Public app origin used for absolute links in admin-issued emails.
+  APP_ORIGIN: z.string().url().optional(),
   // Optional welcome email (Resend). Verification and reset mail comes from Neon Auth.
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().optional(),

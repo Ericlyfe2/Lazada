@@ -91,3 +91,35 @@ export async function sendPaymentConfirmationEmail(input: { to: string; orderNum
     console.warn("Payment email could not be sent.");
   }
 }
+
+
+/** Admin-initiated password recovery email. Throws when delivery is not configured/possible. */
+export async function sendPasswordResetEmail(to: string, link: string, expiresAt: Date): Promise<void> {
+  if (isPlaceholderEmail(to)) throw new Error('Missing email');
+  const key = env.RESEND_API_KEY;
+  const from = env.EMAIL_FROM;
+  if (!key || !from) throw new Error('Email is not configured');
+  const html = `<!doctype html><html><body style="margin:0;background:#f6f6f7;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1a1a1a">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:24px 12px"><tr><td align="center">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:16px;overflow:hidden">
+    <tr><td style="background:linear-gradient(135deg,#ff5da2,#d5005f);padding:28px 28px 22px;color:#ffffff">
+      <p style="margin:0 0 8px;font-size:12px;letter-spacing:1.6px;text-transform:uppercase;opacity:.9">Lazaada account security</p>
+      <h1 style="margin:0;font-size:28px;line-height:1.2;font-weight:800">Reset your password</h1>
+    </td></tr>
+    <tr><td style="padding:28px">
+      <p style="margin:0 0 14px;font-size:16px;line-height:1.6">An administrator requested a password reset for your Lazaada account.</p>
+      <p style="margin:0 0 20px;font-size:16px;line-height:1.6">Use the secure button below to choose a new password. This single-use link expires at ${expiresAt.toUTCString()}.</p>
+      <p style="margin:0 0 24px"><a href="${link}" style="display:inline-block;background:#e4006a;color:#ffffff;text-decoration:none;padding:14px 22px;border-radius:999px;font-weight:700">Reset password</a></p>
+      <p style="margin:0 0 10px;font-size:13px;line-height:1.6;color:#555">If the button does not work, copy this link:</p>
+      <p style="margin:0;font-size:13px;line-height:1.6;word-break:break-all;color:#555">${link}</p>
+      <p style="margin:20px 0 0;font-size:13px;line-height:1.6;color:#555">If you did not expect this, you can ignore this email.</p>
+    </td></tr>
+  </table></td></tr></table></body></html>`;
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ from, to, subject: 'Reset your Lazaada password', html }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new Error('Email delivery failed');
+}

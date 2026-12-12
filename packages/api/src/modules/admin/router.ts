@@ -29,9 +29,10 @@ import { balance, platformBps, signed } from "../payouts/service.js";
 import { dec } from "../catalog/products.js";
 import { paymentsRouter } from "./payments.js";
 import { sourcingRouter } from "../sourcing/router.js";
+import { userManagementRouter } from "./userManagement.js";
 
 export const adminRouter = Router();
-adminRouter.use(operationsRouter, paymentsRouter, sourcingRouter);
+adminRouter.use(operationsRouter, paymentsRouter, sourcingRouter, userManagementRouter);
 
 /** Maps Prisma "record not found" / FK errors to stable API errors. */
 function notFoundOn(err: unknown, code: string, message: string): never {

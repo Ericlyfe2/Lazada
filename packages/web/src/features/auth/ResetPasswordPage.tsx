@@ -1,16 +1,19 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { AuthLayout } from "./AuthLayout";
 import { FormAlert, SubmitButton } from "./parts";
 import { TextField } from "../../components/ui/TextField";
 import { PasswordField } from "../../components/ui/PasswordField";
 import { useAuth } from "../../providers/AuthProvider";
+import { api } from "../../lib/api";
 import { passwordProblem } from "../../lib/password";
 
 export function ResetPasswordPage() {
   const { resetPassword, requestPasswordReset } = useAuth();
   const navigate = useNavigate();
   const [sp] = useSearchParams();
+  const token = sp.get("token") ?? "";
+  const [tokenState, setTokenState] = useState<"checking" | "valid" | "invalid" | "na">(!token ? "na" : "checking");
   const [email, setEmail] = useState(sp.get("email") ?? "");
   const [otp, setOtp] = useState("");
   const [password, setPassword] = useState("");
@@ -18,6 +21,32 @@ export function ResetPasswordPage() {
   const [error, setError] = useState<string | null>(null);
   const [resent, setResent] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!token) return;
+    let alive = true;
+    void api<{ valid: boolean }>(`/auth/password-reset/confirm?token=${encodeURIComponent(token)}`)
+      .then((r) => { if (alive) setTokenState(r.valid ? "valid" : "invalid"); })
+      .catch(() => { if (alive) setTokenState("invalid"); });
+    return () => { alive = false; };
+  }, [token]);
+
+  const submitToken = async (ev: FormEvent) => {
+    ev.preventDefault();
+    if (busy) return;
+    setError(null);
+    const problem = passwordProblem(password, confirm);
+    if (problem) return setError(problem);
+    setBusy(true);
+    try {
+      await api("/auth/password-reset/confirm", { method: "POST", body: { token, password } });
+      void navigate("/login?reset=1", { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not reset your password.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const submit = async (ev: FormEvent) => {
     ev.preventDefault();
@@ -50,6 +79,28 @@ export function ResetPasswordPage() {
       setError(err instanceof Error ? err.message : "Could not send a new code.");
     }
   };
+
+  if (token) {
+    return (
+      <AuthLayout
+        eyebrow="Password help"
+        title="Choose a new password"
+        subtitle="Set a new password for your account. This secure link can only be used once."
+        footer={<>Remembered it? <Link to="/login" className="font-semibold text-pink">Back to sign in</Link></>}
+      >
+        {tokenState === "checking" ? <FormAlert tone="info">Checking reset link…</FormAlert> : null}
+        {tokenState === "invalid" ? <FormAlert>This reset link is invalid, expired, or has already been used. Ask an admin to send a new one.</FormAlert> : null}
+        {tokenState === "valid" ? (
+          <form onSubmit={(e) => void submitToken(e)} noValidate className="space-y-4">
+            {error ? <FormAlert>{error}</FormAlert> : null}
+            <PasswordField label="New password" autoComplete="new-password" value={password} onChange={setPassword} showStrength hint="At least 10 characters, with upper and lower case and a number." />
+            <PasswordField label="Confirm new password" autoComplete="new-password" value={confirm} onChange={setConfirm} />
+            <SubmitButton type="submit" busy={busy}>{busy ? "Saving…" : "Reset password"}</SubmitButton>
+          </form>
+        ) : null}
+      </AuthLayout>
+    );
+  }
 
   return (
     <AuthLayout
