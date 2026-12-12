@@ -7,7 +7,7 @@ const PRIVATE = ["/admin", "/api/", "/cart", "/checkout", "/account", "/orders",
 const MAX_PRODUCT_URLS = 10_000;
 
 /** The public address crawlers should use: APP_ORIGIN when set, else the address this request came to. */
-function originOf(req: Request): string {
+export function originOf(req: Request): string {
   return (env.APP_ORIGIN ?? `${req.protocol}://${req.get("host") ?? "localhost"}`).replace(/\/$/, "");
 }
 

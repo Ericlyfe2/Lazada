@@ -25,7 +25,7 @@ async function releaseStale(): Promise<number> {
   const candidates = await prisma.payment.findMany({
     where: {
       status: "PENDING",
-      method: { in: ["MTN_MOMO", "TELECEL_CASH", "FLASH"] },
+      method: { in: ["MTN_MOMO", "TELECEL_CASH", "FLASH", "STRIPE"] },
       order: { placedAt: { lt: cutoff } },
       // a customer who tried recently may be trying again, so the newest attempt must also be old
       NOT: { order: { paymentAttempts: { some: { updatedAt: { gte: cutoff } } } } },

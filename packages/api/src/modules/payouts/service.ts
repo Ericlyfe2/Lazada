@@ -14,7 +14,7 @@ export const commissionOn = (itemsMinor: bigint, bps: number = DEFAULT_BPS): big
 
 const include = { order: { include: { payment: true, items: true } } } as const;
 
-const ONLINE_METHODS = new Set<string>(["MTN_MOMO", "TELECEL_CASH", "FLASH"]);
+const ONLINE_METHODS = new Set<string>(["MTN_MOMO", "TELECEL_CASH", "FLASH", "STRIPE"]);
 /** Paid, and for an online method confirmed by the provider. Hand-recorded online payments do not make a shop due. */
 const settled = (p: { status: string; method: string; verified: boolean } | null | undefined): boolean =>
   p?.status === "PAID" && (!ONLINE_METHODS.has(p.method) || p.verified);

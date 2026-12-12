@@ -1,11 +1,13 @@
 import { z } from "zod";
-import { PAYMENT_ATTEMPT_STATUSES, PAYMENT_PROVIDERS } from "../payments.js";
+import { PAYMENT_ATTEMPT_STATUSES, PAYMENT_PROVIDERS, STRIPE_METHODS } from "../payments.js";
 
 /** Starts an online payment attempt. The amount is never supplied by the client. */
 export const paymentInitiateSchema = z.object({
   provider: z.enum(PAYMENT_PROVIDERS),
   // Optional because Flashcoin has no wallet number; the service enforces it for wallets.
   phone: z.string().trim().min(7).max(32).optional(),
+  // Only for Stripe: pay by card, or by stablecoin. Defaults to card.
+  stripeMethod: z.enum(STRIPE_METHODS).optional(),
   // Stable per checkout click. A retry after a timeout reuses it and cannot create a second attempt.
   idempotencyKey: z.string().trim().min(8).max(120),
 });

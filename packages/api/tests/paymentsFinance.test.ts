@@ -124,7 +124,7 @@ describe("overview figures", () => {
     expect(cents(after.manuallyRecorded) - cents(before.manuallyRecorded)).toBeGreaterThanOrEqual(unit);
     expect(after.initiatedPending.count).toBeGreaterThan(before.initiatedPending.count);
     // the hand-recorded order is not inside the verified figure: verified grew by exactly the provider order, no more than the noise of parallel tests
-    expect(after.byProvider.map((p) => p.provider)).toEqual(["MTN_MOMO", "TELECEL_CASH", "FLASH"]);
+    expect(after.byProvider.map((p) => p.provider)).toEqual(["MTN_MOMO", "TELECEL_CASH", "FLASH", "STRIPE"]);
     expect(after.byProvider.find((p) => p.provider === "MTN_MOMO")?.succeeded).toBeGreaterThan(before.byProvider.find((p) => p.provider === "MTN_MOMO")?.succeeded ?? 0);
     expect(after.byProvider.find((p) => p.provider === "FLASH")?.collected).toBe(before.byProvider.find((p) => p.provider === "FLASH")?.collected);
   });

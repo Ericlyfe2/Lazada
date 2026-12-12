@@ -398,7 +398,7 @@ describe("admin payment visibility", () => {
   it("reports exact provider availability and a truthful Flashcoin go/no-go report", async () => {
     const providers = await admin("get", "/admin/payments/providers").expect(200);
     expect(providers.body.live).toBe(true);
-    expect(providers.body.providers.map((p: { provider: string }) => p.provider)).toEqual(["MTN_MOMO", "TELECEL_CASH", "FLASH"]);
+    expect(providers.body.providers.map((p: { provider: string }) => p.provider)).toEqual(["MTN_MOMO", "TELECEL_CASH", "FLASH", "STRIPE"]);
     const mtn = providers.body.providers.find((p: { provider: string }) => p.provider === "MTN_MOMO");
     expect(mtn).toMatchObject({ configured: true, available: true });
     expect(mtn.detail).toMatch(/sandbox/);

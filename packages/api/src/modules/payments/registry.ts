@@ -4,6 +4,7 @@ import { httpFetch } from "./providers/types.js";
 import type { ProviderClient } from "./providers/types.js";
 import { createMtnClient } from "./providers/mtn.js";
 import { createTelecelClient } from "./providers/telecel.js";
+import { createStripeClient } from "./providers/stripe.js";
 import { createFlashClient, flashcoinGate } from "./providers/flash.js";
 import { cachedNodeHealth } from "../flashcoin/service.js";
 
@@ -18,6 +19,7 @@ function clientForWith(provider: PaymentProvider, cfg: PaymentConfig): ProviderC
   if ((provider === "MTN_MOMO" || provider === "TELECEL_CASH") && !cfg.ghsWallets) return null;
   if (provider === "MTN_MOMO") return cfg.mtn.config ? createMtnClient(cfg.mtn.config, httpFetch) : null;
   if (provider === "TELECEL_CASH") return cfg.telecel.config ? createTelecelClient(cfg.telecel.config, httpFetch) : null;
+  if (provider === "STRIPE") return cfg.stripe.config ? createStripeClient(cfg.stripe.config, httpFetch) : null;
   if (provider === "FLASH") {
     const gate = flashcoinGate(cfg.flash.config ?? emptyFlash(cfg), cfg.live, new Date(), cachedNodeHealth());
     return gate.enabled ? createFlashClient() : null;
@@ -58,6 +60,17 @@ function detailFor(provider: PaymentProvider, cfg: PaymentConfig, now: Date): Pr
   if (provider === "TELECEL_CASH") {
     if (!cfg.telecel.config) return off(`Telecel Cash needs an approved aggregator. Missing: ${cfg.telecel.missing.join(", ")}.`);
     return { ...base, configured: true, available: true, detail: "Configured through an approved Telecel Cash aggregator." };
+  }
+
+  if (provider === "STRIPE") {
+    if (!cfg.stripe.config) return off(`Stripe is not configured. Missing: ${cfg.stripe.missing.join(", ")}.`);
+    const mode = cfg.stripe.config.testMode ? "test mode (no real money)" : "live mode";
+    return {
+      ...base,
+      configured: true,
+      available: true,
+      detail: `Stripe is configured in ${mode}. ${cfg.stripe.config.cryptoEnabled ? "Stablecoin (crypto) payments are switched on." : "Stablecoin (crypto) payments are off."}`,
+    };
   }
 
   // Flashcoin: the gate is the source of truth.

@@ -72,6 +72,13 @@ const schema = z.object({
   TELECEL_API_KEY: z.string().optional(),
   TELECEL_API_SECRET: z.string().optional(),
   TELECEL_WEBHOOK_SECRET: z.string().optional(),
+  // Stripe: cards, wallets (Apple Pay / Google Pay) and, once Stripe approves the account, stablecoins (USDC) through
+  // Stripe Checkout. The secret key and the webhook signing secret are both required.
+  STRIPE_SECRET_KEY: z.string().optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  // "true" offers the crypto option. Only turn it on after Stripe has approved Crypto for the account.
+  STRIPE_CRYPTO_ENABLED: z.string().optional(),
+  STRIPE_API_BASE_URL: z.string().url().default("https://api.stripe.com"),
   // Flashcoin (original UTXO network). Never enabled unless the verification gate passes.
   FLASHCOIN_PAYMENTS_ENABLED: z.string().optional(),
   FLASH_API_BASE_URL: z.string().url().optional(),

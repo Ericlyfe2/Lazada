@@ -1,4 +1,5 @@
 import { paymentConfig } from "../payments/config.js";
+import { healthFor } from "../payments/registry.js";
 import { addressFields } from "../../lib/address.js";
 import { Router } from "express";
 import {
@@ -44,6 +45,8 @@ const METHOD_MAP = {
   mtn: { method: "MTN_MOMO", provider: "MTN_MOMO" },
   telecel: { method: "TELECEL_CASH", provider: "TELECEL_CASH" },
   flash: { method: "FLASH", provider: "FLASH" },
+  card: { method: "STRIPE", provider: "STRIPE" },
+  crypto: { method: "STRIPE", provider: "STRIPE" },
 } as const;
 
 /** Renders an order at its FROZEN rate, never today's. */
@@ -141,6 +144,14 @@ ordersRouter.post("/orders", rateLimit(30, 60_000), async (req, res) => {
   // The Ghana mobile-money methods only move cedis. A dollar shop does not take an order on them unless an operator turned them on.
   if (["momo", "mtn", "telecel"].includes(body.paymentMethod) && !paymentConfig().ghsWallets) {
     throw new AppError(400, "PAYMENT_METHOD_UNAVAILABLE", "That payment method is not available. Choose pay on delivery.");
+  }
+
+  // Card and crypto are paid on Stripe's page, so an order is only taken on them while Stripe can really be used.
+  if (body.paymentMethod === "card" || body.paymentMethod === "crypto") {
+    const stripe = paymentConfig().stripe.config;
+    if (!healthFor("STRIPE").available || (body.paymentMethod === "crypto" && !stripe?.cryptoEnabled)) {
+      throw new AppError(400, "PAYMENT_METHOD_UNAVAILABLE", "That payment method is not available. Choose another way to pay.");
+    }
   }
 
   // A remote Postgres adds latency per statement; the default 5s transaction

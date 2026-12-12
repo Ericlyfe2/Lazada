@@ -1,4 +1,4 @@
-import type { PaymentProvider } from "@lazaada/shared";
+import type { PaymentProvider, StripeMethod } from "@lazaada/shared";
 
 export type ProviderStatus = "PENDING" | "SUCCEEDED" | "FAILED";
 
@@ -12,6 +12,13 @@ export interface ProviderResult {
   instructions: string | null;
   /** Extra non-secret detail kept for the audit trail. */
   detail?: Record<string, unknown>;
+  /** Where the customer finishes paying, when the provider hosts the payment page. */
+  redirectUrl?: string | null;
+  /**
+   * The amount and currency the provider says it collected. When present, a success is only accepted if it matches the
+   * attempt exactly; any difference goes to review instead of marking the order paid.
+   */
+  collected?: { amountMinor: bigint; currency: string };
 }
 
 export interface RequestToPay {
@@ -22,12 +29,23 @@ export interface RequestToPay {
   amountMinor: bigint;
   phone: string;
   description: string;
+  /** Hosted-page providers only (Stripe). */
+  hosted?: {
+    method: StripeMethod;
+    successUrl: string;
+    cancelUrl: string;
+    expiresAt: Date;
+    attemptId: string;
+    orderId: string;
+  };
 }
 
 export interface ProviderClient {
   readonly provider: PaymentProvider;
   requestToPay(input: RequestToPay): Promise<ProviderResult>;
   status(providerReference: string): Promise<ProviderResult>;
+  /** Closes an open hosted payment so it can no longer be paid. Providers with no such thing leave it out. */
+  cancel?(providerReference: string): Promise<void>;
 }
 
 export class ProviderError extends Error {

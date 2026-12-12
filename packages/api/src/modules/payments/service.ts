@@ -13,6 +13,7 @@ import {
   type PaymentMethodsPayload,
   type PaymentMethodOption,
   type PaymentProvider,
+  type StripeMethod,
 } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { AppError } from "../../lib/errors.js";
@@ -49,6 +50,9 @@ export function toAttemptView(a: AttemptRow): PaymentAttemptView {
     expiresAt: a.expiresAt.toISOString(),
     verifiedAt: a.verifiedAt?.toISOString() ?? null,
     failure: a.failureCode ? { code: a.failureCode, message: a.failureMessage ?? "The payment failed" } : null,
+    // The payment page address is only useful while the attempt can still be paid.
+    redirectUrl: ACTIVE.includes(a.status) ? a.redirectUrl : null,
+    stripeMethod: a.provider === "STRIPE" ? stripeMethodOf(a.metadata) : null,
     flash: a.flash
       ? {
           network: a.flash.network,
@@ -65,6 +69,16 @@ export function toAttemptView(a: AttemptRow): PaymentAttemptView {
   };
 }
 
+function stripeMethodOf(metadata: unknown): StripeMethod {
+  const m = typeof metadata === "object" && metadata !== null ? (metadata as Record<string, unknown>)["stripeMethod"] : null;
+  return m === "crypto" ? "crypto" : "card";
+}
+
+/** Stripe refuses a payment page shorter than 30 minutes, so a Stripe attempt always lives at least that long (plus a margin). */
+const STRIPE_ATTEMPT_MIN_MINUTES = 35;
+/** The Stripe page closes this long before our attempt does, so a payment can never land after we gave up on it. */
+const STRIPE_CLOSE_EARLY_MS = 3 * 60_000;
+
 /** What the checkout screen shows for each way to pay. Order: the three online methods, then pay on delivery. */
 export function listMethods(): PaymentMethodsPayload {
   const health = providerHealth();
@@ -78,12 +92,26 @@ export function listMethods(): PaymentMethodsPayload {
     live: paymentConfig().live,
     methods: [
       // Ghana cedi wallets are only offered by a shop that settles in cedis (ALLOW_GHS_WALLETS); this one charges US dollars.
+      ...stripeOptions(byProvider.get("STRIPE")!.available),
       ...(cedis ? [online("MTN_MOMO", "mtn", "Approve a prompt on your MTN MoMo phone."), online("TELECEL_CASH", "telecel", "Approve a prompt on your Telecel Cash phone.")] : []),
       online("FLASH", "flash", "Pay from a Flashcoin wallet (available only once the network is verified)."),
       { id: "cod", provider: null, label: "Pay on delivery", description: "Pay the courier when your order arrives.", online: false, available: true, disabledReason: null },
       ...(cedis ? [{ id: "momo" as const, provider: null, label: "Mobile money on delivery", description: "Send mobile money to the rider on arrival.", online: false, available: true, disabledReason: null }] : []),
     ],
   };
+}
+
+/** Card and crypto are only listed when Stripe is really configured: an unusable button is worse than none. */
+function stripeOptions(stripeAvailable: boolean): PaymentMethodOption[] {
+  if (!stripeAvailable) return [];
+  const cfg = paymentConfig().stripe.config;
+  const options: PaymentMethodOption[] = [
+    { id: "card", provider: "STRIPE", label: "Credit or debit card", description: "Pay securely by card, Apple Pay or Google Pay on Stripe's payment page.", online: true, available: true, disabledReason: null },
+  ];
+  if (cfg?.cryptoEnabled) {
+    options.push({ id: "crypto", provider: "STRIPE", label: "Crypto (USDC stablecoin)", description: "Pay with a stablecoin such as USDC from your crypto wallet. Priced in US dollars.", online: true, available: true, disabledReason: null });
+  }
+  return options;
 }
 
 async function view(id: string): Promise<PaymentAttemptView> {
@@ -103,7 +131,13 @@ export async function getAttempt(userId: string, id: string): Promise<PaymentAtt
 }
 
 /** Server-side price, ownership and provider availability are checked before anything leaves the API. */
-export async function initiatePayment(userId: string, orderId: string, input: PaymentInitiateInput): Promise<PaymentAttemptView> {
+export async function initiatePayment(
+  userId: string,
+  orderId: string,
+  input: PaymentInitiateInput,
+  /** The public address of this site, used for the Stripe return links. */
+  origin = "",
+): Promise<PaymentAttemptView> {
   const order = await prisma.order.findFirst({
     where: { id: orderId, userId },
     include: { payment: true },
@@ -133,7 +167,13 @@ export async function initiatePayment(userId: string, orderId: string, input: Pa
     orderBy: { createdAt: "desc" },
     include: attemptInclude,
   });
-  if (active && active.status !== "UNDER_REVIEW" && active.expiresAt.getTime() < Date.now()) {
+  const stripeMethod: StripeMethod = input.stripeMethod ?? "card";
+  if (active && active.provider === "STRIPE" && active.status !== "UNDER_REVIEW" && active.expiresAt.getTime() >= Date.now()) {
+    // Back to checkout with a payment page still open: hand the same page back rather than make a second one.
+    if (active.redirectUrl && stripeMethodOf(active.metadata) === stripeMethod) return toAttemptView(active);
+    // They switched between card and crypto. Close the old page so only one can ever be paid.
+    if (await closeStripePage(active.id)) throw new AppError(409, "ATTEMPT_IN_PROGRESS", "That payment just changed. Check your order, then try again if it is not paid.", { attemptId: active.id });
+  } else if (active && active.status !== "UNDER_REVIEW" && active.expiresAt.getTime() < Date.now()) {
     await expireAttempt(active.id);
   } else if (active) {
     throw new AppError(409, "ATTEMPT_IN_PROGRESS", "A payment for this order is already in progress", { attemptId: active.id });
@@ -142,8 +182,12 @@ export async function initiatePayment(userId: string, orderId: string, input: Pa
   const health = healthFor(input.provider);
   if (!health.available) throw new AppError(409, "PROVIDER_UNAVAILABLE", health.detail, { provider: input.provider });
 
+  if (input.provider === "STRIPE" && stripeMethod === "crypto" && !paymentConfig().stripe.config?.cryptoEnabled) {
+    throw new AppError(409, "PROVIDER_UNAVAILABLE", "Crypto payments are not available right now. Pay by card instead.", { provider: input.provider });
+  }
+
   let phone: string | null = null;
-  if (input.provider !== "FLASH") {
+  if (input.provider === "MTN_MOMO" || input.provider === "TELECEL_CASH") {
     const normalised = input.phone ? phoneForProvider(input.phone, input.provider) : null;
     if (!normalised) {
       throw new AppError(400, "INVALID_PHONE", `Enter ${PROVIDER_PHONE_RULES[input.provider]?.label ?? "a valid mobile money number"}`);
@@ -152,7 +196,8 @@ export async function initiatePayment(userId: string, orderId: string, input: Pa
   }
 
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + paymentConfig().attemptTtlMinutes * 60_000);
+  const ttlMinutes = input.provider === "STRIPE" ? Math.max(paymentConfig().attemptTtlMinutes, STRIPE_ATTEMPT_MIN_MINUTES) : paymentConfig().attemptTtlMinutes;
+  const expiresAt = new Date(now.getTime() + ttlMinutes * 60_000);
   const internalReference = `PAY-${randomUUID()}`;
 
   let attempt: AttemptRow;
@@ -167,6 +212,7 @@ export async function initiatePayment(userId: string, orderId: string, input: Pa
         internalReference,
         idempotencyKey: input.idempotencyKey,
         expiresAt,
+        ...(input.provider === "STRIPE" ? { metadata: { stripeMethod } } : {}),
       },
       include: attemptInclude,
     });
@@ -193,11 +239,23 @@ export async function initiatePayment(userId: string, orderId: string, input: Pa
       amountMinor,
       phone: phone ?? "",
       description: `Lazaada order ${orderId.slice(0, 8)}`,
+      ...(input.provider === "STRIPE"
+        ? {
+            hosted: {
+              method: stripeMethod,
+              attemptId: attempt.id,
+              orderId,
+              expiresAt: new Date(expiresAt.getTime() - STRIPE_CLOSE_EARLY_MS),
+              successUrl: `${origin}/pay/return?attempt=${attempt.id}`,
+              cancelUrl: `${origin}/pay/return?attempt=${attempt.id}&cancelled=1`,
+            },
+          }
+        : {}),
     });
     await acceptInitiation(attempt.id, result);
   } catch (e) {
     const pe = e instanceof ProviderError ? e : new ProviderError("PROVIDER_ERROR", e instanceof Error ? e.message : "The provider could not start the payment");
-    if (pe.unconfirmed) {
+    if (pe.unconfirmed && input.provider !== "STRIPE") {
       // No answer is not a refusal: the prompt may already be on the customer's phone. Keep the attempt open under the
       // reference we sent so a status check settles it, and never let the customer start a second charge meanwhile.
       await acceptInitiation(attempt.id, {
@@ -223,7 +281,7 @@ async function acceptInitiation(attemptId: string, result: ProviderResult): Prom
     const a = await tx.paymentAttempt.findUniqueOrThrow({ where: { id: attemptId } });
     const moved = await tx.paymentAttempt.updateMany({
       where: { id: attemptId, status: "CREATED" },
-      data: { status: "PENDING", providerReference: result.providerReference, instructions: result.instructions },
+      data: { status: "PENDING", providerReference: result.providerReference, instructions: result.instructions, redirectUrl: result.redirectUrl ?? null },
     });
     if (moved.count === 0) return;
     await tx.paymentAttemptEvent.create({ data: { attemptId, status: "PENDING", source: "PROVIDER", detail: { ...(result.detail ?? {}) } as Prisma.InputJsonValue } });
@@ -248,6 +306,33 @@ async function failAttempt(attemptId: string, code: string, message: string): Pr
     if (TERMINAL.includes(a.status)) return;
     await moveAttempt(tx, a, "FAILED", "PROVIDER", { failure: { code, message } }, { code, message });
   }, TX_BUDGET);
+}
+
+/**
+ * Closes a Stripe payment page that has not been paid. Returns true when the attempt ended up in some other state
+ * than cancelled (it was paid or had already expired), so the caller does not cancel it on top of that.
+ */
+async function closeStripePage(attemptId: string): Promise<boolean> {
+  const row = await prisma.paymentAttempt.findUniqueOrThrow({ where: { id: attemptId }, include: attemptInclude });
+  if (!row.providerReference) {
+    await prisma.$transaction(async (tx) => moveAttempt(tx, row, "CANCELLED", "CUSTOMER", { cancelledBy: "customer" }), TX_BUDGET);
+    return false;
+  }
+  const client = clientFor("STRIPE");
+  if (!client?.cancel) throw new AppError(503, "PROVIDER_UNAVAILABLE", "Payments are unavailable right now; try again shortly");
+  try {
+    await client.cancel(row.providerReference);
+  } catch {
+    // Stripe would not close it. Usually because it was just paid or had already expired: read the truth and apply it.
+    await requeryAndApply(row, "PROVIDER");
+    const now = await prisma.paymentAttempt.findUniqueOrThrow({ where: { id: attemptId } });
+    if (now.status === "SUCCEEDED" || now.status === "UNDER_REVIEW") return true;
+    if (!ACTIVE.includes(now.status)) return true;
+    throw new AppError(409, "PAYMENT_IN_FLIGHT", "That payment could not be cancelled. Wait a moment and check it again.");
+  }
+  const fresh = await prisma.paymentAttempt.findUniqueOrThrow({ where: { id: attemptId } });
+  await prisma.$transaction(async (tx) => moveAttempt(tx, fresh, "CANCELLED", "CUSTOMER", { cancelledBy: "customer", stripePageClosed: true }), TX_BUDGET);
+  return false;
 }
 
 /** Re-reads the provider (never trusts a callback body) and applies the result atomically. */
@@ -288,10 +373,16 @@ async function requeryAndApply(row: AttemptRow, source: AttemptSource, force = f
 export async function cancelAttempt(userId: string, attemptId: string): Promise<PaymentAttemptView> {
   const row = await prisma.paymentAttempt.findFirst({ where: { id: attemptId, userId }, include: attemptInclude });
   if (!row) throw new AppError(404, "ATTEMPT_NOT_FOUND", "Payment attempt not found");
-  if (row.status === "PENDING") {
+  if (row.status === "PENDING" && row.provider !== "STRIPE") {
     throw new AppError(409, "PAYMENT_IN_FLIGHT", "A prompt is already with your provider; wait for it to finish");
   }
   if (!ACTIVE.includes(row.status)) return toAttemptView(row);
+  // A Stripe page can be closed from our side, but only if it has not been paid. Ask Stripe first; if it was paid in the
+  // meantime, that wins and the attempt settles instead of being cancelled.
+  if (row.provider === "STRIPE" && row.providerReference) {
+    const settled = await closeStripePage(row.id);
+    if (settled) return view(attemptId);
+  }
   await prisma.$transaction(async (tx) => {
     const a = await tx.paymentAttempt.findUniqueOrThrow({ where: { id: attemptId } });
     await moveAttempt(tx, a, "CANCELLED", "CUSTOMER", { cancelledBy: "customer" });
@@ -316,6 +407,19 @@ export async function applyProviderResult(attemptId: string, result: ProviderRes
     const now = new Date();
 
     if (result.status === "SUCCEEDED") {
+      // What the provider says it collected must be exactly what we asked for. Anything else is a person's decision.
+      if (result.collected && a.status !== "SUCCEEDED" && a.status !== "UNDER_REVIEW") {
+        const sameAmount = result.collected.amountMinor === a.amountMinor;
+        const sameCurrency = result.collected.currency.toUpperCase() === a.currency.toUpperCase();
+        if (!sameAmount || !sameCurrency) {
+          await moveAttempt(tx, a, "UNDER_REVIEW", source, {
+            amountMismatch: true,
+            expected: { amountMinor: a.amountMinor.toString(), currency: a.currency },
+            collected: { amountMinor: result.collected.amountMinor.toString(), currency: result.collected.currency },
+          });
+          return;
+        }
+      }
       if (a.status === "SUCCEEDED") {
         // Idempotent replay: make sure settlement exists, but never write a second ledger.
         if (await settlePayment(tx, a, result)) newlyPaid = a.orderId;
@@ -356,6 +460,10 @@ export async function applyProviderResult(attemptId: string, result: ProviderRes
     }
     if ((a.status === "CREATED" || a.status === "REQUIRES_ACTION") && result.instructions) {
       await tx.paymentAttempt.updateMany({ where: { id: attemptId }, data: { status: "PENDING", instructions: result.instructions } });
+    }
+    // Stripe: the customer has paid on Stripe's page and a delayed method (a stablecoin transfer) is still confirming.
+    if (a.provider === "STRIPE" && a.status === "PENDING" && result.instructions && result.instructions !== a.instructions) {
+      await tx.paymentAttempt.updateMany({ where: { id: attemptId, status: "PENDING" }, data: { instructions: result.instructions } });
     }
   }, TX_BUDGET);
   if (newlyPaid) await notifyPaymentConfirmed(newlyPaid);

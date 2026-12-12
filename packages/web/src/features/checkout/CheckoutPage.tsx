@@ -41,6 +41,16 @@ const IN_PROGRESS: PaymentAttemptStatus[] = ["CREATED", "REQUIRES_ACTION", "PEND
 const isTerminal = (s: PaymentAttemptStatus | undefined): boolean => s !== undefined && TERMINAL.includes(s);
 const isInProgress = (s: PaymentAttemptStatus | undefined): boolean => s !== undefined && IN_PROGRESS.includes(s);
 
+/** MTN and Telecel need a wallet number; Stripe and Flashcoin do not. */
+const needsWalletNumber = (provider: PaymentMethodOption["provider"] | undefined): boolean => provider === "MTN_MOMO" || provider === "TELECEL_CASH";
+
+/** Sends the shopper to the provider's own payment page. Only ever an http(s) address the API handed back. */
+function openPaymentPage(a: PaymentAttemptView | null | undefined): boolean {
+  if (!a?.redirectUrl || !/^https?:\/\//i.test(a.redirectUrl)) return false;
+  window.location.assign(a.redirectUrl);
+  return true;
+}
+
 const validPhone = (v: string): boolean => phoneSchema.safeParse(v).success;
 /** Show only the last three digits of a wallet number on the confirmation screen. */
 const maskPhone = (v: string): string => `•••• ${v.replace(/\D/g, "").slice(-3)}`;
@@ -60,7 +70,14 @@ const addressComplete = (a: Address): boolean =>
   a.name.trim().length > 1 && validPhone(a.phone) && a.line1.trim().length > 2 && a.city.trim().length > 0 && normalizeState(a.region) !== null && normalizeZip(a.postalCode) !== null;
 
 /** Small accessible brand mark. Real logos are not shipped with the repo, so this is a word mark. */
-function ProviderMark({ provider }: { provider: NonNullable<PaymentMethodOption["provider"]> }) {
+function ProviderMark({ provider, methodId }: { provider: NonNullable<PaymentMethodOption["provider"]>; methodId?: string }) {
+  if (provider === "STRIPE") {
+    return (
+      <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#635bff] t-badge font-bold text-white">
+        {methodId === "crypto" ? "USDC" : "CARD"}
+      </span>
+    );
+  }
   if (provider === "MTN_MOMO") {
     return <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-yellow t-badge font-bold text-ink-900">MTN</span>;
   }
@@ -189,7 +206,7 @@ export function CheckoutPage() {
 
   // The wallet number defaults to the contact phone the first time a wallet is chosen.
   useEffect(() => {
-    if (selected?.online && selected.provider !== "FLASH" && !phone && contact.phone) setPhone(contact.phone);
+    if (needsWalletNumber(selected?.provider) && !phone && contact.phone) setPhone(contact.phone);
   }, [selected, phone, contact.phone]);
 
   // While a wallet prompt is open, re-check the provider until it reaches a terminal state.
@@ -216,7 +233,12 @@ export function CheckoutPage() {
       if (!selected?.online || !selected.provider) return { order, attempt: null };
       const created = await api<PaymentAttemptView>(`/orders/${order.id}/payments`, {
         method: "POST",
-        body: { provider: selected.provider, phone, idempotencyKey: idem.current },
+        body: {
+          provider: selected.provider,
+          ...(needsWalletNumber(selected.provider) ? { phone } : {}),
+          ...(selected.provider === "STRIPE" ? { stripeMethod: selected.id === "crypto" ? "crypto" : "card" } : {}),
+          idempotencyKey: idem.current,
+        },
       });
       return { order, attempt: created };
     },
@@ -225,6 +247,8 @@ export function CheckoutPage() {
       setOrderId(order.id);
       setAttemptInitial(created);
       setAttemptId(created?.id ?? null);
+      // Card and crypto are paid on Stripe's own page: go straight there (the waiting screen has a button if this is blocked).
+      openPaymentPage(created);
       void qc.invalidateQueries({ queryKey: ["cart"] });
       void qc.invalidateQueries({ queryKey: ["saved-addresses"] });
     },
@@ -236,12 +260,18 @@ export function CheckoutPage() {
       if (!orderId) throw new Error("No order to pay for");
       return api<PaymentAttemptView>(`/orders/${orderId}/payments`, {
         method: "POST",
-        body: { provider, phone, idempotencyKey: idem.current },
+        body: {
+          provider,
+          ...(needsWalletNumber(provider) ? { phone } : {}),
+          ...(provider === "STRIPE" ? { stripeMethod: payment === "crypto" ? "crypto" : "card" } : {}),
+          idempotencyKey: idem.current,
+        },
       });
     },
     onSuccess: (created) => {
       setAttemptInitial(created);
       setAttemptId(created.id);
+      openPaymentPage(created);
     },
   });
 
@@ -266,7 +296,7 @@ export function CheckoutPage() {
   const opt = d?.shippingOptions.find((o) => o.method === method);
   const total = opt?.total.formatted ?? "";
   const blocked = (d?.blockedCount ?? 0) > 0;
-  const walletNeeded = Boolean(selected?.online && selected.provider !== "FLASH");
+  const walletNeeded = Boolean(selected?.online && needsWalletNumber(selected.provider));
 
   // Once an order exists it is never placed twice: a retry starts a new payment attempt on it.
   const locked = Boolean(orderId);
@@ -335,7 +365,7 @@ export function CheckoutPage() {
       <StatusScreen
         tone="success"
         title="Order placed!"
-        body={attempt ? "Your payment was confirmed by the provider." : "You'll pay when your order arrives."}
+        body={attempt ? "Your payment was confirmed." : "You'll pay when your order arrives."}
         order={placed}
       >
         <div className="mt-4 flex flex-col items-center gap-2">
@@ -400,6 +430,34 @@ export function CheckoutPage() {
             Start payment again
           </button>
         )}
+      </StatusScreen>
+    );
+  }
+
+  // Stripe: the payment happens on Stripe's page. This screen is what a shopper sees if they come back without paying.
+  if (placed && attempt && attempt.provider === "STRIPE" && isInProgress(attemptStatus)) {
+    return (
+      <StatusScreen tone="waiting" title="Finish your payment" body={attempt.instructions ?? "Finish paying on Stripe's secure page."} order={placed}>
+        <div className="mx-auto mt-4 max-w-[320px] rounded-card border border-hairline bg-surface p-3 text-left">
+          <p className="t-meta text-ink-600">Paying</p>
+          <p className="t-price">${attempt.amount}</p>
+          <p className="t-meta mt-1 text-ink-600">{attempt.stripeMethod === "crypto" ? "Crypto (USDC stablecoin)" : "Credit or debit card"}</p>
+          <p className="t-meta mt-2 text-ink-400">{poll.isFetching || poll.isLoading ? "Checking status…" : "This page updates by itself once you have paid."}</p>
+        </div>
+        <div className="mt-4 flex flex-col items-center gap-2">
+          {attempt.redirectUrl ? (
+            <a href={attempt.redirectUrl} className="rounded-pill bg-accent-orange px-6 py-2.5 font-semibold text-white" data-testid="continue-to-stripe">
+              Continue to secure payment
+            </a>
+          ) : null}
+          <button type="button" onClick={() => void poll.refetch()} disabled={poll.isFetching} className="t-body text-ink-600 underline underline-offset-2">
+            {poll.isFetching ? "Checking…" : "I have paid — check status"}
+          </button>
+          <button type="button" onClick={() => cancel.mutate()} disabled={cancel.isPending} className="t-body text-ink-600 underline underline-offset-2">
+            Cancel payment
+          </button>
+          {cancel.isError ? <p role="alert" className="t-meta text-mall">{cancel.error.message}</p> : null}
+        </div>
       </StatusScreen>
     );
   }
@@ -652,7 +710,7 @@ export function CheckoutPage() {
                           }}
                           className="sr-only"
                         />
-                        {m.provider ? <ProviderMark provider={m.provider} /> : null}
+                        {m.provider ? <ProviderMark provider={m.provider} methodId={m.id} /> : null}
                         <span className="min-w-0 flex-1">
                           <span className="t-body block font-semibold">{m.label}</span>
                           <span className="t-meta block text-ink-600">{m.available ? m.description : m.disabledReason}</span>
@@ -716,6 +774,14 @@ export function CheckoutPage() {
                         We send a prompt to this number. Lazaada never sees your PIN.
                       </p>
                     </div>
+                  ) : null}
+
+                  {selected.provider === "STRIPE" ? (
+                    <p className="t-meta mt-2 rounded-badge bg-pink-soft p-2 text-ink-600">
+                      {selected.id === "crypto"
+                        ? "You will pay in US dollars worth of a stablecoin (such as USDC) from your own crypto wallet, on Stripe's secure page. Only stablecoins are accepted."
+                        : "You will be taken to Stripe's secure page to pay. Lazaada never sees or stores your card number."}
+                    </p>
                   ) : null}
 
                   {selected.online && selected.provider === "FLASH" ? (

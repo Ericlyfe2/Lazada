@@ -37,12 +37,14 @@ enum PaymentMethod {
   MTN_MOMO
   TELECEL_CASH
   FLASH
+  STRIPE
 }
 
 enum PaymentProvider {
   MTN_MOMO
   TELECEL_CASH
   FLASH
+  STRIPE
 }
 
 // Lifecycle of one attempt to collect money from a provider. Order-level `Payment.status` stays the
@@ -542,6 +544,8 @@ model PaymentAttempt {
   providerReference String?                @map("provider_reference")
   idempotencyKey    String                 @unique @map("idempotency_key")
   instructions      String?
+  // Where the customer finishes paying when the provider hosts the payment page (Stripe Checkout).
+  redirectUrl       String?                @map("redirect_url")
   failureCode       String?                @map("failure_code")
   failureMessage    String?                @map("failure_message")
   verifiedAt        DateTime?              @map("verified_at")

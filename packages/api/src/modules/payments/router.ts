@@ -3,9 +3,24 @@ import { paymentInitiateSchema } from "@lazaada/shared";
 import { parse, param, requireUser } from "../../lib/errors.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
 import { cancelAttempt, getAttempt, initiatePayment, listMethods, refreshAttempt } from "./service.js";
-import { handleMtnCallback, handleTelecelCallback } from "./webhooks.js";
+import { env } from "../../config/env.js";
+import { originOf } from "../../lib/seo.js";
+import { handleMtnCallback, handleStripeWebhook, handleTelecelCallback } from "./webhooks.js";
 
 export const paymentsRouter = Router();
+
+/**
+ * Where Stripe sends the shopper back to. The configured site address wins; failing that, the page the request came from
+ * if it is one of the allowed origins (the dev server proxies the API, so the API's own address is the wrong one); failing
+ * that, the address this request reached. A shopper cannot point it at another site.
+ */
+function returnOrigin(req: Request): string {
+  const configured = env.WEB_ORIGIN ?? env.APP_ORIGIN;
+  if (configured) return configured.replace(/\/$/, "");
+  const from = req.header("origin");
+  if (from && env.CORS_ORIGIN.split(",").includes(from)) return from.replace(/\/$/, "");
+  return originOf(req);
+}
 
 /** Public: what the checkout screen may offer right now, with an exact reason when it cannot. */
 paymentsRouter.get("/payments/methods", rateLimit(120, 60_000), (_req, res) => {
@@ -16,7 +31,7 @@ paymentsRouter.get("/payments/methods", rateLimit(120, 60_000), (_req, res) => {
 paymentsRouter.post("/orders/:id/payments", rateLimit(20, 60_000), async (req, res) => {
   const userId = requireUser(req);
   const body = parse(paymentInitiateSchema, req.body);
-  res.status(201).json(await initiatePayment(userId, param(req, "id"), body));
+  res.status(201).json(await initiatePayment(userId, param(req, "id"), body, returnOrigin(req)));
 });
 
 paymentsRouter.get("/payments/attempts/:id", rateLimit(120, 60_000), async (req, res) => {
@@ -49,6 +64,14 @@ paymentsRouter.post("/payments/webhooks/telecel", rateLimit(300, 60_000), async 
   const signature = req.header("x-signature") ?? null;
   const result = await handleTelecelCallback(rawBody, signature);
   res.status(result.ok ? 200 : 401).json({ received: result.ok, duplicate: result.duplicate ?? false });
+});
+
+/** Stripe signs the exact bytes it sends, so the raw body is what gets checked. 400 = bad signature, 500 = please retry. */
+paymentsRouter.post("/payments/webhooks/stripe", rateLimit(300, 60_000), async (req, res) => {
+  const result = await handleStripeWebhook(raw(req), req.header("stripe-signature") ?? null);
+  if (!result.ok) return void res.status(400).json({ received: false });
+  if (result.retry) return void res.status(500).json({ received: false, retry: true });
+  res.status(200).json({ received: true, duplicate: result.duplicate ?? false });
 });
 
 function raw(req: Request): string {

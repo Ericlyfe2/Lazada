@@ -39,6 +39,16 @@ export interface FlashConfig {
   reviewed: boolean;
 }
 
+export interface StripeConfig {
+  secretKey: string;
+  webhookSecret: string;
+  baseUrl: string;
+  /** Stablecoin payments are offered only when Stripe has approved Crypto for the account and the operator says so. */
+  cryptoEnabled: boolean;
+  /** True for sk_test_ / rk_test_ keys: no real money moves. */
+  testMode: boolean;
+}
+
 export interface ProviderConfig<T> {
   config: T | null;
   /** Environment variable NAMES that are missing (never values). */
@@ -56,6 +66,7 @@ export interface PaymentConfig {
   mtn: ProviderConfig<MtnConfig>;
   telecel: ProviderConfig<TelecelConfig>;
   flash: ProviderConfig<FlashConfig> & { featureFlag: boolean };
+  stripe: ProviderConfig<StripeConfig>;
 }
 
 const env = (name: string): string | null => text(process.env[name]);
@@ -89,6 +100,14 @@ export function paymentConfig(): PaymentConfig {
     }),
   );
 
+  const stripe = gather(["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"], (get) => ({
+    secretKey: get("STRIPE_SECRET_KEY"),
+    webhookSecret: get("STRIPE_WEBHOOK_SECRET"),
+    baseUrl: (env("STRIPE_API_BASE_URL") ?? "https://api.stripe.com").replace(/\/$/, ""),
+    cryptoEnabled: truthy(process.env["STRIPE_CRYPTO_ENABLED"]),
+    testMode: /^(sk|rk)_test_/.test(get("STRIPE_SECRET_KEY")),
+  }));
+
   const flashFeature = truthy(process.env["FLASHCOIN_PAYMENTS_ENABLED"]);
   const flashBase = gather(
     ["FLASH_API_BASE_URL", "FLASH_ADDRESS", "FLASH_PRICE_SOURCE_URL"],
@@ -111,6 +130,7 @@ export function paymentConfig(): PaymentConfig {
     attemptTtlMinutes: Number.isFinite(ttl) && ttl >= 1 && ttl <= 120 ? Math.floor(ttl) : 15,
     mtn,
     telecel,
+    stripe,
     flash: { ...flashBase, featureFlag: flashFeature },
   };
 }

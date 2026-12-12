@@ -8,7 +8,7 @@ type Tx = Prisma.TransactionClient;
 export const TX_BUDGET = { maxWait: 10_000, timeout: 20_000 } as const;
 
 /** Methods collected online by a provider, as opposed to by the rider on delivery. */
-const ONLINE_METHODS = new Set<string>(["MTN_MOMO", "TELECEL_CASH", "FLASH"]);
+const ONLINE_METHODS = new Set<string>(["MTN_MOMO", "TELECEL_CASH", "FLASH", "STRIPE"]);
 
 const NEXT: Partial<Record<OrderStatus, OrderStatus[]>> = {
   PROCESSING: ["SHIPPED", "CANCELLED"],

@@ -118,7 +118,7 @@ export const orderCreateSchema = z.object({
   address: addressInputSchema,
   shippingMethod: z.enum(["standard", "express"]).default("standard"),
   // momo/cod keep the original recorded-payment flow. mtn/telecel/flash start a verified attempt.
-  paymentMethod: z.enum(["momo", "cod", "mtn", "telecel", "flash"]).default("cod"),
+  paymentMethod: z.enum(["momo", "cod", "mtn", "telecel", "flash", "card", "crypto"]).default("cod"),
 });
 export const reviewCreateSchema = z.object({
   productId: z.string().uuid(),

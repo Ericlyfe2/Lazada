@@ -5,7 +5,7 @@
  * is trusted: the API re-reads the order total and the provider result.
  */
 
-export const PAYMENT_PROVIDERS = ["MTN_MOMO", "TELECEL_CASH", "FLASH"] as const;
+export const PAYMENT_PROVIDERS = ["MTN_MOMO", "TELECEL_CASH", "FLASH", "STRIPE"] as const;
 export type PaymentProvider = (typeof PAYMENT_PROVIDERS)[number];
 
 export const PAYMENT_ATTEMPT_STATUSES = [
@@ -49,12 +49,13 @@ export function isTerminalAttempt(status: PaymentAttemptStatus): boolean {
 }
 
 /** Online providers settle through a verified attempt; COD and legacy MoMo are recorded by staff. */
-export const ONLINE_PROVIDERS: readonly PaymentProvider[] = ["MTN_MOMO", "TELECEL_CASH", "FLASH"];
+export const ONLINE_PROVIDERS: readonly PaymentProvider[] = ["MTN_MOMO", "TELECEL_CASH", "FLASH", "STRIPE"];
 
 export const PROVIDER_LABELS: Record<PaymentProvider, string> = {
   MTN_MOMO: "MTN Mobile Money",
   TELECEL_CASH: "Telecel Cash",
   FLASH: "Flashcoin (FLASH)",
+  STRIPE: "Card or crypto (Stripe)",
 };
 
 export const METHOD_LABELS: Record<string, string> = {
@@ -63,11 +64,16 @@ export const METHOD_LABELS: Record<string, string> = {
   MTN_MOMO: "MTN Mobile Money",
   TELECEL_CASH: "Telecel Cash",
   FLASH: "Flashcoin (FLASH)",
+  STRIPE: "Card or crypto (Stripe)",
 };
 
 /** Maps the checkout choice (web-friendly) to the stored method / provider. */
-export const CHECKOUT_METHODS = ["cod", "mtn", "telecel", "flash"] as const;
+export const CHECKOUT_METHODS = ["cod", "mtn", "telecel", "flash", "card", "crypto"] as const;
 export type CheckoutMethod = (typeof CHECKOUT_METHODS)[number];
+
+/** What a Stripe payment page offers. "card" is cards and wallets such as Apple Pay; "crypto" is Stripe's stablecoin option. */
+export const STRIPE_METHODS = ["card", "crypto"] as const;
+export type StripeMethod = (typeof STRIPE_METHODS)[number];
 
 export interface PaymentMethodOption {
   /** What checkout submits. */
@@ -119,6 +125,10 @@ export interface PaymentAttemptView {
   verifiedAt: string | null;
   failure: { code: string; message: string } | null;
   flash: FlashPaymentView | null;
+  /** Where to send the customer to finish paying on the provider's own page (Stripe). Null for wallet prompts. */
+  redirectUrl: string | null;
+  /** Which Stripe payment page was asked for: a card, or a stablecoin transfer. Null for every other provider. */
+  stripeMethod: StripeMethod | null;
 }
 
 export interface ProviderHealth {

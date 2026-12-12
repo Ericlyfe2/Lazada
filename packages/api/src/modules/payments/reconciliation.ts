@@ -79,7 +79,7 @@ export async function buildReconciliationReport(w: Window = {}): Promise<Reconci
     prisma.$queryRaw<Row[]>(Prisma.sql`
       SELECT p.order_id, p.amount_minor, p.paid_at AS at
       FROM payments p
-      WHERE p.method IN ('MTN_MOMO','TELECEL_CASH','FLASH') AND p.status = 'PAID' AND p.verified = true
+      WHERE p.method IN ('MTN_MOMO','TELECEL_CASH','FLASH','STRIPE') AND p.status = 'PAID' AND p.verified = true
         AND NOT EXISTS (SELECT 1 FROM payment_attempts a WHERE a.order_id = p.order_id AND a.status = 'SUCCEEDED')
         ${within(Prisma.sql`p.updated_at`, w)}
       ORDER BY p.updated_at DESC LIMIT ${cap}`),
@@ -122,7 +122,7 @@ export async function buildReconciliationReport(w: Window = {}): Promise<Reconci
     prisma.$queryRaw<Row[]>(Prisma.sql`
       SELECT p.order_id, p.amount_minor, p.verified_at AS at
       FROM payments p
-      WHERE p.method IN ('MTN_MOMO','TELECEL_CASH','FLASH') AND p.status IN ('PAID','REFUNDED') AND p.verified = true
+      WHERE p.method IN ('MTN_MOMO','TELECEL_CASH','FLASH','STRIPE') AND p.status IN ('PAID','REFUNDED') AND p.verified = true
         AND NOT EXISTS (SELECT 1 FROM financial_ledger_entries l WHERE l.order_id = p.order_id AND l.type = 'COLLECTION')
         ${within(Prisma.sql`p.updated_at`, w)}
       ORDER BY p.updated_at DESC LIMIT ${cap}`),
@@ -143,7 +143,7 @@ export async function buildReconciliationReport(w: Window = {}): Promise<Reconci
     prisma.$queryRaw<Row[]>(Prisma.sql`
       SELECT p.order_id, p.amount_minor, p.paid_at AS at
       FROM payments p
-      WHERE p.method IN ('MTN_MOMO','TELECEL_CASH','FLASH') AND p.status = 'PAID' AND p.verified = false
+      WHERE p.method IN ('MTN_MOMO','TELECEL_CASH','FLASH','STRIPE') AND p.status = 'PAID' AND p.verified = false
         ${within(Prisma.sql`p.updated_at`, w)}
       ORDER BY p.updated_at DESC LIMIT ${cap}`),
   ]);
@@ -245,7 +245,7 @@ export async function buildPaymentsSummary(w: Window = {}): Promise<PaymentsSumm
   ]);
 
   const m = money_[0] ?? {};
-  const byProvider = (["MTN_MOMO", "TELECEL_CASH", "FLASH"] as const).map((provider) => {
+  const byProvider = (["MTN_MOMO", "TELECEL_CASH", "FLASH", "STRIPE"] as const).map((provider) => {
     const r = providers.find((p) => p["provider"] === provider) ?? {};
     return {
       provider,

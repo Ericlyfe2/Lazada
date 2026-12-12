@@ -5,6 +5,7 @@ import { prisma } from "../../db/prisma.js";
 import { paymentConfig } from "./config.js";
 import { clientFor, healthFor } from "./registry.js";
 import { applyProviderResult, attemptForCallback } from "./service.js";
+import { verifyStripeSignature } from "./providers/stripe.js";
 
 export type WebhookOutcome = { ok: boolean; duplicate?: boolean; applied?: boolean; reason?: string };
 
@@ -75,6 +76,68 @@ export async function handleMtnCallback(body: unknown, rawBody: string): Promise
     // Leave the webhook unprocessed so a later poll/reconcile still settles it.
     await finish(eventId, "MTN_MOMO", "STATUS_FAILED");
     return { ok: true, reason: "could not verify with provider" };
+  }
+}
+
+/** The Checkout Session events that can change whether money was collected. Every other event type is acknowledged and ignored. */
+const STRIPE_EVENTS = new Set([
+  "checkout.session.completed",
+  "checkout.session.async_payment_succeeded",
+  "checkout.session.async_payment_failed",
+  "checkout.session.expired",
+]);
+
+/**
+ * Stripe webhook. The signature over the raw body must verify (and be fresh) or nothing is read. Even then the body is
+ * only a lookup key: the Checkout Session is fetched back from Stripe and that answer, with its amount, settles the order.
+ *
+ * `retry: true` in the outcome tells the router to answer 5xx so Stripe delivers the event again (it retries for days);
+ * a duplicate that already finished is answered 200 without doing anything twice.
+ */
+export async function handleStripeWebhook(rawBody: string, signature: string | null): Promise<WebhookOutcome & { retry?: boolean }> {
+  const cfg = paymentConfig().stripe.config;
+  const valid = verifyStripeSignature(rawBody, signature, cfg?.webhookSecret ?? null);
+  const parsed = safeJson(rawBody);
+  const event = (typeof parsed === "object" && parsed !== null ? parsed : {}) as { id?: unknown; type?: unknown; data?: { object?: { id?: unknown; client_reference_id?: unknown } } };
+  const eventId = typeof event.id === "string" && event.id.length > 0 ? event.id : createHash("sha256").update(rawBody).digest("hex");
+
+  // Nothing is stored for a request that fails the signature: anyone can send those, so writing them would let a stranger
+  // grow the table. The rate limit on the route and the 400 answer are the record.
+  if (!valid) return { ok: false, reason: "invalid signature" };
+
+  const fresh = await recordWebhook("STRIPE", eventId, true, parsed);
+  if (!fresh) {
+    const seen = await prisma.paymentWebhookEvent.findUnique({ where: { provider_eventId: { provider: "STRIPE", eventId } } });
+    // Finished before: nothing to do. Failed to verify last time: try again now, which is what Stripe's retry is for.
+    if (seen?.processedAt && seen.outcome !== "STATUS_FAILED") return { ok: true, duplicate: true };
+  }
+
+  const type = typeof event.type === "string" ? event.type : "";
+  if (!STRIPE_EVENTS.has(type)) {
+    await finish(eventId, "STRIPE", "IGNORED");
+    return { ok: true, reason: "event type not used" };
+  }
+  const session = event.data?.object;
+  const sessionId = typeof session?.id === "string" ? session.id : null;
+  const reference = typeof session?.client_reference_id === "string" ? session.client_reference_id : null;
+  const attempt = await attemptForCallback("STRIPE", sessionId, reference);
+  if (!attempt || !attempt.providerReference) {
+    await finish(eventId, "STRIPE", "NO_ATTEMPT");
+    return { ok: true, reason: "no matching attempt" };
+  }
+  const client = clientFor("STRIPE");
+  if (!client) {
+    await finish(eventId, "STRIPE", "PROVIDER_UNAVAILABLE");
+    return { ok: true, retry: true, reason: "provider unavailable" };
+  }
+  try {
+    const result = await client.status(attempt.providerReference);
+    await applyProviderResult(attempt.id, result, "PROVIDER");
+    await finish(eventId, "STRIPE", result.status);
+    return { ok: true, applied: true };
+  } catch {
+    await finish(eventId, "STRIPE", "STATUS_FAILED");
+    return { ok: true, retry: true, reason: "could not verify with provider" };
   }
 }
 

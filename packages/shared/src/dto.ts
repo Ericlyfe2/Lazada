@@ -180,7 +180,7 @@ export interface OrderPayload {
   canCancel: boolean;
 }
 
-export type PaymentMethod = "MOMO" | "COD" | "MTN_MOMO" | "TELECEL_CASH" | "FLASH";
+export type PaymentMethod = "MOMO" | "COD" | "MTN_MOMO" | "TELECEL_CASH" | "FLASH" | "STRIPE";
 export type PaymentStatus = "PENDING" | "PAID" | "REFUNDED" | "VOID";
 export type SellerStatus = "PENDING" | "APPROVED" | "SUSPENDED" | "REJECTED";
 
@@ -484,7 +484,7 @@ export interface PaymentsSummary {
   initiatedPending: { count: number; amount: string };
   refunded: string;
   payments: { pending: number; paid: number; refunded: number; void: number };
-  byProvider: { provider: "MTN_MOMO" | "TELECEL_CASH" | "FLASH"; label: string; attempts: number; succeeded: number; failed: number; expired: number; pending: number; collected: string }[];
+  byProvider: { provider: import("./payments.js").PaymentProvider; label: string; attempts: number; succeeded: number; failed: number; expired: number; pending: number; collected: string }[];
   /** Number of open reconciliation findings in the same window. */
   discrepancies: number;
 }
