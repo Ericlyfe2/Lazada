@@ -26,7 +26,7 @@ let supB = "";
 const made = { orders: [] as string[], users: [] as string[] };
 
 const lamp = (over: Partial<SourceProduct> = {}): SourceProduct => ({
-  externalId: `${tag}-lamp`, title: `${tag} Desk Lamp Aurora`, description: "<p>Warm light</p>", brand: "Aurora", barcode: "6009876543210", categoryPath: "Gadgets > Lamps", currency: "USD",
+  externalId: `${tag}-lamp`, title: `${tag} Desk Lamp Aurora`, description: "<p>Warm light</p>", brand: "Aurora", barcode: "6009876543210", categoryPath: "Gadgets > Lamps", currency: "EUR",
   images: ["https://cdn.example.com/lamp.jpg"], attributes: {}, shipDaysMin: 8, shipDaysMax: 14,
   variants: [{ externalId: "lamp-w", name: "White", attributes: { Colour: "White" }, costMinor: 1000n, stock: 20 }, { externalId: "lamp-b", name: "Black", attributes: { Colour: "Black" }, costMinor: 1100n, stock: 3 }], ...over,
 });
@@ -34,10 +34,10 @@ const lamp = (over: Partial<SourceProduct> = {}): SourceProduct => ({
 beforeAll(async () => {
   const cat = await prisma.category.findFirstOrThrow({ orderBy: { name: "asc" } });
   catId = cat.id;
-  await setManualFx("USD", "15", `${tag} test rate`);
+  await setManualFx("EUR", "1.5", `${tag} test rate`);
   await updateSettings({ importsPaused: false, autoImport: false, stockBuffer: 1, stockFreshHours: 24, priceReviewBps: 2000 });
-  const a = await createSupplier({ name: `${tag} Alpha`, kind: "INTERNATIONAL", country: "CN", integration: "JSON_FEED", endpointUrl: "https://feeds.example.com/a.json", currencies: ["USD"] });
-  const b = await createSupplier({ name: `${tag} Beta`, kind: "GHANAIAN", country: "GH", integration: "MANUAL" });
+  const a = await createSupplier({ name: `${tag} Alpha`, kind: "INTERNATIONAL", country: "CN", integration: "JSON_FEED", endpointUrl: "https://feeds.example.com/a.json", currencies: ["EUR"] });
+  const b = await createSupplier({ name: `${tag} Beta`, kind: "DOMESTIC", country: "US", integration: "MANUAL" });
   supA = a.id; supB = b.id;
   await setCategoryMap(supA, "Gadgets > Lamps", catId);
   await setCategoryMap(supB, "Lamps", catId);
@@ -93,9 +93,9 @@ describe("import and publishing policy", () => {
     expect(p.seller.isPlatform).toBe(true);
     expect(p.seller.ownerId).toBeNull();
     expect(p.variants).toHaveLength(2);
-    // 10 USD * 15 = 150.00 GHS cost; default rule: +30% markup, rounded up to a whole cedi
+    // 10.00 EUR * 1.5 = $15.00 cost; default rule: +30% markup on top
     const white = p.variants.find((v) => v.name === "White")!;
-    expect(p.priceMinor + white.priceDeltaMinor).toBeGreaterThanOrEqual(19_500n);
+    expect(p.priceMinor + white.priceDeltaMinor).toBeGreaterThanOrEqual(1_950n);
     expect(white.stock).toBe(19); // 20 reported minus the safety buffer of 1
   });
   it("publishes once the supplier is verified, and the storefront shows it without any supplier data", async () => {
@@ -117,13 +117,13 @@ describe("import and publishing policy", () => {
     expect(r.productId).toBeNull();
   });
   it("refuses to price with no exchange rate and says which one is missing", async () => {
-    await ingestProduct({ id: supA, kind: "INTERNATIONAL" }, lamp({ externalId: `${tag}-eur`, title: `${tag} Euro Kettle`, barcode: "6002222222222", currency: "EUR" }), now(), null);
+    await ingestProduct({ id: supA, kind: "INTERNATIONAL" }, lamp({ externalId: `${tag}-eur`, title: `${tag} Euro Kettle`, barcode: "6002222222222", currency: "CNY" }), now(), null);
     const sp = await spOf(supA, `${tag}-eur`);
-    await prisma.supplierFxRate.deleteMany({ where: { currency: "EUR", source: { startsWith: tag } } });
-    const eur = await prisma.supplierFxRate.findFirst({ where: { currency: "EUR" } });
+    await prisma.supplierFxRate.deleteMany({ where: { currency: "CNY", source: { startsWith: tag } } });
+    const eur = await prisma.supplierFxRate.findFirst({ where: { currency: "CNY" } });
     const r = await importProduct(sp.id, { publish: false });
-    if (!eur) { expect(r.status).toBe("PRICE_REVIEW"); expect(r.reason).toMatch(/No exchange rate for EUR/); }
-    else expect(["IMPORTED", "PRICE_REVIEW"]).toContain(r.status); // a real EUR rate already exists in this database
+    if (!eur) { expect(r.status).toBe("PRICE_REVIEW"); expect(r.reason).toMatch(/No exchange rate for CNY/); }
+    else expect(["IMPORTED", "PRICE_REVIEW"]).toContain(r.status); // a real CNY rate already exists in this database
   });
   it("blocks imports while paused globally or per supplier", async () => {
     await ingestProduct({ id: supA, kind: "INTERNATIONAL" }, lamp({ externalId: `${tag}-p`, title: `${tag} Pause Test Radio`, barcode: "6003333333333" }), now(), null);
@@ -182,7 +182,7 @@ describe("price protection and stock freshness", () => {
 
 describe("duplicate detection and merge", () => {
   it("same barcode from a second supplier goes to review and merges as another offer on the same product", async () => {
-    await ingestProduct({ id: supB, kind: "GHANAIAN" }, lamp({ externalId: `${tag}-lamp-b`, title: `${tag} Aurora Desk Lamp (Ghana stock)`, currency: "GHS", categoryPath: "Lamps", variants: [{ externalId: "g-w", name: "White", attributes: {}, costMinor: 17_000n, stock: 12 }, { externalId: "g-b", name: "Black", attributes: {}, costMinor: 17_500n, stock: 4 }] }), now(), null);
+    await ingestProduct({ id: supB, kind: "DOMESTIC" }, lamp({ externalId: `${tag}-lamp-b`, title: `${tag} Aurora Desk Lamp (US stock)`, currency: "USD", categoryPath: "Lamps", variants: [{ externalId: "g-w", name: "White", attributes: {}, costMinor: 1_300n, stock: 12 }, { externalId: "g-b", name: "Black", attributes: {}, costMinor: 1_350n, stock: 4 }] }), now(), null);
     const sp = await spOf(supB, `${tag}-lamp-b`);
     const r = await importProduct(sp.id, { publish: false });
     expect(r.status).toBe("NEEDS_REVIEW");
@@ -194,7 +194,7 @@ describe("duplicate detection and merge", () => {
     const offers = await prisma.supplierOffer.count({ where: { productVariantId: { in: (await prisma.productVariant.findMany({ where: { productId: dup.candidateProductId }, select: { id: true } })).map((v) => v.id) } } });
     expect(offers).toBe(4);
     expect((await prisma.supplierDuplicate.findUniqueOrThrow({ where: { id: dup.id } })).state).toBe("MERGED");
-    expect(await prisma.product.count({ where: { title: { contains: "Ghana stock" } } })).toBe(0); // no second product was created
+    expect(await prisma.product.count({ where: { title: { contains: "US stock" } } })).toBe(0); // no second product was created
   });
 });
 
@@ -253,8 +253,8 @@ describe("job queue", () => {
     expect((await prisma.supplierSyncJob.findUniqueOrThrow({ where: { id: job.id } })).status).toBe("SUCCEEDED");
   });
   it("never marks a product unavailable when the supplier could only show part of its catalogue", async () => {
-    const s = await createSupplier({ name: `${tag} Partial`, kind: "GHANAIAN", country: "GH", integration: "MANUAL" });
-    const items = [1, 2, 3].map((n) => lamp({ externalId: `${tag}-p${n}`, title: `${tag} Partial ${n}`, barcode: undefined, currency: "GHS", categoryPath: "Lamps" }));
+    const s = await createSupplier({ name: `${tag} Partial`, kind: "DOMESTIC", country: "US", integration: "MANUAL" });
+    const items = [1, 2, 3].map((n) => lamp({ externalId: `${tag}-p${n}`, title: `${tag} Partial ${n}`, barcode: undefined, currency: "USD", categoryPath: "Lamps" }));
     for (const item of items) await ingestProduct(s, item, new Date(Date.now() - 60_000), null);
     setAdapterForTests("MANUAL", { ...feed(items.slice(0, 2)), listProducts: async () => ({ items: items.slice(0, 2), next: null, partial: true }) });
     const job = await enqueueJob({ kind: "DISCOVER", supplierId: s.id, params: { full: true } });
@@ -267,10 +267,10 @@ describe("job queue", () => {
   });
   it("marks products missing from a complete full run as unavailable, but not on a mass disappearance", async () => {
     const ids = [1, 2, 3, 4, 5, 6].map((n) => `${tag}-m${n}`);
-    for (const id of ids) await ingestProduct({ id: supB, kind: "GHANAIAN" }, lamp({ externalId: id, title: `${tag} Mass ${id}`, barcode: `60055${id.slice(-1)}0000000`.slice(0, 13), currency: "GHS", categoryPath: "Lamps" }), now(), null);
+    for (const id of ids) await ingestProduct({ id: supB, kind: "DOMESTIC" }, lamp({ externalId: id, title: `${tag} Mass ${id}`, barcode: `60055${id.slice(-1)}0000000`.slice(0, 13), currency: "USD", categoryPath: "Lamps" }), now(), null);
     setAdapterForTests("JSON_FEED", null);
     // Beta is a MANUAL supplier with no listing capability, so drive discovery through a stand-in adapter registered for it.
-    setAdapterForTests("MANUAL", feed([lamp({ externalId: ids[0]!, title: `${tag} Mass ${ids[0]}`, barcode: "6005510000000", currency: "GHS", categoryPath: "Lamps" })]));
+    setAdapterForTests("MANUAL", feed([lamp({ externalId: ids[0]!, title: `${tag} Mass ${ids[0]}`, barcode: "6005510000000", currency: "USD", categoryPath: "Lamps" })]));
     await prisma.supplier.update({ where: { id: supB }, data: { connection: "CONNECTED" } });
     const job = await enqueueJob({ kind: "DISCOVER", supplierId: supB, params: { full: true } });
     await runDueJobs({ budgetMs: 10_000 });
@@ -288,10 +288,10 @@ describe("supplier orders", () => {
     const variantId = (await prisma.productVariant.findFirstOrThrow({ where: { productId: sp.productId! }, orderBy: { name: "asc" } })).id;
     const u = await prisma.user.create({ data: { email: `${tag}-${randomUUID().slice(0, 6)}@lazaada.test`, firstName: "Buyer" } });
     made.users.push(u.id);
-    const addr = await prisma.address.create({ data: { userId: u.id, name: "Ama", phone: "0240000000", line1: "1 Test St", city: "Accra", region: "Greater Accra" } });
+    const addr = await prisma.address.create({ data: { userId: u.id, name: "Ama", phone: "(555) 234-5678", line1: "1 Test St", city: "Austin", region: "TX", postalCode: "78701" } });
     const product = await prisma.product.findUniqueOrThrow({ where: { id: sp.productId! } });
     const order = await prisma.order.create({
-      data: { userId: u.id, addressId: addr.id, status: paid ? "PROCESSING" : "PENDING_PAYMENT", subtotalMinor: 20_000n, shippingMinor: 0n, totalMinor: 20_000n, displayCurrency: "GHS", fxRateScaled: 100_000_000n,
+      data: { userId: u.id, addressId: addr.id, status: paid ? "PROCESSING" : "PENDING_PAYMENT", subtotalMinor: 20_000n, shippingMinor: 0n, totalMinor: 20_000n, displayCurrency: "USD", fxRateScaled: 100_000_000n,
         items: { create: [{ productId: product.id, titleSnapshot: product.title, qty: 2, unitPriceMinor: 10_000n, variantId, sellerId: product.sellerId }] },
         payment: { create: { method: "MOMO", status: paid ? "PAID" : "PENDING", amountMinor: 20_000n } } },
     });
@@ -339,7 +339,7 @@ describe("platform shop money and seller isolation", () => {
     const token = await signUp(`${tag}-seller@lazaada.test`);
     const me = await request(app).get("/api/v1/me").set("Authorization", `Bearer ${token}`).expect(200);
     made.users.push(me.body.id);
-    await request(app).post("/api/v1/seller/apply").set("Authorization", `Bearer ${token}`).send({ contactName: "Test Owner", phone: "0240000001", description: "Test goods", name: `${tag} Shop`, city: "Accra" }).expect(201);
+    await request(app).post("/api/v1/seller/apply").set("Authorization", `Bearer ${token}`).send({ contactName: "Test Owner", phone: "(555) 234-5679", description: "Test goods", name: `${tag} Shop`, city: "Austin" }).expect(201);
     const sp = await spOf(supA, `${tag}-lamp`);
     await prisma.seller.updateMany({ where: { ownerId: me.body.id }, data: { status: "APPROVED" } });
     const list = await request(app).get("/api/v1/seller/products").set("Authorization", `Bearer ${token}`).expect(200);

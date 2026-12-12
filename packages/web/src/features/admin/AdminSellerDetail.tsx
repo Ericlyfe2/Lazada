@@ -20,7 +20,7 @@ export function AdminSellerDetail() {
   const numbers: [string, string | number][] = [
     ["Active products", products["ACTIVE"] ?? 0], ["Draft or archived", (products["DRAFT"] ?? 0) + (products["ARCHIVED"] ?? 0)], ["Orders", orders],
     ...(commissionPercent === null ? [] : [["Commission", `${commissionPercent}%`] as [string, string]]),
-    ...(money ? [["Owed to shop", `GH₵ ${money.owed}`], ["Waiting on delivery or payment", `GH₵ ${money.waiting}`]] as [string, string][] : []),
+    ...(money ? [["Owed to shop", `$${money.owed}`], ["Waiting on delivery or payment", `$${money.waiting}`]] as [string, string][] : []),
   ];
   return (
     <>

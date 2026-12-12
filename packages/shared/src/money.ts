@@ -15,7 +15,7 @@ export interface Money {
 
 export interface RateContext {
   code: CurrencyCode;
-  rateScaled: bigint; // target units per 1 GHS, x 1e8
+  rateScaled: bigint; // target units per 1 base unit (US dollar), x 1e8
   fetchedAt: Date;
 }
 
@@ -117,7 +117,7 @@ export function baseContext(fetchedAt: Date): RateContext {
 }
 
 /**
- * Exact decimal string -> minor units, e.g. "45.50" GHS -> 4550n. Rejects more
+ * Exact decimal string -> minor units, e.g. "45.50" USD -> 4550n. Rejects more
  * fractional digits than the currency exponent instead of rounding silently.
  */
 export function decimalToMinor(input: string, currency: CurrencyCode): bigint {

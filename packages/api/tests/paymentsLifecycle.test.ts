@@ -12,7 +12,7 @@ import { signUp } from "./signUp.js";
  */
 const app = createApp();
 const stamp = Date.now();
-const address = { name: "Ama", phone: "0240000000", line1: "1 Ring Rd", city: "Accra", region: "Greater Accra" };
+const address = { name: "Ama", phone: "(555) 234-5678", line1: "1 Ring Rd", city: "Austin", region: "TX", postalCode: "78701" };
 const emails = {
   admin: `life-admin-${stamp}@lazaada.test`,
   sellerA: `life-sellera-${stamp}@lazaada.test`,
@@ -39,7 +39,7 @@ beforeAll(async () => {
   await prisma.user.update({ where: { email: emails.admin }, data: { isAdmin: true, adminRole: "SUPER_ADMIN" } });
   const categoryId = (await prisma.category.findFirstOrThrow()).id;
   const apply = (who: typeof admin, name: string) =>
-    who("post", "/seller/apply").send({ contactName: "Owner", phone: "0240000000", description: "Goods", name, city: "Accra" }).expect(201);
+    who("post", "/seller/apply").send({ contactName: "Owner", phone: "(555) 234-5678", description: "Goods", name, city: "Accra" }).expect(201);
   shopA = (await apply(sellerA, `Life A ${stamp}`)).body.shop.id;
   shopB = (await apply(sellerB, `Life B ${stamp}`)).body.shop.id;
   for (const id of [shopA, shopB]) await admin("patch", `/admin/sellers/${id}`).send({ status: "APPROVED" }).expect(200);

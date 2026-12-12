@@ -31,7 +31,7 @@ export function pickSettings(raw: unknown): Record<string, unknown> {
 }
 
 export interface SupplierInput {
-  name: string; businessName?: string | undefined; kind: "GHANAIAN" | "INTERNATIONAL"; country: string; city?: string | undefined; address?: string | undefined; category?: string | undefined;
+  name: string; businessName?: string | undefined; kind: "DOMESTIC" | "GHANAIAN" | "INTERNATIONAL"; country: string; city?: string | undefined; address?: string | undefined; category?: string | undefined;
   contactName?: string | undefined; email?: string | undefined; phone?: string | undefined; website?: string | undefined; integration: Supplier["integration"]; endpointUrl?: string | undefined;
   authType?: string | undefined; currencies?: string[] | undefined; destinations?: string[] | undefined; agreementStatus?: string | undefined; notes?: string | undefined;
 }

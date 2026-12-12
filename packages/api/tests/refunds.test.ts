@@ -7,7 +7,7 @@ import { signUp } from "./signUp.js";
 
 const app = createApp();
 const stamp = Date.now();
-const address = { name: "Ama", phone: "0240000000", line1: "1 Ring Rd", city: "Accra", region: "Greater Accra" };
+const address = { name: "Ama", phone: "(555) 234-5678", line1: "1 Ring Rd", city: "Austin", region: "TX", postalCode: "78701" };
 const emails = ["admin", "sellera", "sellerb", "buyer"].map((n) => `rf-${n}-${stamp}@lazaada.test`);
 const as = (token: string) => (verb: "get" | "post" | "patch", path: string) => request(app)[verb](`/api/v1${path}`).set("Authorization", `Bearer ${token}`);
 let admin: ReturnType<typeof as>;
@@ -23,7 +23,7 @@ beforeAll(async () => {
   await prisma.user.update({ where: { email: emails[0]! }, data: { isAdmin: true, adminRole: "SUPER_ADMIN" } });
   const categoryId = (await prisma.category.findFirstOrThrow()).id;
   for (const [i, who] of [shopA, shopB].entries()) {
-    const id = (await who("post", "/seller/apply").send({ name: `Rf ${i} ${stamp}`, city: "Accra", contactName: "Ama", phone: "0240000000", description: "Bags" }).expect(201)).body.shop.id;
+    const id = (await who("post", "/seller/apply").send({ name: `Rf ${i} ${stamp}`, city: "Austin, TX", contactName: "Ama", phone: "(555) 234-5678", description: "Bags" }).expect(201)).body.shop.id;
     shop.push(id);
     await admin("patch", `/admin/sellers/${id}`).send({ status: "APPROVED" }).expect(200);
     product.push((await who("post", "/seller/products").send({ title: `Rf item ${i} ${stamp}`, categoryId, price: i ? "20.00" : "10.00", stock: 50 }).expect(201)).body.id);
@@ -41,7 +41,7 @@ afterAll(async () => {
 
 let n = 0;
 const ref = () => `RF-${stamp}-${n++}`;
-/** GH₵10 from shop a, GH₵20 from shop b, GH₵15 delivery. */
+/** $10 from shop a, $20 from shop b, $5.99 delivery. */
 async function order() {
   for (const productId of product) await buyer("post", "/cart/items").send({ productId, qty: 1 }).expect(201);
   return (await buyer("post", "/orders").send({ address }).expect(201)).body.id as string;
@@ -66,7 +66,7 @@ describe("payment references and refunds", () => {
   it("owes nothing back for what was cancelled before the customer paid", async () => {
     const id = await order();
     await cancel(id, 0);
-    await pay(id, ref()).expect(200); // GH₵35 collected, not GH₵45
+    await pay(id, ref()).expect(200); // $25.99 collected (shop b's $20 plus delivery), not $35.99
     expect((await view(id)).refundDue).toBe("0.00");
     expect((await refund(id, "10.00").expect(409)).body.error.code).toBe("NOTHING_DUE");
   });
@@ -82,10 +82,10 @@ describe("payment references and refunds", () => {
     expect(await view(id)).toMatchObject({ refundDue: "0.00", refunded: "10.00", payment: { status: "PAID" } });
 
     await cancel(id, 1); // nothing left: the rest and the delivery fee
-    expect((await view(id)).refundDue).toBe("35.00");
+    expect((await view(id)).refundDue).toBe("25.99");
     const used = ref();
-    await refund(id, "35.00", used).expect(201);
-    expect(await view(id)).toMatchObject({ refundDue: "0.00", refunded: "45.00", payment: { status: "REFUNDED" } });
+    await refund(id, "25.99", used).expect(201);
+    expect(await view(id)).toMatchObject({ refundDue: "0.00", refunded: "35.99", payment: { status: "REFUNDED" } });
 
     const other = await order();
     await pay(other, ref()).expect(200);
@@ -99,7 +99,7 @@ describe("payment references and refunds", () => {
     await admin("patch", `/admin/orders/${id}/payment`).send({ status: "REFUNDED" }).expect(400);
     await admin("patch", `/admin/orders/${id}/payment`).send({ status: "REFUNDED", reference: ref() }).expect(200);
     const rows = await prisma.refund.findMany({ where: { orderId: id } });
-    expect(rows.map((r) => r.amountMinor)).toEqual([4500n]);
+    expect(rows.map((r) => r.amountMinor)).toEqual([3599n]);
     expect(rows[0]!.recordedBy).toBeTruthy();
   });
 

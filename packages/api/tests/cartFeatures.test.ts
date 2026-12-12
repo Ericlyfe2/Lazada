@@ -34,7 +34,7 @@ beforeAll(async () => {
   for (const who of [admin, sellerA, sellerB, buyer, other]) await who("get", "/me").expect(200);
   await prisma.user.update({ where: { email: emails.admin }, data: { isAdmin: true, adminRole: "SUPER_ADMIN" } });
   const categoryId = (await prisma.category.findFirstOrThrow()).id;
-  const apply = (who: typeof admin, name: string) => who("post", "/seller/apply").send({ contactName: "Owner", phone: "0240000000", description: "Goods", name, city: "Accra" }).expect(201);
+  const apply = (who: typeof admin, name: string) => who("post", "/seller/apply").send({ contactName: "Owner", phone: "(555) 234-5678", description: "Goods", name, city: "Accra" }).expect(201);
   shopA = (await apply(sellerA, `Cart A ${stamp}`)).body.shop.id;
   shopB = (await apply(sellerB, `Cart B ${stamp}`)).body.shop.id;
   for (const id of [shopA, shopB]) await admin("patch", `/admin/sellers/${id}`).send({ status: "APPROVED" }).expect(200);
@@ -183,7 +183,7 @@ describe("what changed while the item sat in the cart", () => {
   });
 
   it("refuses to check out while a line is blocked, then allows it once it is removed", async () => {
-    const address = { name: "Ama", phone: "0240000000", line1: "1 Ring Rd", city: "Accra", region: "Greater Accra" };
+    const address = { name: "Ama", phone: "(555) 234-5678", line1: "1 Ring Rd", city: "Austin", region: "TX", postalCode: "78701" };
     await prisma.productVariant.updateMany({ where: { productId: pA2 }, data: { stock: 0 } });
     const refused = await buyer("post", "/orders").send({ address, shippingMethod: "standard", paymentMethod: "cod" }).expect(409);
     expect(["INSUFFICIENT_STOCK", "PRODUCT_UNAVAILABLE"]).toContain(refused.body.error.code);

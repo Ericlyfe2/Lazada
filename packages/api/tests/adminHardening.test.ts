@@ -7,7 +7,7 @@ import { signUp } from "./signUp.js";
 
 const app = createApp();
 const stamp = Date.now();
-const address = { name: "Ama", phone: "0240000000", line1: "1 Ring Rd", city: "Accra", region: "Greater Accra" };
+const address = { name: "Ama", phone: "(555) 234-5678", line1: "1 Ring Rd", city: "Austin", region: "TX", postalCode: "78701" };
 const emails = ["admin", "sellera", "sellerb", "buyer", "marketing"].map((n) => `hd-${n}-${stamp}@lazaada.test`);
 
 type Verb = "get" | "post" | "patch";
@@ -24,7 +24,7 @@ beforeAll(async () => {
   await prisma.user.update({ where: { email: emails[4]! }, data: { isAdmin: true, adminRole: "MARKETING_MANAGER" } });
   const categoryId = (await prisma.category.findFirstOrThrow()).id;
   for (const [key, who] of [["a", shopA], ["b", shopB]] as const) {
-    shop[key] = (await who("post", "/seller/apply").send({ contactName: "Test Owner", phone: "0240000000", description: "Test goods", name: `Hard ${key} ${stamp}`, city: "Accra" }).expect(201)).body.shop.id;
+    shop[key] = (await who("post", "/seller/apply").send({ contactName: "Test Owner", phone: "(555) 234-5678", description: "Test goods", name: `Hard ${key} ${stamp}`, city: "Accra" }).expect(201)).body.shop.id;
     await admin("patch", `/admin/sellers/${shop[key]}`).send({ status: "APPROVED" }).expect(200);
     product[key] = (await who("post", "/seller/products").send({ title: `Hard item ${key} ${stamp}`, categoryId, price: "10.00", stock: 20 }).expect(201)).body.id;
   }

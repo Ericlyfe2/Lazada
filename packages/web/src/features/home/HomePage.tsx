@@ -6,7 +6,6 @@ import { api } from "../../lib/api";
 import { takeEarly } from "../../lib/early";
 import { useAuth } from "../../providers/AuthProvider";
 import { useCurrency } from "../../providers/CurrencyProvider";
-import { CurrencySwitcher } from "../../components/ui/CurrencySwitcher";
 import { HeroFx } from "../../components/ui/HeroFx";
 import { HorizontalRail, RailItem } from "../../components/ui/HorizontalRail";
 import { Storefront } from "./Storefront";
@@ -54,7 +53,6 @@ export function HomePage() {
             <button type="submit" className="rounded-pill bg-pink px-4 py-1.5 t-body font-semibold text-white">Search</button>
           </div>
         </form>
-        <div className="mx-auto flex max-w-3xl items-center justify-end px-3 pb-2"><CurrencySwitcher compact /></div>
         {!scrolled ? (
           <div className="no-scrollbar min-h-[34px] flex gap-2 overflow-x-auto px-3 pb-2 lg:justify-center" aria-label="Trending searches">
             {(d?.trending ?? []).map((t) => (

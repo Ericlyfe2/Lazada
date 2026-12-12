@@ -119,7 +119,7 @@ async function stepDiscover(job: SupplierSyncJob, supplier: Supplier, adapter: S
   const incremental = !params.full && adapter.capabilities.incrementalSync && supplier.lastDiscoveredAt;
   const page = await adapter.listProducts(buildContext(supplier, now), {
     cursor: cur.cursor ?? null, pageSize: PAGE, ...(params.keyword ? { keyword: params.keyword } : {}), ...(params.categoryId ? { categoryId: params.categoryId } : {}),
-    countryCode: "GH", ...(incremental && supplier.lastDiscoveredAt ? { modifiedSince: supplier.lastDiscoveredAt } : {}),
+    countryCode: "US", ...(incremental && supplier.lastDiscoveredAt ? { modifiedSince: supplier.lastDiscoveredAt } : {}),
   });
   let ok = 0; let bad = 0; let imported = cur.imported ?? 0;
   const cap = params.maxProducts ?? Number.MAX_SAFE_INTEGER;

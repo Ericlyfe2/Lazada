@@ -7,7 +7,7 @@ import { SupplierRules } from "./SupplierRules";
 import { Badge, Btn, Card, Loading, Note, StatusBadge, bps, label, useAction, useSourcing, when } from "./common";
 
 interface Supplier {
-  id: string; name: string; businessName: string | null; kind: "GHANAIAN" | "INTERNATIONAL"; country: string; city: string | null; email: string | null; phone: string | null; website: string | null;
+  id: string; name: string; businessName: string | null; kind: "DOMESTIC" | "GHANAIAN" | "INTERNATIONAL"; country: string; city: string | null; email: string | null; phone: string | null; website: string | null;
   integration: string; integrationLabel: string; integrationStatus: string; integrationNote: string; credentialFields: string[]; capabilities: Record<string, boolean>; endpointUrl: string | null;
   connection: string; verification: string; paused: boolean; autoPublish: boolean; autoFulfil: boolean; hasCredentials: boolean; credentialsHint: string | null; settings: { currency?: string; autoSync?: boolean; rule?: Record<string, number | null | undefined> } & Record<string, unknown>; feedUpload: FeedUploadInfo | null;
   lastHealthAt: string | null; lastHealthOk: boolean | null; lastHealthDetail: string | null; lastDiscoveredAt: string | null; products: number; agreementStatus: string | null; notes: string | null;
@@ -19,7 +19,7 @@ const CAPS: [string, string][] = [["listProducts", "Catalogue"], ["stock", "Stoc
 
 function Register({ integrations, onDone }: { integrations: Integration[]; onDone: (message: string) => void }) {
   const act = useAction();
-  const [f, setF] = useState({ name: "", businessName: "", kind: "GHANAIAN", country: "GH", city: "", contactName: "", email: "", phone: "", website: "", integration: "CSV_FEED", endpointUrl: "", currency: "GHS", agreementStatus: "", notes: "" });
+  const [f, setF] = useState({ name: "", businessName: "", kind: "DOMESTIC", country: "US", city: "", contactName: "", email: "", phone: "", website: "", integration: "CSV_FEED", endpointUrl: "", currency: "USD", agreementStatus: "", notes: "" });
   const set = (k: keyof typeof f, v: string) => setF({ ...f, [k]: v });
   const picked = integrations.find((i) => i.integration === f.integration);
   const feed = f.integration === "CSV_FEED" || f.integration === "JSON_FEED" || f.integration === "XML_FEED" || f.integration === "WOOCOMMERCE" || f.integration === "SHOPIFY";
@@ -37,7 +37,7 @@ function Register({ integrations, onDone }: { integrations: Integration[]; onDon
       <L id="s-name" text="Supplier name"><input id="s-name" required minLength={2} value={f.name} onChange={(e) => set("name", e.target.value)} className={`${inputCls} w-full`} /></L>
       <L id="s-biz" text="Registered business name"><input id="s-biz" value={f.businessName} onChange={(e) => set("businessName", e.target.value)} className={`${inputCls} w-full`} /></L>
       <L id="s-kind" text="Where is the supplier?">
-        <select id="s-kind" value={f.kind} onChange={(e) => set("kind", e.target.value)} className={`${inputCls} w-full`}><option value="GHANAIAN">Ghana (local supplier)</option><option value="INTERNATIONAL">Outside Ghana</option></select>
+        <select id="s-kind" value={f.kind} onChange={(e) => set("kind", e.target.value)} className={`${inputCls} w-full`}><option value="DOMESTIC">US supplier</option><option value="INTERNATIONAL">Outside the US</option></select>
       </L>
       <L id="s-country" text="Country"><input id="s-country" required value={f.country} onChange={(e) => set("country", e.target.value)} className={`${inputCls} w-full`} /></L>
       <L id="s-city" text="City"><input id="s-city" value={f.city} onChange={(e) => set("city", e.target.value)} className={`${inputCls} w-full`} /></L>
@@ -46,7 +46,7 @@ function Register({ integrations, onDone }: { integrations: Integration[]; onDon
       <L id="s-phone" text="Contact phone"><input id="s-phone" value={f.phone} onChange={(e) => set("phone", e.target.value)} className={`${inputCls} w-full`} /></L>
       <L id="s-web" text="Website"><input id="s-web" type="url" value={f.website} onChange={(e) => set("website", e.target.value)} className={`${inputCls} w-full`} /></L>
       <L id="s-cur" text="Prices are quoted in">
-        <select id="s-cur" value={f.currency} onChange={(e) => set("currency", e.target.value)} className={`${inputCls} w-full`}>{["GHS", "USD", "EUR", "GBP", "CNY"].map((c) => <option key={c}>{c}</option>)}</select>
+        <select id="s-cur" value={f.currency} onChange={(e) => set("currency", e.target.value)} className={`${inputCls} w-full`}>{["USD", "EUR", "GBP", "CNY", "GHS"].map((c) => <option key={c}>{c}</option>)}</select>
       </L>
       <L id="s-int" text="How do we get their products?">
         <select id="s-int" value={f.integration} onChange={(e) => set("integration", e.target.value)} className={`${inputCls} w-full`}>{integrations.map((i) => <option key={i.integration} value={i.integration}>{i.label}{i.status === "AWAITING_VERIFICATION" ? " (awaiting verification)" : ""}</option>)}</select>
@@ -153,7 +153,7 @@ export function SourcingSuppliers() {
               <li key={s.id} className="rounded-card border border-hairline p-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="t-body min-w-0 flex-1 truncate font-semibold">{s.name}</h3>
-                  <Badge tone="grey">{s.kind === "GHANAIAN" ? "Ghana" : "International"}</Badge>
+                  <Badge tone="grey">{s.kind === "INTERNATIONAL" ? "International" : s.kind === "GHANAIAN" ? "Ghana" : "US"}</Badge>
                   <Badge tone="pink">{s.integrationLabel}</Badge>
                   <StatusBadge status={s.connection} />
                   <StatusBadge status={s.verification} />

@@ -4,7 +4,8 @@ import {
   PAYMENT_PROVIDERS,
   PROVIDER_LABELS,
   PROVIDER_PHONE_RULES,
-  maskGhanaPhone,
+  maskPhone,
+  BASE_CURRENCY,
   minorToDecimalString,
   phoneForProvider,
   type PaymentAttemptStatus,
@@ -41,7 +42,7 @@ export function toAttemptView(a: AttemptRow): PaymentAttemptView {
     providerLabel: PROVIDER_LABELS[a.provider],
     status: a.status,
     amount: dec(a.amountMinor),
-    phoneMasked: a.phone ? maskGhanaPhone(a.phone) : null,
+    phoneMasked: a.phone ? maskPhone(a.phone) : null,
     instructions: a.instructions,
     internalReference: a.internalReference,
     providerReference: a.providerReference,
@@ -68,6 +69,7 @@ export function toAttemptView(a: AttemptRow): PaymentAttemptView {
 export function listMethods(): PaymentMethodsPayload {
   const health = providerHealth();
   const byProvider = new Map(health.map((h) => [h.provider, h]));
+  const cedis = paymentConfig().ghsWallets;
   const online = (provider: PaymentProvider, id: PaymentMethodOption["id"], description: string): PaymentMethodOption => {
     const h = byProvider.get(provider)!;
     return { id, provider, label: h.label, description, online: true, available: h.available, disabledReason: h.available ? null : h.detail };
@@ -75,11 +77,11 @@ export function listMethods(): PaymentMethodsPayload {
   return {
     live: paymentConfig().live,
     methods: [
-      online("MTN_MOMO", "mtn", "Approve a prompt on your MTN MoMo phone."),
-      online("TELECEL_CASH", "telecel", "Approve a prompt on your Telecel Cash phone."),
+      // Ghana cedi wallets are only offered by a shop that settles in cedis (ALLOW_GHS_WALLETS); this one charges US dollars.
+      ...(cedis ? [online("MTN_MOMO", "mtn", "Approve a prompt on your MTN MoMo phone."), online("TELECEL_CASH", "telecel", "Approve a prompt on your Telecel Cash phone.")] : []),
       online("FLASH", "flash", "Pay from a Flashcoin wallet (available only once the network is verified)."),
-      { id: "cod", provider: null, label: "Cash on delivery", description: "Pay the rider when your order arrives.", online: false, available: true, disabledReason: null },
-      { id: "momo", provider: null, label: "Mobile money on delivery", description: "Send mobile money to the rider on arrival.", online: false, available: true, disabledReason: null },
+      { id: "cod", provider: null, label: "Pay on delivery", description: "Pay the courier when your order arrives.", online: false, available: true, disabledReason: null },
+      ...(cedis ? [{ id: "momo" as const, provider: null, label: "Mobile money on delivery", description: "Send mobile money to the rider on arrival.", online: false, available: true, disabledReason: null }] : []),
     ],
   };
 }
@@ -417,7 +419,7 @@ async function postLedger(
         attemptId: a.id,
         type: e.type,
         amountMinor: e.amountMinor,
-        currency: "GHS",
+        currency: BASE_CURRENCY,
         memo,
       })),
   });

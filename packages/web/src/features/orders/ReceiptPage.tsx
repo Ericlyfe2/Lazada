@@ -1,6 +1,6 @@
 import { Link, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import type { ReceiptPayload } from "@lazaada/shared";
+import { formatAddress, type ReceiptPayload } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { useCurrency } from "../../providers/CurrencyProvider";
 import { ErrorCard, Section } from "../../components/ui/States";
@@ -75,7 +75,7 @@ export function ReceiptPage() {
         <Section className="p-3">
           <h2 className="t-title mb-1">Delivered to</h2>
           <p className="t-body">{r.deliverTo.name}</p>
-          <p className="t-body text-ink-600">{r.deliverTo.line1}, {r.deliverTo.city}, {r.deliverTo.region}</p>
+          <p className="t-body text-ink-600">{formatAddress(r.deliverTo)}</p>
           <p className="t-body text-ink-600">{r.deliverTo.phone}</p>
         </Section>
       ) : null}

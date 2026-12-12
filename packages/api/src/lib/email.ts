@@ -18,7 +18,7 @@ export async function sendWelcomeEmail(to: string, name: string | null): Promise
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:16px;overflow:hidden">
         <tr><td style="background:linear-gradient(135deg,#ff5da2,#d5005f);padding:28px 28px 22px;color:#ffffff">
           <p style="margin:0 0 8px;font-size:22px;font-weight:800;letter-spacing:-0.02em">Lazaada</p>
-          <p style="margin:0;font-size:15px;opacity:.9">Ghana&apos;s marketplace</p>
+          <p style="margin:0;font-size:15px;opacity:.9">Your online marketplace</p>
         </td></tr>
         <tr><td style="padding:28px">
           <h1 style="margin:0 0 12px;font-size:22px;line-height:1.3">Welcome to Lazaada</h1>
@@ -28,7 +28,7 @@ export async function sendWelcomeEmail(to: string, name: string | null): Promise
           <p style="margin:0;font-size:13px;line-height:1.6;color:#6b6b70">If you did not create this account, reply to this email and we will help.</p>
         </td></tr>
         <tr><td style="padding:16px 28px 24px;border-top:1px solid #ececef;font-size:12px;color:#8a8a90">
-          Lazaada &middot; Prices settle in Ghana cedis
+          Lazaada &middot; All prices in US dollars
         </td></tr>
       </table>
     </td></tr>

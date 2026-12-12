@@ -5,19 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#F5006E" />
     <title>Lazaada</title>
+    <meta name="description" content="Lazaada is an online marketplace: shop phones, fashion, home and more from approved sellers, all prices in US dollars, with delivery to your door." />
+    <meta property="og:site_name" content="Lazaada" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Lazaada" />
+    <meta property="og:description" content="Shop phones, fashion, home and more from approved sellers across the USA." />
+    <meta name="twitter:card" content="summary" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://br-tiny-thunder-aq0xn1qb.storage.c-8.us-east-1.aws.neon.tech" />
     <script>
       // Early fetch: start the Home API calls while the JS bundle is still downloading.
-      // Mirrors CurrencyProvider's resolution (?currency= -> this tab's choice -> USD: every new visit opens in dollars);
-      // the app only uses this data when its resolved currency matches, otherwise it refetches.
+      // Prices are always US dollars, so there is no currency to resolve here.
       (function () {
         try {
           if (location.pathname !== "/") return;
-          var ok = /^(GHS|USD|GBP)$/;
-          var c = (new URLSearchParams(location.search).get("currency") || "").toUpperCase();
-          if (!ok.test(c)) c = sessionStorage.getItem("currency") || "";
-          if (!ok.test(c)) c = "USD";
+          var c = "USD";
           var get = function (u) {
             return fetch(u, { headers: { "X-Currency": c } }).then(function (r) {
               if (!r.ok) throw new Error(String(r.status));

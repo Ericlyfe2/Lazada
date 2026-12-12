@@ -18,7 +18,7 @@ const upload = (body: object) => request(app).post("/api/v1/seller/uploads").set
 
 beforeAll(async () => {
   token = await signUp(email);
-  await request(app).post("/api/v1/seller/apply").set("Authorization", `Bearer ${token}`).send({ contactName: "Test Owner", phone: "0240000000", description: "Test goods", name: "Upload Shop", city: "Accra" }).expect(201);
+  await request(app).post("/api/v1/seller/apply").set("Authorization", `Bearer ${token}`).send({ contactName: "Test Owner", phone: "(555) 234-5678", description: "Test goods", name: "Upload Shop", city: "Accra" }).expect(201);
 });
 afterAll(async () => {
   await prisma.seller.deleteMany({ where: { owner: { email } } });

@@ -1,7 +1,7 @@
 import request from "supertest";
 import { afterEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/createApp.js";
-import { slugify } from "../src/db/catalog.js";
+import { CATEGORIES, displayName, slugify } from "../src/db/catalog.js";
 
 const app = createApp();
 const url = "/api/v1/internal/fx-refresh";
@@ -62,9 +62,11 @@ describe("new arrivals cron", () => {
     const made = await prisma.product.findMany({ where: { slug: { contains: `-${today}-` } }, select: { title: true, images: { select: { url: true } } } });
     expect(made.length).toBeGreaterThan(0);
     const wrong = made.filter((p) => {
+      // The photo files keep the item's original name; the title a shopper reads is its US display name.
       const title = slugify(p.title.replace(/ #\d+$/, ""));
       const shown = p.images.map((i) => /\/demo\/(.+)-[0-9a-f]{8}\.jpg$/.exec(i.url)?.[1]);
-      return shown.length === 0 || !shown.every((item) => item && title.endsWith(item));
+      const shownAs = (item: string) => title.endsWith(slugify(displayName(CATEGORIES.flatMap((c) => c.nouns).find((n) => slugify(n[0]) === item)?.[0] ?? item)));
+      return shown.length === 0 || !shown.every((item) => item && shownAs(item));
     });
     expect(wrong).toEqual([]);
   });

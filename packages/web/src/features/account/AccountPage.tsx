@@ -3,11 +3,10 @@ import { HeroFx } from "../../components/ui/HeroFx";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useQueries } from "@tanstack/react-query";
-import type { ProductDetail } from "@lazaada/shared";
+import { formatPhone, type ProductDetail } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { useAuth } from "../../providers/AuthProvider";
 import { useCurrency } from "../../providers/CurrencyProvider";
-import { CurrencySwitcher } from "../../components/ui/CurrencySwitcher";
 import { HorizontalRail, RailItem } from "../../components/ui/HorizontalRail";
 import { Icon, type IconName } from "../../components/ui/Icon";
 import { PriceTag } from "../../components/ui/PriceTag";
@@ -46,7 +45,7 @@ export function AccountPage() {
         {user ? (
           <div>
             <p className="t-title">{fullName(user)}</p>
-            <p className="t-meta text-ink-600">{user.email || user.phone}</p>
+            <p className="t-meta text-ink-600">{user.email || (user.phone ? formatPhone(user.phone) : "")}</p>
             <button type="button" onClick={() => void logout()} className="t-meta mt-1 text-pink underline">Sign out</button>
           </div>
         ) : (
@@ -58,9 +57,6 @@ export function AccountPage() {
             </div>
           </>
         )}
-        <div className="mt-4 flex items-center justify-between rounded-card bg-surface/70 px-3 py-2">
-          <span className="t-body font-semibold">Currency</span><CurrencySwitcher />
-        </div>
       </header>
 
       {user ? (

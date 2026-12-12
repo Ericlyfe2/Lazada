@@ -34,9 +34,9 @@ test("a shop is applied for, approved, sells an item and fulfils the order", asy
   const seller = await newUser(browser, "seller");
   await seller.getByRole("link", { name: "Sell on Lazaada" }).click();
   await seller.getByLabel("Shop name").fill(shop);
-  await seller.getByLabel("City").fill("Accra");
+  await seller.getByLabel("City").fill("Austin");
   await seller.getByLabel("Your full name").fill("Ama Mensah");
-  await seller.getByLabel("Contact phone").fill("0240000000");
+  await seller.getByLabel("Contact phone").fill("(512) 555-0142");
   await seller.getByLabel("What you sell").fill("Bags");
   await seller.getByRole("button", { name: "Apply" }).click();
   await expect(seller.getByText("waiting for approval")).toBeVisible();
@@ -53,9 +53,9 @@ test("a shop is applied for, approved, sells an item and fulfils the order", asy
   await seller.reload();
   await expect(seller.getByRole("status")).toContainText("Phone does not answer");
   await seller.getByLabel("Shop name").fill(shop);
-  await seller.getByLabel("City").fill("Accra");
+  await seller.getByLabel("City").fill("Austin");
   await seller.getByLabel("Your full name").fill("Ama Mensah");
-  await seller.getByLabel("Contact phone").fill("0201111111");
+  await seller.getByLabel("Contact phone").fill("(512) 555-0199");
   await seller.getByLabel("What you sell").fill("Bags");
   await seller.getByRole("button", { name: "Apply" }).click();
   await expect(seller.getByText("waiting for approval")).toBeVisible();
@@ -65,7 +65,7 @@ test("a shop is applied for, approved, sells an item and fulfils the order", asy
 
   await seller.reload();
   await seller.getByLabel("New product title").fill(title);
-  await seller.getByLabel("New product price in GH₵").fill("25.00");
+  await seller.getByLabel("New product price in USD").fill("25.00");
   await seller.getByLabel("New product stock").fill("2");
   const photo = "https://storage.example.test/product-images/e2e.png";
   await seller.route("**/api/v1/seller/uploads", (r) =>
@@ -84,15 +84,16 @@ test("a shop is applied for, approved, sells an item and fulfils the order", asy
   await expect(buyer.getByRole("button", { name: "Added ✓" })).toBeVisible();
   await buyer.goto("/checkout");
   await buyer.getByLabel("Full name").fill("Ama Mensah");
-  await buyer.getByLabel("Phone number").fill("0240000000");
+  await buyer.getByLabel("Phone number").fill("(512) 555-0142");
   await buyer.getByRole("button", { name: "Continue", exact: true }).click();
   await buyer.getByLabel("Street address").fill("1 Ring Rd");
-  await buyer.getByLabel("City").fill("Accra");
-  await buyer.getByLabel("Region").fill("Greater Accra");
+  await buyer.getByLabel("City").fill("Austin");
+  await buyer.getByLabel("State").selectOption("TX");
+  await buyer.getByLabel("ZIP code").fill("78701");
   await buyer.getByRole("button", { name: "Continue", exact: true }).click();
   await buyer.getByRole("button", { name: "Continue to payment" }).click();
-  // this journey is about paying the rider by mobile money on arrival
-  await buyer.getByRole("radio", { name: /Mobile money on delivery/ }).check({ force: true });
+  // this journey is about paying the courier on arrival
+  await buyer.getByRole("radio", { name: /Pay on delivery/ }).check({ force: true });
   await buyer.getByRole("button", { name: "Review and confirm" }).click();
   await buyer.getByRole("button", { name: "Place order" }).click();
   await expect(buyer.getByText("Order placed!")).toBeVisible();
@@ -106,7 +107,7 @@ test("a shop is applied for, approved, sells an item and fulfils the order", asy
   await buyer.getByRole("button", { name: new RegExp(title) }).click();
   const details = buyer.getByRole("dialog", { name: "Order details" });
   await expect(details.getByText(`${shop}: shipped`)).toBeVisible();
-  await expect(details.getByText("Mobile Money (pay on delivery) · to pay on delivery")).toBeVisible();
+  await expect(details.getByText("Pay on delivery · to pay on delivery")).toBeVisible();
   await expect(details.getByRole("button", { name: "Cancel order" })).toHaveCount(0);
 
   // delivered and paid for, so Lazaada now owes the shop the price less 10%
@@ -148,5 +149,5 @@ test("a shop is applied for, approved, sells an item and fulfils the order", asy
   await card.getByRole("combobox", { name: `shipment from ${shop}` }).selectOption("RETURNED");
   admin.once("dialog", (d) => void d.accept(`REFUND-${stamp}`));
   await card.getByRole("button", { name: /Record refund of/ }).click();
-  await expect(card).toContainText("refunded GH₵");
+  await expect(card).toContainText("refunded $");
 });

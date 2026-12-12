@@ -117,20 +117,20 @@ describe("CJdropshipping adapter (simulated)", () => {
   it("sums warehouse stock, quotes the cheapest method to Ghana in USD, never invents when missing", async () => {
     const a = createCjAdapter();
     expect((await a.getStock!(c(), [{ externalId: "v", sku: "CJ-1", productExternalId: "PID1" }, { externalId: "w", productExternalId: "PID1" }])).get("v")).toBe(55);
-    const q = await a.quoteShipping!(c(), "VID", 1, "GH");
+    const q = await a.quoteShipping!(c(), "VID", 1, "US");
     expect(q).toMatchObject({ amount: 425n, currency: "USD", daysMin: 10, daysMax: 18, carrier: "CJPacket" });
     const none = ctx((async (u: string | URL | Request) => String(u).endsWith("getAccessToken") ? json({ code: 200, result: true, data: { accessToken: "TOKEN" } }) : json({ code: 200, result: true, data: [] })) as typeof fetch, { credentials: { apiKey: "KEY" } });
     forgetCjToken("sup1");
-    expect(await a.quoteShipping!(none, "VID", 1, "GH")).toBeNull();
+    expect(await a.quoteShipping!(none, "VID", 1, "US")).toBeNull();
   });
   it("creates an order unpaid (payType 3) with the quoted method and reads tracking", async () => {
     const bodies: string[] = [];
     const spy = (async (u: string | URL | Request, init?: RequestInit) => { if (String(u).includes("createOrderV2")) bodies.push(String(init?.body)); return f(u, init); }) as typeof fetch;
     const a = createCjAdapter();
-    const placed = await a.placeOrder!(ctx(spy, { credentials: { apiKey: "KEY" } }), { orderRef: "LZ-1", lines: [{ variantExternalId: "VID", qty: 2 }], ship: { name: "Ama", phone: "0240000000", line1: "1 Main St", city: "Accra", region: "Greater Accra", country: "GH" } });
+    const placed = await a.placeOrder!(ctx(spy, { credentials: { apiKey: "KEY" } }), { orderRef: "LZ-1", lines: [{ variantExternalId: "VID", qty: 2 }], ship: { name: "Ama", phone: "(555) 234-5678", line1: "1 Main St", city: "Austin", region: "TX", postalCode: "78701", country: "US" } });
     expect(placed).toMatchObject({ externalOrderId: "CJ-ORD-1", status: "SUBMITTED" });
     const body = JSON.parse(bodies[0]!);
-    expect(body).toMatchObject({ payType: 3, shippingCountryCode: "GH", logisticName: "CJPacket", orderNumber: "LZ-1" });
+    expect(body).toMatchObject({ payType: 3, shippingCountryCode: "US", shippingCountry: "United States", shippingProvince: "Texas", shippingZip: "78701", logisticName: "CJPacket", orderNumber: "LZ-1" });
     const t = await a.getOrder!(c(), "CJ-ORD-1");
     expect(t).toMatchObject({ status: "SHIPPED", trackingNumber: "TRK123" });
   });

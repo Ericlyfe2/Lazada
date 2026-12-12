@@ -1,6 +1,6 @@
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { parseScaledRate } from "@lazaada/shared";
+import { convertCart, parseScaledRate } from "@lazaada/shared";
 import { createApp } from "../src/createApp.js";
 import { prisma } from "../src/db/prisma.js";
 import { redis } from "../src/db/redis.js";
@@ -27,19 +27,40 @@ afterAll(async () => {
 });
 
 describe("currency on /products", () => {
-  it("GBP: formatted strings start with £ and displayCurrency is GBP", async () => {
-    const res = await request(app).get("/api/v1/products?limit=10").set("X-Currency", "GBP").expect(200);
-    expect(res.headers["x-currency-applied"]).toBe("GBP");
+  it("prices are US dollars: formatted with $, stored in USD", async () => {
+    const res = await request(app).get("/api/v1/products?limit=10").expect(200);
+    expect(res.headers["x-currency-applied"]).toBe("USD");
     expect(res.body.items.length).toBe(10);
     for (const item of res.body.items) {
-      expect(item.price.displayCurrency).toBe("GBP");
-      expect(item.price.formatted.startsWith("£")).toBe(true);
-      expect(item.price.baseCurrency).toBe("GHS");
+      expect(item.price.displayCurrency).toBe("USD");
+      expect(item.price.baseCurrency).toBe("USD");
+      expect(item.price.formatted).toMatch(/^\$[0-9,]+\.\d{2}$/);
+      expect(item.price.displayMinor).toBe(item.price.baseMinor);
+      expect(item.price.rate).toBe("1.0");
     }
   });
-  it("defaults to GHS and formats GH₵", async () => {
-    const res = await request(app).get("/api/v1/products?limit=3").expect(200);
-    expect(res.body.items[0].price.formatted.startsWith("GH₵")).toBe(true);
+  it("an old browser tab still asking for cedis or pounds is answered in dollars, never an error", async () => {
+    for (const cur of ["GHS", "GBP", "usd"]) {
+      const res = await request(app).get("/api/v1/products?limit=3").set("X-Currency", cur).expect(200);
+      expect(res.headers["x-currency-applied"]).toBe("USD");
+      expect(res.body.items[0].price.formatted.startsWith("$")).toBe(true);
+    }
+    const viaQuery = await request(app).get("/api/v1/products?limit=3&currency=GBP").expect(200);
+    expect(viaQuery.headers["x-currency-applied"]).toBe("USD");
+  });
+  it("offers US dollars and nothing else", async () => {
+    const list = await request(app).get("/api/v1/currencies").expect(200);
+    expect(list.body.base).toBe("USD");
+    expect(list.body.currencies.map((c: { code: string }) => c.code)).toEqual(["USD"]);
+    const fx = await request(app).get("/api/v1/fx/rates").expect(200);
+    expect(Object.keys(fx.body.rates)).toEqual(["USD"]);
+    expect(fx.body.stale).toBe(false);
+  });
+  it("a shopper cannot pick another display currency", async () => {
+    const t = await signUp(`pref-${Date.now()}@lazaada.test`);
+    await request(app).post("/api/v1/auth/session").set("Authorization", `Bearer ${t}`).expect(200);
+    await request(app).patch("/api/v1/me/preferences").set("Authorization", `Bearer ${t}`).send({ displayCurrency: "GBP" }).expect(400);
+    await request(app).patch("/api/v1/me/preferences").set("Authorization", `Bearer ${t}`).send({ displayCurrency: "USD" }).expect(200);
   });
   it("rejects unsupported currencies with a stable code", async () => {
     const res = await request(app).get("/api/v1/products").set("X-Currency", "EUR").expect(400);
@@ -86,12 +107,12 @@ describe("auth, cart and frozen order rate", () => {
     const saved = await request(app)
       .patch("/api/v1/auth/profile")
       .set("Authorization", `Bearer ${token}`)
-      .send({ firstName: "  Ama  ", lastName: "Mensah", phone: "024 000 0000" })
+      .send({ firstName: "  Ama  ", lastName: "Mensah", phone: "(555) 234-5678" })
       .expect(200);
-    expect(saved.body).toMatchObject({ firstName: "Ama", lastName: "Mensah", phone: "+233240000000" });
+    expect(saved.body).toMatchObject({ firstName: "Ama", lastName: "Mensah", phone: "+15552345678" });
 
     const me = await request(app).get("/api/v1/me").set("Authorization", `Bearer ${token}`).expect(200);
-    expect(me.body).toMatchObject({ firstName: "Ama", lastName: "Mensah", phone: "+233240000000" });
+    expect(me.body).toMatchObject({ firstName: "Ama", lastName: "Mensah", phone: "+15552345678" });
   });
 
   it("rejects an empty or malformed profile without changing the saved one", async () => {
@@ -134,7 +155,7 @@ describe("auth, cart and frozen order rate", () => {
     for (const p of products.body.items) {
       await request(app).post("/api/v1/cart/items").set("Authorization", `Bearer ${token}`).send({ productId: p.id, qty: 1 }).expect(201); // one unit: browser tests use up stock of the same demo products
     }
-    for (const cur of ["GHS", "USD", "GBP"]) {
+    for (const cur of ["USD", "GBP", "GHS"]) { // the older codes are answered in dollars
       const cart = await request(app).get("/api/v1/cart").set("Authorization", `Bearer ${token}`).set("X-Currency", cur).expect(200);
       const lines = cart.body.groups.flatMap((g: { items: { lineTotal: { displayMinor: number } }[] }) => g.items);
       const sum = lines.reduce((a: number, l: { lineTotal: { displayMinor: number } }) => a + l.lineTotal.displayMinor, 0);
@@ -142,29 +163,48 @@ describe("auth, cart and frozen order rate", () => {
     }
   });
 
-  it("an order keeps the rate it was placed at after the rate changes", async () => {
-    await recordRate("USD", parseScaledRate("0.0800"), "test", new Date(Date.now() + 60_000));
+  it("an order is placed and shown in US dollars, and later FX moves change nothing", async () => {
     const placed = await request(app)
       .post("/api/v1/orders")
       .set("Authorization", `Bearer ${token}`)
-      .set("X-Currency", "USD")
-      .send({ address: { name: "Ama", phone: "0240000000", line1: "1 Ring Rd", city: "Accra", region: "Greater Accra" } })
+      .send({ address: { name: "Ama", phone: "(555) 234-5678", line1: "1 Ring Rd", city: "Austin", region: "TX", postalCode: "78701" } })
       .expect(201);
-    expect(placed.body.frozenRate).toBe("0.08");
+    expect(placed.body.frozenRate).toBe("1.0");
     expect(placed.body.displayCurrency).toBe("USD");
-    expect(placed.body.settlementNote).toContain("GH₵");
+    expect(placed.body.total.formatted.startsWith("$")).toBe(true);
+    expect(placed.body.settlementNote).toBe(`Total ${placed.body.total.formatted}, charged in US dollars.`);
+    expect(placed.body.subtotal.displayMinor + placed.body.shipping.displayMinor).toBe(placed.body.total.displayMinor);
     const before = placed.body.total.formatted as string;
 
-    await recordRate("USD", parseScaledRate("0.0950"), "test", new Date(Date.now() + 120_000));
-    const live = await request(app).get("/api/v1/products?limit=1").set("X-Currency", "USD").expect(200);
-    expect(live.body.items[0].price.rate).toBe("0.095");
-
-    const again = await request(app).get(`/api/v1/orders/${placed.body.id}`).set("Authorization", `Bearer ${token}`).set("X-Currency", "USD").expect(200);
-    expect(again.body.frozenRate).toBe("0.08");
+    await recordRate("GBP", parseScaledRate("0.9500"), "test", new Date(Date.now() + 120_000));
+    const again = await request(app).get(`/api/v1/orders/${placed.body.id}`).set("Authorization", `Bearer ${token}`).expect(200);
     expect(again.body.total.formatted).toBe(before);
-    expect(again.body.total.baseMinor).toBe(placed.body.total.baseMinor);
     const itemSum = again.body.items.reduce((a: number, i: { lineTotal: { displayMinor: number } }) => a + i.lineTotal.displayMinor, 0);
     expect(itemSum).toBe(again.body.subtotal.displayMinor);
-    expect(again.body.subtotal.displayMinor + again.body.shipping.displayMinor).toBe(again.body.total.displayMinor);
+  });
+
+  it("an older order that was frozen in pounds still shows at its own frozen rate, whatever the rate is today", async () => {
+    const placed = await request(app)
+      .post("/api/v1/orders")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ address: { name: "Ama", phone: "(555) 234-5678", line1: "2 Ring Rd", city: "Austin", region: "TX", postalCode: "78701" } });
+    // nothing left in the cart: order from a fresh item
+    let id = placed.body.id as string | undefined;
+    if (placed.status !== 201) {
+      const p = (await request(app).get("/api/v1/products?limit=1").expect(200)).body.items[0];
+      await request(app).post("/api/v1/cart/items").set("Authorization", `Bearer ${token}`).send({ productId: p.id, qty: 1 }).expect(201);
+      id = (await request(app).post("/api/v1/orders").set("Authorization", `Bearer ${token}`).send({ address: { name: "Ama", phone: "(555) 234-5678", line1: "2 Ring Rd", city: "Austin", region: "TX", postalCode: "78701" } }).expect(201)).body.id as string;
+    }
+    const row = await prisma.order.findUniqueOrThrow({ where: { id: id! }, include: { items: true } });
+    const rate = 79_000_000n;
+    const shown = convertCart([...row.items.map((i) => i.unitPriceMinor * BigInt(i.qty)), row.shippingMinor], rate).total;
+    await prisma.order.update({ where: { id: row.id }, data: { displayCurrency: "GBP", fxRateScaled: rate, displayTotalMinor: shown } });
+    await recordRate("GBP", parseScaledRate("0.9500"), "test", new Date(Date.now() + 240_000));
+    const view = await request(app).get(`/api/v1/orders/${row.id}`).set("Authorization", `Bearer ${token}`).expect(200);
+    expect(view.body.frozenRate).toBe("0.79");
+    expect(view.body.total.formatted.startsWith("£")).toBe(true);
+    expect(view.body.total.displayMinor).toBe(Number(shown));
+    expect(view.body.charged.formatted.startsWith("$")).toBe(true);
+    expect(view.body.settlementNote).toContain("Charged as $");
   });
 });

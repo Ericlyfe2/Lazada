@@ -16,7 +16,7 @@ import { signUp } from "./signUp.js";
  */
 const app = createApp();
 const stamp = Date.now();
-const address = { name: "Ama", phone: "0240000000", line1: "1 Ring Rd", city: "Accra", region: "Greater Accra" };
+const address = { name: "Ama", phone: "(555) 234-5678", line1: "1 Ring Rd", city: "Austin", region: "TX", postalCode: "78701" };
 const emails = {
   admin: `fin-admin-${stamp}@lazaada.test`,
   finance: `fin-fin-${stamp}@lazaada.test`,
@@ -51,7 +51,7 @@ beforeAll(async () => {
   buyerId = (await prisma.user.findUniqueOrThrow({ where: { email: emails.buyer } })).id;
   financeId = (await prisma.user.findUniqueOrThrow({ where: { email: emails.finance } })).id;
   const categoryId = (await prisma.category.findFirstOrThrow()).id;
-  shop = (await seller("post", "/seller/apply").send({ contactName: "Owner", phone: "0240000000", description: "Goods", name: `Fin shop ${stamp}`, city: "Accra" }).expect(201)).body.shop.id;
+  shop = (await seller("post", "/seller/apply").send({ contactName: "Owner", phone: "(555) 234-5678", description: "Goods", name: `Fin shop ${stamp}`, city: "Accra" }).expect(201)).body.shop.id;
   await admin("patch", `/admin/sellers/${shop}`).send({ status: "APPROVED" }).expect(200);
   product = (await seller("post", "/seller/products").send({ title: `Fin item ${stamp}`, categoryId, price: "40.00", stock: 500 }).expect(201)).body.id;
 });
@@ -97,7 +97,7 @@ async function attempt(orderId: string, over: Record<string, unknown> = {}) {
 const paidByProvider = (orderId: string, provider: "MTN_MOMO" | "TELECEL_CASH" | "FLASH" = "MTN_MOMO") =>
   prisma.payment.update({ where: { orderId }, data: { status: "PAID", verified: true, verifiedAt: new Date(), paidAt: new Date(), provider } });
 const book = async (orderId: string, amount?: bigint) =>
-  prisma.financialLedgerEntry.create({ data: { orderId, type: "COLLECTION", amountMinor: amount ?? (await amountOf(orderId)), currency: "GHS", memo: "test" } });
+  prisma.financialLedgerEntry.create({ data: { orderId, type: "COLLECTION", amountMinor: amount ?? (await amountOf(orderId)), currency: "USD", memo: "test" } });
 
 const report = async (who = finance): Promise<ReconciliationReport> => (await who("get", `/admin/payments/reconciliation?from=${started.toISOString()}`).expect(200)).body;
 const kinds = (r: ReconciliationReport, orderId: string) => r.findings.filter((f) => f.orderId === orderId).map((f) => f.kind).sort();
@@ -250,7 +250,7 @@ describe("CSV export", () => {
     expect(res.headers["cache-control"]).toBe("no-store");
     const text = res.text.replace(BOM_RE, "");
     const [header, row] = text.split("\r\n");
-    expect(header).toBe("Order,Customer,Method,Status,Amount (GHS),Confirmation,Reference,Paid at,Updated at,Shops");
+    expect(header).toBe("Order,Customer,Method,Status,Amount (USD),Confirmation,Reference,Paid at,Updated at,Shops");
     expect(row).toContain(id);
     expect(row).toContain("fi***@lazaada.test"); // masked
     expect(text).not.toContain(emails.buyer); // never the full address

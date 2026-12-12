@@ -57,7 +57,7 @@ export async function storefront(ctx: RateContext): Promise<Omit<StorefrontPaylo
     if (rows.length >= 2) shelves.push({ key, title, to, items: rows.map((r) => toCard(r, ctx)) });
   };
   shelf("trending", "Trending this fortnight", "/search?sort=best_selling", trending);
-  shelf("popular", "Popular in Ghana", "/search?sort=best_selling", popular);
+  shelf("popular", "Popular right now", "/search?sort=best_selling", popular);
   shelf("deals", "Deals", "/search?deals=true", deals);
   shelf("recent", "Recently added", "/search?sort=newest", recent);
   shelf("supplier", "From our suppliers", "/search?seller=lazaada-marketplace&sort=newest", fromSuppliers);

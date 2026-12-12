@@ -54,7 +54,7 @@ export const NO_CAPABILITIES: Capabilities = {
 };
 
 export interface ShippingQuote {
-  /** Quote in GHS pesewas per unit, converted by the caller if the supplier quotes in another currency. */
+  /** Quote in US cents per unit, converted by the caller if the supplier quotes in another currency. */
   amount: bigint;
   currency: string;
   daysMin: number | null;
@@ -102,7 +102,7 @@ export interface ListPage {
 export interface PlaceOrderInput {
   orderRef: string;
   lines: { variantExternalId: string; sku?: string | undefined; qty: number }[];
-  ship: { name: string; phone: string; line1: string; city: string; region: string; country: string };
+  ship: { name: string; phone: string; line1: string; line2?: string | null; city: string; region: string; postalCode?: string | null; country: string };
 }
 
 export interface PlacedOrder {

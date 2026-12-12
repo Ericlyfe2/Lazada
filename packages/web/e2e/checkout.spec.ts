@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { uniquePhone } from "./phone";
 
-test("guest adds to cart, registers, and checks out in USD with a visible GHS settlement line", async ({ page }) => {
+test("guest adds to cart, registers, and checks out in US dollars with a US address", async ({ page }) => {
   const email = `e2e-${Date.now()}@lazaada.test`;
-  await page.goto("/?currency=USD");
+  await page.goto("/");
 
   await page.getByTestId("feed").getByTestId("product-card").first().getByRole("link").first().click();
   await expect(page).toHaveURL(/\/p\//);
@@ -30,23 +30,25 @@ test("guest adds to cart, registers, and checks out in USD with a visible GHS se
   // Step 1: your details (name and phone are typed once; the email comes from the account)
   await expect(page.getByRole("heading", { name: "Your details" })).toBeVisible();
   await page.getByLabel("Full name").fill("Ama Mensah");
-  await page.getByLabel("Phone number").fill("0240000000");
+  await page.getByLabel("Phone number").fill("(512) 555-0142");
   await expect(page.getByLabel("Email")).toHaveValue(email);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
 
   // Step 2: delivery. The recipient fields start from the contact details.
   await expect(page.getByLabel("Recipient name")).toHaveValue("Ama Mensah");
-  await page.getByLabel("Street address").fill("1 Ring Road");
-  await page.getByLabel("City").fill("Accra");
-  await page.getByLabel("Region").fill("Greater Accra");
-  // the new account stays in the dollars the guest was browsing in; cedis are one click away
+  await page.getByLabel("Street address").fill("1 Congress Ave");
+  await page.getByLabel("Apartment, suite, unit (optional)").fill("Suite 200");
+  await page.getByLabel("City").fill("Austin");
+  await page.getByLabel("State").selectOption("TX");
+  await page.getByLabel("ZIP code").fill("78701");
+  // there is no currency to switch: everything is in US dollars, and the guest cart merged into the new account
+  await expect(page.getByRole("group", { name: "Currency" })).toHaveCount(0);
+  await expect(page.getByTestId("settlement-line")).toContainText("You will be charged in US dollars.");
   await expect(page.getByTestId("checkout-total")).toContainText("$");
-  await page.getByRole("group", { name: "Currency" }).getByRole("button", { name: "GHS" }).click();
-  await expect(page.getByTestId("settlement-line")).toContainText("You will be charged in GH₵.");
-  await page.getByRole("group", { name: "Currency" }).getByRole("button", { name: "USD" }).click();
-  // the guest cart must have merged into the new account's cart
-  await expect(page.getByTestId("settlement-line")).toContainText(/Charged as GH₵[\d,]+\.\d{2} at today's rate\./);
-  await expect(page.getByTestId("checkout-total")).toContainText("$");
+  // a bad ZIP code keeps the step from continuing
+  await page.getByLabel("ZIP code").fill("1234");
+  await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
+  await page.getByLabel("ZIP code").fill("78701");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
 
   // Step 3: review shows image slot, name, quantity, unit price, shop and totals
@@ -55,18 +57,18 @@ test("guest adds to cart, registers, and checks out in USD with a visible GHS se
   await expect(page.getByTestId("checkout-total")).toContainText("$");
   await page.getByRole("button", { name: "Continue to payment" }).click();
 
-  // No live provider credentials in the browser suite: wallet options must be visible but disabled.
-  await expect(page.getByRole("radio", { name: /MTN Mobile Money/ })).toBeDisabled();
-  await expect(page.getByRole("radio", { name: /Telecel Cash/ })).toBeDisabled();
+  // Ghana wallets are not offered to US shoppers at all; Flashcoin is visible but disabled until verified.
+  await expect(page.getByRole("radio", { name: /MTN Mobile Money/ })).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: /Telecel Cash/ })).toHaveCount(0);
   await expect(page.getByRole("radio", { name: /Flashcoin/ })).toBeDisabled();
   await expect(page.getByText(/Flashcoin.*disabled|disabled.*Flashcoin|verification gate/i).first()).toBeVisible();
 
-  // Cash on delivery stays available, so the order can still be placed without a provider.
-  await page.getByRole("radio", { name: /Cash on delivery/ }).check({ force: true });
+  // Pay on delivery stays available, so the order can still be placed without a provider.
+  await page.getByRole("radio", { name: /Pay on delivery/ }).check({ force: true });
   await page.getByRole("button", { name: "Review and confirm" }).click();
   await expect(page.getByTestId("confirm-summary")).toContainText("Ama Mensah");
   await expect(page.getByTestId("exact-amount-note")).toContainText("when your order arrives");
   await page.getByRole("button", { name: "Place order" }).click();
-  await expect(page.getByTestId("settlement-note")).toContainText("Charged as GH₵");
+  await expect(page.getByTestId("settlement-note")).toContainText("charged in US dollars");
   await expect(page.getByRole("heading", { name: "Order placed!" })).toBeVisible();
 });

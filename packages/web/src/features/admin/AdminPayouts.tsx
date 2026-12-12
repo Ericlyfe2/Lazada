@@ -14,7 +14,7 @@ export function AdminPayouts() {
     onSettled: () => qc.invalidateQueries({ queryKey: ["admin"] }),
   });
   const pay = (row: PayoutOwed) => {
-    const reference = window.prompt(`Send GH₵ ${row.owed} to ${row.seller}, then enter the transfer reference`);
+    const reference = window.prompt(`Send $${row.owed} to ${row.seller}, then enter the transfer reference`);
     if (reference?.trim()) record.mutate({ sellerId: row.sellerId, amount: row.owed, reference });
   };
 
@@ -24,7 +24,7 @@ export function AdminPayouts() {
     <>
       {record.isError ? <p role="alert" className="t-body text-mall">{record.error.message}</p> : null}
       {list.data.items.length === 0 ? <p className="t-body p-3 text-center text-ink-600">No shop is owed anything.</p> : (
-        <Table caption="Owed to shops" head={["Shop", "Owed GH₵", "Waiting GH₵", ""]}>
+        <Table caption="Owed to shops" head={["Shop", "Owed USD", "Waiting USD", ""]}>
           {list.data.items.map((r) => (
             <tr key={r.sellerId}>
               <td className="px-2">{r.seller}</td>
@@ -38,7 +38,7 @@ export function AdminPayouts() {
         </Table>
       )}
       {list.data.history.length ? (
-        <Table caption="Past payouts" head={["Date", "Shop", "Amount GH₵", "Reference"]}>
+        <Table caption="Past payouts" head={["Date", "Shop", "Amount USD", "Reference"]}>
           {list.data.history.map((p) => (
             <tr key={p.id}>
               <td className="px-2">{new Date(p.createdAt).toLocaleDateString()}</td>

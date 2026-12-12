@@ -18,7 +18,7 @@ import { signUp } from "./signUp.js";
  */
 const app = createApp();
 const stamp = Date.now();
-const address = { name: "Ama", phone: "0240000000", line1: "1 Ring Rd", city: "Accra", region: "Greater Accra" };
+const address = { name: "Ama", phone: "(555) 234-5678", line1: "1 Ring Rd", city: "Austin", region: "TX", postalCode: "78701" };
 const emails = {
   admin: `pf-admin-${stamp}@lazaada.test`,
   seller: `pf-seller-${stamp}@lazaada.test`,
@@ -125,7 +125,7 @@ beforeAll(async () => {
   for (const who of [admin, seller, buyer]) await who("get", "/me").expect(200);
   await prisma.user.update({ where: { email: emails.admin }, data: { isAdmin: true, adminRole: "SUPER_ADMIN" } });
   const categoryId = (await prisma.category.findFirstOrThrow()).id;
-  sellerId = (await seller("post", "/seller/apply").send({ contactName: "Fail Owner", phone: "0240000000", description: "Failure goods", name: `Failures ${stamp}`, city: "Accra" }).expect(201)).body.shop.id;
+  sellerId = (await seller("post", "/seller/apply").send({ contactName: "Fail Owner", phone: "(555) 234-5678", description: "Failure goods", name: `Failures ${stamp}`, city: "Accra" }).expect(201)).body.shop.id;
   await admin("patch", `/admin/sellers/${sellerId}`).send({ status: "APPROVED" }).expect(200);
   productId = (await seller("post", "/seller/products").send({ title: `Failure item ${stamp}`, categoryId, price: "40.00", stock: 60 }).expect(201)).body.id;
 });

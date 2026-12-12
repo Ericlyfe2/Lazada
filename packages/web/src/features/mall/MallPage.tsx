@@ -5,7 +5,6 @@ import { useQuery } from "@tanstack/react-query";
 import type { MallPayload } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { useCurrency } from "../../providers/CurrencyProvider";
-import { CurrencySwitcher } from "../../components/ui/CurrencySwitcher";
 import { HeroFx } from "../../components/ui/HeroFx";
 import { HorizontalRail, RailItem } from "../../components/ui/HorizontalRail";
 import { Icon } from "../../components/ui/Icon";
@@ -46,7 +45,6 @@ export function MallPage() {
             All Brands <Icon name="menu" size={18} />
           </button>
         </div>
-        <div className="relative mx-auto flex max-w-5xl justify-end px-3 pb-2"><CurrencySwitcher compact /></div>
       </header>
 
       {mall.isError ? <ErrorCard onRetry={() => void mall.refetch()} message="Couldn't load the mall." /> : null}

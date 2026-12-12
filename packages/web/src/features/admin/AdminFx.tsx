@@ -4,7 +4,7 @@ import { ErrorCard } from "../../components/ui/States";
 import { Table, TextCell } from "./cells";
 import { useAdminList, useAdminMutations, useCan } from "./hooks";
 
-const QUOTES = ["USD", "GBP"] as const;
+const QUOTES = ["GBP", "GHS"] as const;
 
 export function AdminFx() {
   const mayManage = useCan("settings:manage");
@@ -17,7 +17,7 @@ export function AdminFx() {
       {mayManage ? null : <p className="t-meta text-ink-600">Your role can view exchange rates but not change them.</p>}
       <fieldset disabled={!mayManage} className="min-w-0 space-y-3">
       <div className="rounded-card bg-surface p-3">
-        <h2 className="t-title">Current rates (per GH₵1)</h2>
+        <h2 className="t-title">Current rates (per $1)</h2>
         <p className="t-meta mb-2 text-ink-600">The rate history is an append-only ledger. Editing a rate adds a new row, so old orders keep the rate they were placed at.</p>
         <ul className="space-y-1">
           {QUOTES.map((q) => (

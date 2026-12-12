@@ -2,7 +2,7 @@ import { execSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { expect, test, type Page } from "@playwright/test";
-import { uniquePhone } from "./phone";
+import { phoneKey, uniquePhone } from "./phone";
 
 // The admin "User Management & Security" screen, driven as a person would, with test accounts only.
 const AUTH = "http://localhost:9998/neondb/auth";
@@ -11,6 +11,7 @@ const PASSWORD = "Passw0rd!23";
 const stamp = Date.now();
 const adminEmail = `um-e2e-admin-${stamp}@lazaada.test`;
 const phone = uniquePhone();
+const key = phoneKey(phone);
 
 let customerId = "";
 let customerCookie = "";
@@ -37,9 +38,9 @@ test.beforeAll(async () => {
 });
 
 async function openCustomer(page: Page) {
-  await page.getByLabel("Search users").fill(phone.slice(1));
-  await expect(page.getByRole("row", { name: new RegExp(phone.slice(1)) })).toBeVisible();
-  await page.getByRole("row", { name: new RegExp(phone.slice(1)) }).getByRole("button", { name: "View" }).click();
+  await page.getByLabel("Search users").fill(key);
+  await expect(page.getByRole("row", { name: key })).toBeVisible();
+  await page.getByRole("row", { name: key }).getByRole("button", { name: "View" }).click();
   await expect(page.getByRole("dialog", { name: "User details" })).toBeVisible();
 }
 
@@ -91,9 +92,9 @@ test("an admin suspends, revokes, resets, deletes and restores a customer", asyn
   await dialog.getByRole("button", { name: "Delete (soft)" }).click();
   await expect(page.getByRole("status")).toContainText("User deleted");
   await dialog.getByRole("button", { name: "Close" }).click();
-  await expect(page.getByRole("row", { name: new RegExp(phone.slice(1)) })).toHaveCount(0);
+  await expect(page.getByRole("row", { name: key })).toHaveCount(0);
   await page.getByRole("button", { name: "Deleted" }).click();
-  await page.getByRole("row", { name: new RegExp(phone.slice(1)) }).getByRole("button", { name: "View" }).click();
+  await page.getByRole("row", { name: key }).getByRole("button", { name: "View" }).click();
   await page.getByRole("dialog", { name: "User details" }).getByRole("button", { name: "Restore" }).click();
   await expect(page.getByRole("status")).toContainText("User restored.");
 
@@ -143,7 +144,7 @@ test("a reset link sets a new password once, and a used or made-up link is refus
       body: JSON.stringify({ firstName: "Reset", lastName: "Tester", phone: resetPhone, password: PASSWORD }),
     });
     expect(res.status).toBe(201);
-    const user = await db.user.findFirstOrThrow({ where: { phoneKey: { endsWith: resetPhone.slice(1) } } });
+    const user = await db.user.findFirstOrThrow({ where: { phoneKey: phoneKey(resetPhone) } });
     const raw = randomBytes(32).toString("base64url");
     await db.passwordResetToken.create({
       data: { userId: user.id, tokenHash: createHash("sha256").update(raw).digest("hex"), expiresAt: new Date(Date.now() + 30 * 60_000), requestedBy: user.id, deliveryStatus: "SENT" },

@@ -7,7 +7,7 @@ import { signUp } from "./signUp.js";
 
 const app = createApp();
 const stamp = Date.now();
-const address = { name: "Ama", phone: "0240000000", line1: "1 Ring Rd", city: "Accra", region: "Greater Accra" };
+const address = { name: "Ama", phone: "(555) 234-5678", line1: "1 Ring Rd", city: "Austin", region: "TX", postalCode: "78701" };
 const emails = ["admin", "sellera", "sellerb", "buyer", "buyer2"].map((n) => `mk-${n}-${stamp}@lazaada.test`);
 
 type Verb = "get" | "post" | "patch" | "delete";
@@ -48,13 +48,13 @@ afterAll(async () => {
 describe("seller onboarding and permissions", () => {
   it("a shopper applies for a shop, which starts as pending and cannot sell yet", async () => {
     expect((await shopA("get", "/seller/me").expect(200)).body.shop).toBeNull();
-    const res = await shopA("post", "/seller/apply").send({ contactName: "Test Owner", phone: "0240000000", description: "Test goods", name: `Shop A ${stamp}`, city: "Accra" }).expect(201);
+    const res = await shopA("post", "/seller/apply").send({ contactName: "Test Owner", phone: "(555) 234-5678", description: "Test goods", name: `Shop A ${stamp}`, city: "Austin, TX" }).expect(201);
     shop.a = res.body.shop.id;
     expect(res.body.shop.status).toBe("PENDING");
-    await shopA("post", "/seller/apply").send({ contactName: "Test Owner", phone: "0240000000", description: "Test goods", name: "Again", city: "Accra" }).expect(409);
+    await shopA("post", "/seller/apply").send({ contactName: "Test Owner", phone: "(555) 234-5678", description: "Test goods", name: "Again", city: "Austin, TX" }).expect(409);
     const blocked = await shopA("get", "/seller/products").expect(403);
     expect(blocked.body.error.code).toBe("SHOP_NOT_APPROVED");
-    shop.b = (await shopB("post", "/seller/apply").send({ contactName: "Test Owner", phone: "0240000000", description: "Test goods", name: `Shop B ${stamp}`, city: "Kumasi" }).expect(201)).body.shop.id;
+    shop.b = (await shopB("post", "/seller/apply").send({ contactName: "Test Owner", phone: "(555) 234-5678", description: "Test goods", name: `Shop B ${stamp}`, city: "Denver, CO" }).expect(201)).body.shop.id;
   });
 
   it("only an admin approves shops", async () => {
@@ -142,7 +142,7 @@ describe("inventory and order integrity", () => {
     const a = await mine(shopA);
     const b = await mine(shopB);
     expect(a.items).toHaveLength(1);
-    expect(a.address.city).toBe("Accra");
+    expect(a.address).toMatchObject({ city: "Austin", region: "TX", postalCode: "78701", line2: null });
 
     await shopB("patch", `/seller/orders/${a.id}`).send({ status: "SHIPPED" }).expect(404);
     await shopA("patch", `/seller/orders/${a.id}`).send({ status: "DELIVERED" }).expect(409); // must ship first

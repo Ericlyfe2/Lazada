@@ -133,7 +133,7 @@ describe("cart, currency and best sellers", () => {
     expect(accepted.groups[0].items[0].previousUnitPrice).toBeUndefined();
 
     const order = (await agent.post("/api/v1/orders").set(auth(buyer)).set("X-Currency", "USD")
-      .send({ shippingMethod: "standard", paymentMethod: "cod", address: { name: "Ama", phone: "0240000000", line1: "1 Test Road", city: "Accra", region: "Greater Accra" } }).expect(201)).body;
+      .send({ shippingMethod: "standard", paymentMethod: "cod", address: { name: "Ama", phone: "(555) 234-5678", line1: "1 Test Road", city: "Austin", region: "TX", postalCode: "78701" } }).expect(201)).body;
     expect(order.displayCurrency).toBe("USD");
     const row = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
     expect(row.displayTotalMinor).toBe(BigInt(order.total.displayMinor));

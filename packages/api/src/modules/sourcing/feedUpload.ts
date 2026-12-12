@@ -4,7 +4,7 @@ import { parseFeed, type FeedFormat } from "./adapters/feed.js";
 import { logEvent } from "./events.js";
 
 /**
- * A feed file an admin uploads for a feed supplier (CSV, JSON or XML), for Ghanaian wholesalers who have no feed
+ * A feed file an admin uploads for a feed supplier (CSV, JSON or XML), for wholesalers who have no feed
  * URL. It is validated with exactly the same parser as a fetched feed, and only the latest file is kept: every sync
  * re-reads it, so it behaves like a feed that only changes when someone uploads a new file.
  *

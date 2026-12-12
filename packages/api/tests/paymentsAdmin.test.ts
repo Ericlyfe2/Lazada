@@ -7,7 +7,7 @@ import { signUp } from "./signUp.js";
 
 const app = createApp();
 const stamp = Date.now();
-const address = { name: "Ama", phone: "0240000000", line1: "1 Ring Rd", city: "Accra", region: "Greater Accra" };
+const address = { name: "Ama", phone: "(555) 234-5678", line1: "1 Ring Rd", city: "Austin", region: "TX", postalCode: "78701" };
 const emails = ["admin", "seller", "buyer", "finance", "support"].map((n) => `pay-${n}-${stamp}@lazaada.test`);
 
 type Verb = "get" | "post" | "patch";
@@ -32,7 +32,7 @@ beforeAll(async () => {
   await prisma.user.update({ where: { email: emails[4]! }, data: { isAdmin: true, adminRole: "SUPPORT_AGENT" } });
 
   categoryId = (await prisma.category.findFirstOrThrow()).id;
-  sellerId = (await seller("post", "/seller/apply").send({ contactName: "Test Owner", phone: "0240000000", description: "Test goods", name: `Pay ${stamp}`, city: "Accra" }).expect(201)).body.shop.id;
+  sellerId = (await seller("post", "/seller/apply").send({ contactName: "Test Owner", phone: "(555) 234-5678", description: "Test goods", name: `Pay ${stamp}`, city: "Austin, TX" }).expect(201)).body.shop.id;
   await admin("patch", `/admin/sellers/${sellerId}`).send({ status: "APPROVED" }).expect(200);
 
   const productId = (await seller("post", "/seller/products").send({ title: `Pay item ${stamp}`, categoryId, price: "40.00", stock: 5 }).expect(201)).body.id;
@@ -61,7 +61,7 @@ describe("admin payments", () => {
     const res = await list().expect(200);
     expect(res.body.total).toBe(1);
     expect(res.body.items[0]).toMatchObject({
-      orderId, customer: emails[2], method: "COD", status: "PAID", amount: "55.00", reference, verified: false,
+      orderId, customer: emails[2], method: "COD", status: "PAID", amount: "45.99", reference, verified: false,
     });
     expect(res.body.items[0].paidAt).not.toBeNull();
   });
@@ -114,7 +114,7 @@ describe("admin overview", () => {
     for (const key of ["collected", "verified", "sales", "commission", "owedToShops", "toRefund", "refunded"]) {
       expect(body.money[key], key).toMatch(/^\d+\.\d{2}$/);
     }
-    expect(Number(body.money.collected)).toBeGreaterThanOrEqual(55);
+    expect(Number(body.money.collected)).toBeGreaterThanOrEqual(45.99);
     expect(body.approvedShops).toBeGreaterThan(0);
     expect(body.activity.length).toBeGreaterThan(0);
     expect(body.activity.length).toBeLessThanOrEqual(5);

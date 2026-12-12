@@ -5,7 +5,6 @@
 import "../config/env.js"; // loads .env before anything reads DATABASE_URL
 import { prisma } from "../db/prisma.js";
 import { setCategoryMap } from "../modules/sourcing/categories.js";
-import { setManualFx } from "../modules/sourcing/fx.js";
 import { applyPricingAndStock, importProduct, ingestProduct } from "../modules/sourcing/importer.js";
 import { updateSettings } from "../modules/sourcing/settings.js";
 import { createSupplierOrders } from "../modules/sourcing/orders.js";
@@ -49,11 +48,10 @@ async function seed(): Promise<void> {
   await clean();
   await updateSettings({ importsPaused: false }); // a fixture run must never inherit an emergency stop
   const cat = await prisma.category.findFirstOrThrow({ orderBy: { name: "asc" } });
-  await setManualFx("USD", "15", `${tag} fixture rate`);
   const atlas = await createSupplier({ name: `${tag} Atlas Traders`, kind: "INTERNATIONAL", country: "CN", city: "Shenzhen", integration: "JSON_FEED", endpointUrl: "https://feeds.example.com/atlas.json", currencies: ["USD"] });
   await setVerification(atlas.id, "VERIFIED");
   await prisma.supplier.update({ where: { id: atlas.id }, data: { connection: "CONNECTED", settings: { currency: "USD", autoSync: false } } });
-  const kumasi = await createSupplier({ name: `${tag} Kumasi Wholesale`, kind: "GHANAIAN", country: "GH", city: "Kumasi", integration: "MANUAL" });
+  const kumasi = await createSupplier({ name: `${tag} Austin Wholesale`, kind: "DOMESTIC", country: "US", city: "Austin", integration: "MANUAL" });
   await setCategoryMap(atlas.id, "Gadgets > Lighting", cat.id);
   await setCategoryMap(kumasi.id, "Lighting", cat.id);
 
@@ -66,7 +64,7 @@ async function seed(): Promise<void> {
   await prisma.supplierVariant.updateMany({ where: { supplierProductId: held.supplierProductId! }, data: { costMinor: 3000n } });
   await applyPricingAndStock(held.supplierProductId!);
   await ingestProduct(atlas, item("Bad", { images: [], variants: [] }), new Date(), null);
-  const twin = await ingestProduct(kumasi, item("Live", { externalId: `${tag}-twin`, title: `${tag} Live Lantern (Kumasi)`, currency: "GHS", categoryPath: "Lighting", variants: [{ externalId: "t-a", name: "Standard", attributes: {}, costMinor: 16_000n, stock: 9 }, { externalId: "t-b", name: "Large", attributes: {}, costMinor: 21_000n, stock: 4 }] }), new Date(), null);
+  const twin = await ingestProduct(kumasi, item("Live", { externalId: `${tag}-twin`, title: `${tag} Live Lantern (Austin)`, currency: "USD", categoryPath: "Lighting", variants: [{ externalId: "t-a", name: "Standard", attributes: {}, costMinor: 1_600n, stock: 9 }, { externalId: "t-b", name: "Large", attributes: {}, costMinor: 2_100n, stock: 4 }] }), new Date(), null);
   await importProduct(twin.supplierProductId!, { publish: false });
 
   const now = new Date();
@@ -75,21 +73,21 @@ async function seed(): Promise<void> {
   await prisma.supplierSyncEvent.create({ data: { supplierId: atlas.id, level: "WARN", kind: "FIXTURE", message: `${tag}: fixture warning for the log` } });
 
   const user = customerEmail ? await prisma.user.findUniqueOrThrow({ where: { email: customerEmail } }) : await prisma.user.create({ data: { email: `${tag}-buyer@lazaada.test`, firstName: "Fixture" } });
-  const addr = await prisma.address.create({ data: { userId: user.id, name: "Ama Mensah", phone: "0240000000", line1: "12 Test Road", city: "Accra", region: "Greater Accra" } });
+  const addr = await prisma.address.create({ data: { userId: user.id, name: "Ama Mensah", phone: "+15125550142", line1: "12 Test Road", city: "Austin", region: "TX", postalCode: "78701" } });
   const sp = await prisma.supplierProduct.findFirstOrThrow({ where: { supplierId: atlas.id, externalId: `${tag}-Live` } });
   const product = await prisma.product.findFirstOrThrow({ where: { id: sp.productId! }, include: { variants: true } });
   const order = await prisma.order.create({
-    data: { userId: user.id, addressId: addr.id, status: "PROCESSING", subtotalMinor: 20_000n, shippingMinor: 0n, totalMinor: 20_000n, displayCurrency: "GHS", fxRateScaled: 100_000_000n,
-      items: { create: [{ productId: product.id, titleSnapshot: product.title, qty: 1, unitPriceMinor: 20_000n, variantId: product.variants[0]!.id, sellerId: product.sellerId }] }, payment: { create: { method: "MOMO", status: "PAID", amountMinor: 20_000n } } },
+    data: { userId: user.id, addressId: addr.id, status: "PROCESSING", subtotalMinor: 2_000n, shippingMinor: 0n, totalMinor: 2_000n, displayCurrency: "USD", fxRateScaled: 100_000_000n,
+      items: { create: [{ productId: product.id, titleSnapshot: product.title, qty: 1, unitPriceMinor: 2_000n, variantId: product.variants[0]!.id, sellerId: product.sellerId }] }, payment: { create: { method: "MOMO", status: "PAID", amountMinor: 2_000n } } },
   });
   await createSupplierOrders(order.id);
   // A second order whose parcel is already on its way, so the customer's tracking block and the admin parcel list have something to show.
-  const parcelItem = await ingestProduct(kumasi, item("Parcel", { externalId: `${tag}-parcel`, title: `${tag} Parcel Lamp`, currency: "GHS", categoryPath: "Lighting", variants: [{ externalId: "p-a", name: "Standard", attributes: {}, costMinor: 20_000n, stock: 9 }] }), new Date(), null);
+  const parcelItem = await ingestProduct(kumasi, item("Parcel", { externalId: `${tag}-parcel`, title: `${tag} Parcel Lamp`, currency: "USD", categoryPath: "Lighting", variants: [{ externalId: "p-a", name: "Standard", attributes: {}, costMinor: 2_000n, stock: 9 }] }), new Date(), null);
   await importProduct(parcelItem.supplierProductId!, { publish: false });
   const twinProduct = await prisma.product.findFirstOrThrow({ where: { id: (await prisma.supplierProduct.findUniqueOrThrow({ where: { id: parcelItem.supplierProductId! } })).productId! }, include: { variants: true } });
   const shipped = await prisma.order.create({
-    data: { userId: user.id, addressId: addr.id, status: "SHIPPED", subtotalMinor: 30_000n, shippingMinor: 0n, totalMinor: 30_000n, displayCurrency: "GHS", fxRateScaled: 100_000_000n,
-      items: { create: [{ productId: twinProduct.id, titleSnapshot: twinProduct.title, qty: 1, unitPriceMinor: 30_000n, variantId: twinProduct.variants[0]!.id, sellerId: twinProduct.sellerId }] }, payment: { create: { method: "MOMO", status: "PAID", amountMinor: 30_000n } } },
+    data: { userId: user.id, addressId: addr.id, status: "SHIPPED", subtotalMinor: 3_000n, shippingMinor: 0n, totalMinor: 3_000n, displayCurrency: "USD", fxRateScaled: 100_000_000n,
+      items: { create: [{ productId: twinProduct.id, titleSnapshot: twinProduct.title, qty: 1, unitPriceMinor: 3_000n, variantId: twinProduct.variants[0]!.id, sellerId: twinProduct.sellerId }] }, payment: { create: { method: "MOMO", status: "PAID", amountMinor: 3_000n } } },
   });
   const made = await createSupplierOrders(shipped.id);
   if (made.length === 0) throw new Error("the second fixture order made no supplier order");

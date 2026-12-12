@@ -1,7 +1,7 @@
 /**
  * Payment vocabulary shared by the API and the web app.
  *
- * Money is always GHS integer minor units (pesewas). No amount that a provider or a browser sends
+ * Money is always US-dollar integer minor units (cents). No amount that a provider or a browser sends
  * is trusted: the API re-reads the order total and the provider result.
  */
 
@@ -59,7 +59,7 @@ export const PROVIDER_LABELS: Record<PaymentProvider, string> = {
 
 export const METHOD_LABELS: Record<string, string> = {
   MOMO: "Mobile Money (pay on delivery)",
-  COD: "Cash on delivery",
+  COD: "Pay on delivery",
   MTN_MOMO: "MTN Mobile Money",
   TELECEL_CASH: "Telecel Cash",
   FLASH: "Flashcoin (FLASH)",
@@ -93,7 +93,7 @@ export interface FlashPaymentView {
   address: string;
   /** Exact amount in the smallest unit of the verified network. */
   amountAtomic: string;
-  /** GHS per 1 FLASH as a decimal string. */
+  /** US dollars per 1 FLASH as a decimal string. */
   rate: string;
   rateAt: string;
   quoteExpiresAt: string;
@@ -108,7 +108,7 @@ export interface PaymentAttemptView {
   provider: PaymentProvider;
   providerLabel: string;
   status: PaymentAttemptStatus;
-  /** GHS decimal string, copied from the order at initiation. */
+  /** US-dollar decimal string, copied from the order at initiation. */
   amount: string;
   /** Masked wallet number; never the full number. */
   phoneMasked: string | null;

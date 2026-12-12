@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Navigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { AdminProduct, CategoryNode, Earnings, ShipmentView, Shop } from "@lazaada/shared";
+import { formatAddress, type AdminProduct, type CategoryNode, type Earnings, type ShipmentView, type Shop } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { useAuth } from "../../providers/AuthProvider";
 import { EmptyState, ErrorCard } from "../../components/ui/States";
@@ -106,7 +106,7 @@ function MyProducts() {
     <>
       <form onSubmit={submit} className="grid grid-cols-2 gap-2 rounded-card bg-surface p-3" aria-label="Add product">
         <input required aria-label="New product title" placeholder="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className={`${inputCls} col-span-2`} />
-        <input required aria-label="New product price in GH₵" placeholder="Price GH₵" inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className={inputCls} />
+        <input required aria-label="New product price in USD" placeholder="Price USD" inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className={inputCls} />
         <input required aria-label="New product stock" placeholder="Stock" type="number" min={0} value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} className={inputCls} />
         <select aria-label="New product category" value={categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} className={`${inputCls} col-span-2`}>
           {options.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -124,7 +124,7 @@ function MyProducts() {
       {list.isError ? <ErrorCard onRetry={() => void list.refetch()} /> : null}
       {list.data?.items.length === 0 ? <p className="t-body p-3 text-center text-ink-600">No products yet. Add your first one above.</p> : null}
       {list.data?.items.length ? (
-        <Table caption="Your products" head={["Title", "Price GH₵", "Stock", "Status", "Sold"]}>
+        <Table caption="Your products" head={["Title", "Price USD", "Stock", "Status", "Sold"]}>
           {list.data.items.map((p) => (
             <tr key={p.id}>
               <td className="min-w-48"><TextCell label={`title of ${p.title}`} value={p.title} onSave={(v) => save(p.id, { title: v })} /></td>
@@ -147,7 +147,7 @@ const ACTIONS: Record<string, [status: string, label: string][]> = {
 };
 
 const PAYMENT_LABEL: Record<string, string> = {
-  MTN_MOMO: "MTN Mobile Money", TELECEL_CASH: "Telecel Cash", FLASH: "Flashcoin", MOMO: "Mobile money on delivery", COD: "Cash on delivery",
+  MTN_MOMO: "MTN Mobile Money", TELECEL_CASH: "Telecel Cash", FLASH: "Flashcoin", MOMO: "Mobile money on delivery", COD: "Pay on delivery",
 };
 const ONLINE = new Set(["MTN_MOMO", "TELECEL_CASH", "FLASH"]);
 type SellerPayment = NonNullable<ShipmentView["payment"]>;
@@ -190,9 +190,9 @@ function MyOrders() {
               </p>
             ) : null}
             <ul className="t-body mt-1">{s.items.map((i, n) => <li key={n}>{i.qty}× {i.title}</li>)}</ul>
-            {s.address ? <p className="t-meta mt-1 text-ink-600">{s.address.name}, {s.address.phone}, {s.address.line1}, {s.address.city}, {s.address.region}</p> : null}
+            {s.address ? <p className="t-meta mt-1 text-ink-600">{s.address.name}, {s.address.phone}, {formatAddress(s.address)}</p> : null}
             <div className="mt-2 flex items-center justify-between">
-              <span className="t-price">GH₵ {s.total}</span>
+              <span className="t-price">${s.total}</span>
               <span className="flex gap-2">
                 {(ACTIONS[s.status] ?? []).map(([status, label]) => {
                   const waiting = status === "SHIPPED" && awaitingPayment(s.payment);
@@ -224,7 +224,7 @@ function MyEarnings() {
         {rows.map(([label, value]) => (
           <div key={label} className="t-body flex justify-between py-1">
             <dt className="text-ink-600">{label}</dt>
-            <dd className="tabular-nums">GH₵ {value}</dd>
+            <dd className="tabular-nums">${value}</dd>
           </div>
         ))}
       </dl>
@@ -234,7 +234,7 @@ function MyEarnings() {
           {e.payouts.map((p) => (
             <li key={p.id} className="t-body flex justify-between gap-2 py-2">
               <span className="truncate">{new Date(p.createdAt).toLocaleDateString()} · {p.reference}</span>
-              <span className="tabular-nums">GH₵ {p.amount}</span>
+              <span className="tabular-nums">${p.amount}</span>
             </li>
           ))}
         </ul>

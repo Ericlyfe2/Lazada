@@ -6,7 +6,7 @@ import { createApp } from "../src/createApp.js";
 import { env } from "../src/config/env.js";
 import { prisma } from "../src/db/prisma.js";
 import { redis } from "../src/db/redis.js";
-import { signUp } from "./signUp.js";
+import { signUp, usLocal, usPhone } from "./signUp.js";
 
 /**
  * Admin user management: status, sessions, soft delete, password-reset links and the audit trail.
@@ -23,8 +23,8 @@ const cookieOf = (res: { headers: Record<string, unknown> }) =>
 const adminEmail = `um-admin-${stamp}@lazaada.test`;
 const supportEmail = `um-support-${stamp}@lazaada.test`;
 const providerEmail = `um-provider-${stamp}@lazaada.test`;
-const phones = { a: `+23324${stamp}`, b: `+23355${stamp}`, noEmail: `+23350${stamp}` };
-const local = (key: string) => `0${key.slice(4)}`; // +233 24xxxxxxx -> 024xxxxxxx
+const phones = { a: usPhone(stamp, 1), b: usPhone(stamp, 2), noEmail: usPhone(stamp, 3) };
+const local = usLocal; // +1AAAEEELLLL -> (AAA) EEE-LLLL
 
 let admin: string;
 let support: string;
@@ -114,7 +114,7 @@ describe("who may manage users", () => {
 
 describe("listing and detail", () => {
   it("lists with filters and never returns credentials or the stand-in email", async () => {
-    const list = await asAdmin("get", `/users?q=${stamp}`).expect(200);
+    const list = await asAdmin("get", `/users?q=${encodeURIComponent(phones.b)}`).expect(200);
     const row = list.body.items.find((u: { id: string }) => u.id === ids.b);
     expect(row).toMatchObject({ email: "", status: "ACTIVE", authProvider: "phone", phone: phones.b });
     const text = JSON.stringify(list.body);

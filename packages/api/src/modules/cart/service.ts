@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { SHIPPING_LABEL, SHIPPING_MINOR, baseContext, convertCart, convertMinor, toMoney, toMoneyWith, type CartAvailability, type CartPayload, type RateContext, type ShippingMethod } from "@lazaada/shared";
+import { BASE_CURRENCY, SHIPPING_LABEL, SHIPPING_MINOR, baseContext, convertCart, convertMinor, toMoney, toMoneyWith, type CartAvailability, type CartPayload, type RateContext, type ShippingMethod } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { env } from "../../config/env.js";
 import { AppError } from "../../lib/errors.js";
@@ -81,7 +81,7 @@ export async function buildCartPayload(cartId: string, ctx: RateContext & { stal
   const baseLines = items.map((i) => i.unitPriceMinor * BigInt(i.qty));
   const converted = convertCart(baseLines, ctx.rateScaled);
   const lineMoney = items.map((_, idx) =>
-    toMoneyWith(baseLines[idx] ?? 0n, ctx.code === "GHS" ? (baseLines[idx] ?? 0n) : (converted.lines[idx] ?? 0n), ctx),
+    toMoneyWith(baseLines[idx] ?? 0n, ctx.code === BASE_CURRENCY ? (baseLines[idx] ?? 0n) : (converted.lines[idx] ?? 0n), ctx),
   );
   const baseTotal = baseLines.reduce((a, b) => a + b, 0n);
   const groups = new Map<string, CartPayload["groups"][number]>();
@@ -133,14 +133,14 @@ export async function buildCartPayload(cartId: string, ctx: RateContext & { stal
     else if (sourcedQuote !== null) shipBase = method === "standard" ? sourcedQuote : sourcedQuote + EXPRESS_UPLIFT;
     else shipBase = SHIPPING_MINOR[method];
     const conv = convertCart([...baseLines, shipBase], ctx.rateScaled);
-    const shipDisp = ctx.code === "GHS" ? shipBase : (conv.lines[baseLines.length] ?? 0n);
+    const shipDisp = ctx.code === BASE_CURRENCY ? shipBase : (conv.lines[baseLines.length] ?? 0n);
     const totalBase = baseTotal + shipBase;
     return {
       method,
       label: SHIPPING_LABEL[method],
       shipping: toMoneyWith(shipBase, shipDisp, ctx),
-      total: toMoneyWith(totalBase, ctx.code === "GHS" ? totalBase : conv.total, ctx),
-      chargedGhs: toMoney(totalBase, baseContext(new Date())),
+      total: toMoneyWith(totalBase, ctx.code === BASE_CURRENCY ? totalBase : conv.total, ctx),
+      charged: toMoney(totalBase, baseContext(new Date())),
     };
   });
   return {
@@ -148,7 +148,7 @@ export async function buildCartPayload(cartId: string, ctx: RateContext & { stal
     itemCount: items.reduce((n, i) => n + i.qty, 0),
     blockedCount: items.filter((i) => BLOCKING.has(availabilityOf(i.qty, i.variant.stock, i.variant.product.status, i.variant.product.seller.status))).length,
     shippingOptions,
-    subtotal: toMoneyWith(baseTotal, ctx.code === "GHS" ? baseTotal : converted.total, ctx),
+    subtotal: toMoneyWith(baseTotal, ctx.code === BASE_CURRENCY ? baseTotal : converted.total, ctx),
     rateStale: ctx.stale,
   };
 }

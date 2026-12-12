@@ -8,6 +8,7 @@ import { startRedis } from "./db/redis.js";
 startRedis();
 
 const app = express();
+app.disable("x-powered-by"); // this wrapper answers first, so its own default header must go too
 app.get("/__ping", (_req, res) => void res.json({ ok: true, entry: "src/index.ts" }));
 app.use(createApp());
 

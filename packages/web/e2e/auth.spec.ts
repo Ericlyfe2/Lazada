@@ -183,7 +183,8 @@ test("an account can be made with a mobile number alone, and signs in with it wr
   await expect(page.getByRole("heading", { name: "Esi Owusu" })).toBeVisible();
 
   await signOut(page);
-  for (const written of [digits, `+233${digits.slice(1)}`, `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`]) {
+  const raw = digits.replace(/\D/g, "");
+  for (const written of [digits, `+1${raw}`, `${raw.slice(0, 3)}-${raw.slice(3, 6)}-${raw.slice(6)}`, raw]) {
     await page.goto("/login");
     await page.getByLabel("Mobile number or email address").fill(written);
     await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
@@ -197,7 +198,7 @@ test("an account can be made with a mobile number alone, and signs in with it wr
 
 test("a wrong password for a number is refused with the same message as an email", async ({ page }) => {
   await page.goto("/login");
-  await page.getByLabel("Mobile number or email address").fill("0200000009");
+  await page.getByLabel("Mobile number or email address").fill("(202) 555-0109");
   await page.getByLabel("Password", { exact: true }).fill("NotThePassword1!");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("alert")).toContainText("Mobile number or password is incorrect.");
@@ -209,13 +210,13 @@ test("the sign-in box checks what was typed before calling anything", async ({ p
   await expect(page.getByText("Enter your mobile number or email address.")).toBeVisible();
   await page.getByLabel("Mobile number or email address").fill("241234567");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByText("Start your number with + or 0.")).toBeVisible();
+  await expect(page.getByText(/10-digit US phone number/)).toBeVisible();
   await page.getByLabel("Mobile number or email address").fill("not-an@email");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByText("Enter a valid email address.")).toBeVisible();
 });
 
-test("sign-up refuses a number that starts with neither + nor 0, and a number that is already taken", async ({ page }) => {
+test("sign-up refuses a number that is not a 10-digit US number, and a number that is already taken", async ({ page }) => {
   const digits = uniquePhone();
   await register(page, `taken-${Date.now()}@lazaada.test`);
   await expect(page).toHaveURL(/\/account/);
@@ -226,7 +227,7 @@ test("sign-up refuses a number that starts with neither + nor 0, and a number th
   await page.getByLabel("Last name").fill("Asare");
   await page.getByLabel("Mobile number").fill("241234567");
   await page.getByRole("button", { name: "Register" }).click();
-  await expect(page.getByText("Start your number with + or 0.")).toBeVisible();
+  await expect(page.getByText(/10-digit US phone number/)).toBeVisible();
 
   // a number saved on the first account's profile cannot be used to make a second one
   await page.goto("/register");
@@ -258,7 +259,7 @@ test("an account made with an email can later sign in with its mobile number", a
   await page.goto("/register");
   await page.getByLabel("First name").fill("Nana");
   await page.getByLabel("Last name").fill("Addo");
-  await page.getByLabel("Mobile number").fill(`+233${digits.slice(1)}`);
+  await page.getByLabel("Mobile number").fill(`+1${digits.replace(/\D/g, "")}`);
   await page.getByLabel("Email (optional)").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByLabel("Confirm password").fill(PASSWORD);

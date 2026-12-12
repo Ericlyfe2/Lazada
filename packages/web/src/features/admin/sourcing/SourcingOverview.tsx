@@ -12,7 +12,7 @@ interface Overview {
   jobs: { queued: number; running: number; succeeded24h: number; failed24h: number };
   orders: Record<string, number>;
   discoveredPerDay: { day: string; count: number }[];
-  fx: { currency: string; ghsPerUnit: string | null; at: string | null; source: string | null; stale: boolean | null }[];
+  fx: { currency: string; usdPerUnit: string | null; at: string | null; source: string | null; stale: boolean | null }[];
   importsPaused: boolean; credentialsEnabled: boolean;
   recentProblems: { id: string; level: string; kind: string; message: string; createdAt: string }[];
 }
@@ -94,8 +94,8 @@ export function SourcingOverview() {
           <ul className="t-body space-y-1.5">
             {o.fx.map((f) => (
               <li key={f.currency} className="flex flex-wrap items-center justify-between gap-2">
-                <span><span className="font-semibold">{f.currency}</span> <span className="tabular-nums">{f.ghsPerUnit ? `GH₵${rateText(f.ghsPerUnit)}` : "no rate"}</span></span>
-                {f.ghsPerUnit ? <Badge tone={f.stale ? "red" : "green"} title={f.source ?? ""}>{f.stale ? "Stale: pricing blocked" : `Updated ${when(f.at)}`}</Badge> : <Badge tone="gold">Add a rate to price {f.currency} products</Badge>}
+                <span><span className="font-semibold">{f.currency}</span> <span className="tabular-nums">{f.usdPerUnit ? `$${rateText(f.usdPerUnit)}` : "no rate"}</span></span>
+                {f.usdPerUnit ? <Badge tone={f.stale ? "red" : "green"} title={f.source ?? ""}>{f.stale ? "Stale: pricing blocked" : `Updated ${when(f.at)}`}</Badge> : <Badge tone="gold">Add a rate to price {f.currency} products</Badge>}
               </li>
             ))}
           </ul>

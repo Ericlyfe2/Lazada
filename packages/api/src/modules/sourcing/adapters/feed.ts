@@ -5,7 +5,7 @@ import { child, childrenNamed, parseXml, textOf, type XmlNode } from "../xml.js"
 import { NO_CAPABILITIES, type AdapterContext, type ListOptions, type ListPage, type SourceProduct, type SourceVariant, type SupplierAdapter } from "../types.js";
 
 /**
- * Lazaada's documented supplier feed, in CSV or JSON. Ghanaian wholesalers who have no API can publish (or upload)
+ * Lazaada's documented supplier feed, in CSV or JSON. Wholesalers who have no API can publish (or upload)
  * a file in this format and go through exactly the same validation and import rules as an API supplier.
  *
  * XML: <feed><product><id/><title/><description/><brand/><barcode/><category/><currency/><source_url/><origin_country/>

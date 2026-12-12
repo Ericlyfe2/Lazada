@@ -69,15 +69,15 @@ export function AdminOverview() {
     ["Orders to send", d.orders["PROCESSING"] ?? 0, "orders", "truck"],
     ["Shops waiting", d.pendingSellers, "sellers", "mall"],
     ["Low stock (5 or less)", d.lowStock, "products", "box"],
-    ...(m ? [["To refund", `GH₵ ${m.toRefund}`, "orders", "wallet"] satisfies Task] : []),
+    ...(m ? [["To refund", `$${m.toRefund}`, "orders", "wallet"] satisfies Task] : []),
   ];
   const money: Figure[] = m
     ? [
-        ["Provider verified", `GH₵ ${m.verified}`, "payments"],
-        ["Sales delivered and paid", `GH₵ ${m.sales}`, "finance"],
-        ["Commission earned", `GH₵ ${m.commission}`, "finance"],
-        ["Owed to shops", `GH₵ ${m.owedToShops}`, "payouts"],
-        ["Refunded", `GH₵ ${m.refunded}`, "finance"],
+        ["Provider verified", `$${m.verified}`, "payments"],
+        ["Sales delivered and paid", `$${m.sales}`, "finance"],
+        ["Commission earned", `$${m.commission}`, "finance"],
+        ["Owed to shops", `$${m.owedToShops}`, "payouts"],
+        ["Refunded", `$${m.refunded}`, "finance"],
       ]
     : [];
   const market: Figure[] = [
@@ -94,7 +94,7 @@ export function AdminOverview() {
         <section className="admin-rise admin-money overflow-hidden rounded-card text-white">
           <Tile section="payments" className="block p-5 pb-3">
             <p className="t-body text-white/85">Payments recorded</p>
-            <p className="text-4xl font-bold tabular-nums md:text-5xl">GH₵ {m.collected}</p>
+            <p className="text-4xl font-bold tabular-nums md:text-5xl">${m.collected}</p>
           </Tile>
           <ul className="grid grid-cols-2 gap-px bg-white/15 sm:grid-cols-3 lg:grid-cols-5">
             {money.map(([label, value, to]) => (

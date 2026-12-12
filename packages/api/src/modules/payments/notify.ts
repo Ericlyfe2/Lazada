@@ -18,7 +18,7 @@ export async function notifyPaymentConfirmed(orderId: string): Promise<void> {
     await sendPaymentConfirmationEmail({
       to: order.user.email,
       orderNumber: order.id.slice(0, 8).toUpperCase(),
-      amount: `GH₵ ${dec(order.payment.amountMinor)}`,
+      amount: `$${dec(order.payment.amountMinor)}`,
       methodLabel: METHOD_LABELS[order.payment.method] ?? order.payment.method,
       orderId: order.id,
     });

@@ -35,11 +35,11 @@ export function AdminFinance() {
         {tiles.map(([label, value]) => (
           <li key={label} className="rounded-card bg-surface p-3">
             <p className="t-meta text-ink-600">{label}</p>
-            <p className="t-title tabular-nums">GH₵ {value}</p>
+            <p className="t-title tabular-nums">${value}</p>
           </li>
         ))}
       </ul>
-      <p className="t-meta px-1 text-ink-600">Payments marked paid by hand are not verified. Check them against your Mobile Money statement.</p>
+      <p className="t-meta px-1 text-ink-600">Payments marked paid by hand are not verified. Check them against your bank or processor statement.</p>
       <fieldset disabled={!mayManage} className="min-w-0 space-y-3">
       <div className="t-body flex items-center gap-2 rounded-card bg-surface p-3">
         <span>Platform commission %</span>
@@ -47,7 +47,7 @@ export function AdminFinance() {
         <span className="t-meta text-ink-600">Applies to new orders only.</span>
       </div>
       {shops.length ? (
-        <Table caption="Shops" head={["Shop", "Own rate %", "Owed GH₵", "Waiting GH₵", "Paid GH₵"]}>
+        <Table caption="Shops" head={["Shop", "Own rate %", "Owed USD", "Waiting USD", "Paid USD"]}>
           {shops.map((s) => (
             <tr key={s.sellerId}>
               <td className="px-2">{s.seller}</td>
@@ -61,7 +61,7 @@ export function AdminFinance() {
       ) : null}
       </fieldset>
       {sales.length ? (
-        <Table caption="Successful sales" head={["Date", "Shop", "Items GH₵", "Commission GH₵", "Seller GH₵", "Payment"]}>
+        <Table caption="Successful sales" head={["Date", "Shop", "Items USD", "Commission USD", "Seller USD", "Payment"]}>
           {sales.map((s) => (
             <tr key={s.shipmentId}>
               <td className="px-2">{new Date(s.placedAt).toLocaleDateString()}</td>

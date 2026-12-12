@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import { HorizontalRail, RailItem } from "./HorizontalRail";
 
-const BRANDS = ["Accra Mega Mall", "Kumasi Tech Hub", "Glow Ghana", "HomeStar", "Adinkra Fashion", "Osu Beauty Bar", "Tema Gadgets", "Sporty GH", "Kejetia Bags", "Cape Coast Crafts"];
+const BRANDS = ["Liberty Mega Mall", "Lone Star Tech", "Glow USA", "HomeStar", "Heritage Fashion", "Sunset Beauty Bar", "Rocky Gadgets", "Sporty USA", "Bayou Bags", "Coastal Crafts"];
 const HUES = [330, 265, 150, 210, 25, 345, 195, 100, 285, 40];
 
 /** Round brand badges linking to a mall search. */

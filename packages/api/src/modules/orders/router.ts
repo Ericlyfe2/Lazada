@@ -1,3 +1,5 @@
+import { paymentConfig } from "../payments/config.js";
+import { addressFields } from "../../lib/address.js";
 import { Router } from "express";
 import {
   RATE_SCALE,
@@ -8,7 +10,8 @@ import {
   baseContext,
   orderCreateSchema,
   METHOD_LABELS,
-  maskGhanaPhone,
+  maskPhone,
+  BASE_CURRENCY,
   type OrderPayload,
   type RateContext,
   type ReceiptPayload,
@@ -46,7 +49,7 @@ const METHOD_MAP = {
 /** Renders an order at its FROZEN rate, never today's. */
 function toOrderPayload(o: OrderRow): OrderPayload {
   const ctx: RateContext = { code: o.displayCurrency, rateScaled: o.fxRateScaled, fetchedAt: o.placedAt };
-  const ghs = o.displayCurrency === "GHS";
+  const ghs = o.displayCurrency === BASE_CURRENCY; // shown in the stored currency: no conversion
   const itemBase = o.items.map((i) => i.unitPriceMinor * BigInt(i.qty));
   // items + shipping converted together so displayed parts always sum to the displayed total
   const conv = convertCart([...itemBase, o.shippingMinor], o.fxRateScaled);
@@ -69,8 +72,10 @@ function toOrderPayload(o: OrderRow): OrderPayload {
     subtotal: toMoneyWith(o.subtotalMinor, itemsDisplaySum, ctx),
     shipping: toMoneyWith(o.shippingMinor, disp(itemBase.length), ctx),
     total: toMoneyWith(o.totalMinor, totalDisplay, ctx),
-    chargedGhs: charged,
-    settlementNote: `${toMoneyWith(o.totalMinor, totalDisplay, ctx).formatted} shown. Charged as ${charged.formatted} at the rate when you ordered.`,
+    charged: charged,
+    settlementNote: ghs
+      ? `Total ${charged.formatted}, charged in US dollars.`
+      : `${toMoneyWith(o.totalMinor, totalDisplay, ctx).formatted} shown. Charged as ${charged.formatted} at the rate when you ordered.`,
     payment: o.payment ? { method: o.payment.method, status: o.payment.status, amount: toMoney(o.payment.amountMinor, ctx) } : null,
     paymentAttempt: (() => {
       const a = o.paymentAttempts[0];
@@ -126,13 +131,17 @@ ordersRouter.post("/orders", rateLimit(30, 60_000), async (req, res) => {
   else shipping = SHIPPING_MINOR[body.shippingMethod];
   const ctx = req.currency;
   // Freeze the rate used right now onto the order.
-  const frozen = ctx.code === "GHS" ? RATE_SCALE : ctx.rateScaled;
+  const frozen = ctx.code === BASE_CURRENCY ? RATE_SCALE : ctx.rateScaled;
 
   const gone = items.find((i) => i.variant.product.status !== "ACTIVE" || i.variant.product.seller.status !== "APPROVED");
   if (gone) throw new AppError(409, "PRODUCT_UNAVAILABLE", `${gone.variant.product.title} is no longer available`);
 
   const platform = await platformBps();
   const mapped = METHOD_MAP[body.paymentMethod];
+  // The Ghana mobile-money methods only move cedis. A dollar shop does not take an order on them unless an operator turned them on.
+  if (["momo", "mtn", "telecel"].includes(body.paymentMethod) && !paymentConfig().ghsWallets) {
+    throw new AppError(400, "PAYMENT_METHOD_UNAVAILABLE", "That payment method is not available. Choose pay on delivery.");
+  }
 
   // A remote Postgres adds latency per statement; the default 5s transaction
   // budget can expire while the nested writes are still in flight.
@@ -147,7 +156,8 @@ ordersRouter.post("/orders", rateLimit(30, 60_000), async (req, res) => {
       await tx.product.update({ where: { id: i.variant.productId }, data: { soldCount: { increment: i.qty } } });
     }
     // The same address used again is reused, so a customer's saved list does not fill with copies.
-    const address = (await tx.address.findFirst({ where: { ...body.address, userId } })) ?? (await tx.address.create({ data: { ...body.address, userId } }));
+    const addressData = { ...body.address, line2: body.address.line2 || null, userId };
+    const address = (await tx.address.findFirst({ where: addressData })) ?? (await tx.address.create({ data: addressData }));
     const created = await tx.order.create({
       data: {
         userId,
@@ -156,7 +166,7 @@ ordersRouter.post("/orders", rateLimit(30, 60_000), async (req, res) => {
         subtotalMinor: subtotal,
         shippingMinor: shipping,
         totalMinor: subtotal + shipping,
-        displayTotalMinor: ctx.code === "GHS" ? subtotal + shipping : convertCart([...items.map((i) => i.unitPriceMinor * BigInt(i.qty)), shipping], frozen).total,
+        displayTotalMinor: ctx.code === BASE_CURRENCY ? subtotal + shipping : convertCart([...items.map((i) => i.unitPriceMinor * BigInt(i.qty)), shipping], frozen).total,
         displayCurrency: ctx.code,
         fxRateScaled: frozen,
         items: {
@@ -194,10 +204,10 @@ ordersRouter.get("/me/addresses", async (req, res) => {
   for (const o of recent) {
     const a = o.address;
     if (!a) continue;
-    const key = [a.name, a.phone, a.line1, a.city, a.region].join("|").toLowerCase();
+    const key = [a.name, a.phone, a.line1, a.line2, a.city, a.region, a.postalCode].join("|").toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
-    items.push({ id: a.id, name: a.name, phone: a.phone, line1: a.line1, city: a.city, region: a.region });
+    items.push({ id: a.id, ...addressFields(a) });
     if (items.length === 5) break;
   }
   res.json({ items });
@@ -253,7 +263,7 @@ ordersRouter.get("/orders/:id/receipt", async (req, res) => {
     number: row.id.slice(0, 8).toUpperCase(),
     placedAt: payload.placedAt,
     status: payload.status,
-    deliverTo: row.address ? { name: row.address.name, phone: row.address.phone, line1: row.address.line1, city: row.address.city, region: row.address.region } : null,
+    deliverTo: row.address ? addressFields(row.address) : null,
     lines: row.items.map((i, idx) => ({
       shop: shopOf.get(i.sellerId ?? "") ?? "Shop",
       title: payload.items[idx]?.title ?? i.titleSnapshot,
@@ -264,7 +274,7 @@ ordersRouter.get("/orders/:id/receipt", async (req, res) => {
     subtotal: payload.subtotal,
     shipping: payload.shipping,
     total: payload.total,
-    chargedGhs: payload.chargedGhs,
+    charged: payload.charged,
     settlementNote: payload.settlementNote,
     payment: {
       method: row.payment.method,
@@ -274,7 +284,7 @@ ordersRouter.get("/orders/:id/receipt", async (req, res) => {
       amount: payload.payment?.amount ?? payload.total,
       paidAt: row.payment.paidAt?.toISOString() ?? null,
       reference: confirmation === "provider" ? row.payment.providerReference : null,
-      wallet: won?.phone ? maskGhanaPhone(won.phone) : null,
+      wallet: won?.phone ? maskPhone(won.phone) : null,
     },
   };
   res.setHeader("Cache-Control", "no-store");

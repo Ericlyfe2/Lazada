@@ -33,21 +33,21 @@ export function AuthLayout({
           </Link>
 
           <div className="max-w-sm">
-            <p className="t-meta font-semibold uppercase tracking-[0.22em] text-white/65">Ghana&apos;s marketplace</p>
+            <p className="t-meta font-semibold uppercase tracking-[0.22em] text-white/65">Your online marketplace</p>
             <h2 className="mt-3 text-[34px] font-bold leading-[1.15]">
               Shop with confidence.
               <br />
-              Pay in your currency.
+              Pay in US dollars.
             </h2>
             <p className="mt-4 t-body leading-6 text-white/80">
-              One account for orders, wishlists and seller tools. Prices settle in cedis, with USD and GBP shown at
-              today&apos;s rate.
+              One account for orders, wishlists and seller tools. Every price is in US dollars, with no
+              surprises at checkout.
             </p>
             <ul className="mt-6 space-y-3">
               {[
                 "Buyer protection on every order",
-                "Mobile Money and Cash on Delivery",
-                "Verified shops across Ghana",
+                "Pay on delivery, no hidden fees",
+                "Verified shops across the USA",
               ].map((line) => (
                 <li key={line} className="flex items-center gap-3 t-body text-white/90">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/15">
@@ -63,7 +63,7 @@ export function AuthLayout({
 
           <figure className="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-sm">
             <blockquote className="t-body text-white/90">
-              &ldquo;Ordered on Monday, delivered in Accra on Wednesday. Paying with MoMo took seconds.&rdquo;
+              &ldquo;Ordered on Monday, delivered to Austin on Thursday. Checkout took seconds.&rdquo;
             </blockquote>
             <figcaption className="mt-2 t-meta text-white/65">Ama M. &middot; Verified buyer</figcaption>
           </figure>

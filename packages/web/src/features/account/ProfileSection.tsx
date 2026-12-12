@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from "react";
+import { formatPhone, normalizePhone } from "@lazaada/shared";
 import { useAuth } from "../../providers/AuthProvider";
 import { TextField } from "../../components/ui/TextField";
 import { useToast } from "../../components/ui/Toast";
 import { fullName } from "../../lib/authFlow";
 
-const PHONE = /^\+?[0-9 ()-]{6,30}$/;
 
 export function ProfileSection() {
   const { user, saveProfile } = useAuth();
@@ -31,7 +31,7 @@ export function ProfileSection() {
     setError(null);
     if (!form.firstName.trim()) return setError("First name is required.");
     if (!form.lastName.trim()) return setError("Last name is required.");
-    if (form.phone.trim() && !PHONE.test(form.phone.trim())) return setError("Enter a valid phone number.");
+    if (form.phone.trim()) { const ph = normalizePhone(form.phone); if (!ph.ok) return setError(ph.message); }
     setBusy(true);
     try {
       await saveProfile({ firstName: form.firstName.trim(), lastName: form.lastName.trim(), phone: form.phone.trim() });
@@ -50,7 +50,7 @@ export function ProfileSection() {
         <div>
           <h2 className="t-title">{fullName(user)}</h2>
           {user.email ? <p className="t-meta text-ink-600">{user.email}</p> : null}
-          <p className="t-meta text-ink-600">{user.phone || "No phone number saved"}</p>
+          <p className="t-meta text-ink-600">{user.phone ? formatPhone(user.phone) : "No phone number saved"}</p>
         </div>
         {!editing ? (
           <button type="button" onClick={open} className="t-body font-semibold text-pink">
@@ -87,7 +87,8 @@ export function ProfileSection() {
             autoComplete="tel"
             value={form.phone}
             onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
-            hint="Starts with + or 0. You can sign in with it."
+            placeholder="(555) 234-5678"
+            hint="A US number, area code first. You can sign in with it."
           />
           {user.email ? <TextField label="Email" value={user.email} readOnly disabled hint="Contact support to change your email." /> : null}
           <div className="flex gap-2">

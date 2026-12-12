@@ -85,10 +85,10 @@ function Overview({ range }: { range: Range }) {
   return (
     <section aria-label="Payments overview" className="space-y-2">
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-        <Figure label="Confirmed by a provider" value={`GH₵ ${s.verifiedCollected}`} note="Money a payment provider confirmed" />
-        <Figure label="Recorded by hand" value={`GH₵ ${s.manuallyRecorded}`} note="Cash or mobile money on delivery, or a manual entry. Not provider-confirmed." />
-        <Figure label="Waiting on a provider" value={`GH₵ ${s.initiatedPending.amount}`} note={`${s.initiatedPending.count} open attempt${s.initiatedPending.count === 1 ? "" : "s"}. Not collected yet.`} />
-        <Figure label="Refunded" value={`GH₵ ${s.refunded}`} note="From recorded refunds" />
+        <Figure label="Confirmed by a provider" value={`$${s.verifiedCollected}`} note="Money a payment provider confirmed" />
+        <Figure label="Recorded by hand" value={`$${s.manuallyRecorded}`} note="Pay on delivery, or a manual entry. Not provider-confirmed." />
+        <Figure label="Waiting on a provider" value={`$${s.initiatedPending.amount}`} note={`${s.initiatedPending.count} open attempt${s.initiatedPending.count === 1 ? "" : "s"}. Not collected yet.`} />
+        <Figure label="Refunded" value={`$${s.refunded}`} note="From recorded refunds" />
         <Figure label="Record mismatches" value={String(s.discrepancies)} tone={s.discrepancies > 0 ? "text-mall" : "text-accent-green"} note={s.discrepancies > 0 ? "See the Reconciliation tab" : "Nothing to fix"} />
       </div>
       <Table caption="Online payments by provider" head={["Provider", "Attempts", "Succeeded", "Failed", "Expired", "Open", "Collected"]}>
@@ -100,7 +100,7 @@ function Overview({ range }: { range: Range }) {
             <td className="px-2 tabular-nums">{p.failed}</td>
             <td className="px-2 tabular-nums">{p.expired}</td>
             <td className="px-2 tabular-nums">{p.pending}</td>
-            <td className="px-2 tabular-nums">GH₵ {p.collected}</td>
+            <td className="px-2 tabular-nums">${p.collected}</td>
           </tr>
         ))}
       </Table>
@@ -132,7 +132,7 @@ function Reconciliation({ range }: { range: Range }) {
               <td className="px-2">{KIND_LABELS[f.kind]}</td>
               <td className="px-2 font-mono text-xs">{f.orderId ? `${f.orderId.slice(0, 8)}…` : "—"}</td>
               <td className="px-2 font-mono text-xs">{f.attemptId ? `${f.attemptId.slice(0, 8)}…` : "—"}</td>
-              <td className="px-2 tabular-nums">{f.amount ? `GH₵ ${f.amount}` : "—"}</td>
+              <td className="px-2 tabular-nums">{f.amount ? `$${f.amount}` : "—"}</td>
               <td className="px-2">{f.detail}</td>
               <td className="px-2">{f.at ? new Date(f.at).toLocaleString() : "—"}</td>
             </tr>
@@ -174,7 +174,7 @@ function History({ orderId }: { orderId: string }) {
     <ol className="space-y-1 px-2 py-2">
       {q.data.events.map((e) => (
         <li key={e.id} className="t-meta text-ink-600">
-          <span className="font-semibold text-ink">{e.status}</span> · GH₵ {e.amount} · {e.source === "MANUAL" ? "recorded by hand" : "provider"}
+          <span className="font-semibold text-ink">{e.status}</span> · ${e.amount} · {e.source === "MANUAL" ? "recorded by hand" : "provider"}
           {e.reference ? ` · ref ${e.reference}` : ""}
           {e.recordedBy ? ` · ${e.recordedBy}` : ""} · {new Date(e.at).toLocaleString()}
         </li>
@@ -331,7 +331,7 @@ function AttemptDetail({ id, canManage }: { id: string; canManage: boolean }) {
   return (
     <div className="space-y-2 px-2 py-2">
       <div className="grid gap-1 sm:grid-cols-2">
-        <p className="t-meta text-ink-600">Order <span className="font-mono text-ink">{order.id.slice(0, 8)}…</span> · {order.status} · total GH₵ {order.total}</p>
+        <p className="t-meta text-ink-600">Order <span className="font-mono text-ink">{order.id.slice(0, 8)}…</span> · {order.status} · total ${order.total}</p>
         <p className="t-meta text-ink-600">Order payment: {order.paymentMethod ? METHOD_LABELS[order.paymentMethod] ?? order.paymentMethod : "—"} / {order.paymentStatus ?? "—"}</p>
         <p className="t-meta text-ink-600">Internal ref <span className="font-mono text-ink">{attempt.internalReference}</span></p>
         <p className="t-meta text-ink-600">Provider ref <span className="font-mono text-ink">{attempt.providerReference ?? "—"}</span></p>
@@ -429,7 +429,7 @@ function Attempts({ canManage, range }: { canManage: boolean; range: Range }) {
                 <td className="px-2 font-mono text-xs">{a.orderId.slice(0, 8)}…</td>
                 <td className="px-2">{a.customer}</td>
                 <td className="px-2">{a.providerLabel}</td>
-                <td className="px-2 tabular-nums">GH₵ {a.amount}</td>
+                <td className="px-2 tabular-nums">${a.amount}</td>
                 <td className="px-2"><Badge tone={statusTone(a.status)}>{a.status.replaceAll("_", " ")}</Badge></td>
                 <td className="px-2 font-mono text-xs">{a.providerReference ? `${a.providerReference.slice(0, 12)}…` : "—"}</td>
                 <td className="px-2">{new Date(a.createdAt).toLocaleDateString()}</td>
@@ -546,7 +546,7 @@ function Records({ range }: { range: Range }) {
         <select aria-label="Payment method" value={method} onChange={(e) => change(setMethod)(e.target.value)} className={`${inputCls} bg-surface`}>
           <option value="">Any method</option>
           <option value="MOMO">Mobile Money (on delivery)</option>
-          <option value="COD">Cash on delivery</option>
+          <option value="COD">Pay on delivery</option>
           <option value="MTN_MOMO">MTN Mobile Money</option>
           <option value="TELECEL_CASH">Telecel Cash</option>
           <option value="FLASH">Flashcoin</option>
@@ -581,7 +581,7 @@ function Records({ range }: { range: Range }) {
               <td className="px-2 font-mono text-xs">{p.orderId.slice(0, 8)}…</td>
               <td className="px-2">{p.customer}</td>
               <td className="px-2">{METHOD_LABELS[p.method] ?? p.method}</td>
-              <td className="px-2 tabular-nums">GH₵ {p.amount}</td>
+              <td className="px-2 tabular-nums">${p.amount}</td>
               <td className="px-2">{p.status}</td>
               <td className={`px-2 ${p.verified ? "font-semibold" : "text-ink-600"}`}>{verificationLabel(p)}</td>
               <td className="px-2">{p.reference ?? "—"}</td>

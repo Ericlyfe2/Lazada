@@ -1,12 +1,12 @@
 import { Router } from "express";
-import { BASE_CURRENCY, CURRENCY_CODES, EXPONENT, SYMBOL, formatRate } from "@lazaada/shared";
+import { BASE_CURRENCY, CURRENCY_CODES, DISPLAY_CURRENCIES, EXPONENT, SYMBOL, formatRate } from "@lazaada/shared";
 import { env } from "../../config/env.js";
 import { resolveContext } from "./service.js";
 
 export const currencyRouter = Router();
 
 currencyRouter.get("/currencies", async (_req, res) => {
-  const codes = CURRENCY_CODES.filter((c) => env.SUPPORTED_CURRENCIES.includes(c));
+  const codes = CURRENCY_CODES.filter((c) => DISPLAY_CURRENCIES.includes(c) && env.SUPPORTED_CURRENCIES.includes(c));
   const ctxs = await Promise.all(codes.map(resolveContext));
   res.json({
     base: BASE_CURRENCY,
@@ -21,7 +21,7 @@ currencyRouter.get("/currencies", async (_req, res) => {
 });
 
 currencyRouter.get("/fx/rates", async (_req, res) => {
-  const ctxs = await Promise.all(CURRENCY_CODES.map(resolveContext));
+  const ctxs = await Promise.all(DISPLAY_CURRENCIES.map(resolveContext));
   res.json({
     base: BASE_CURRENCY,
     rates: Object.fromEntries(ctxs.map((c) => [c.code, formatRate(c.rateScaled)])),

@@ -33,17 +33,17 @@ async function main() {
 
   // 30 days of FX history; newest row is "now" so rates are fresh
   const day = 86_400_000;
-  let usd = 8_180_000n, gbp = 6_460_000n;
+  let ghs = 1_222_000_000n, gbp = 79_000_000n;
   const rows = [];
   for (let d = 30; d >= 0; d--) {
-    usd += BigInt(between(-40_000, 40_000)); gbp += BigInt(between(-30_000, 30_000));
+    ghs += BigInt(between(-6_000_000, 6_000_000)); gbp += BigInt(between(-400_000, 400_000));
     const fetchedAt = new Date(Date.now() - d * day);
-    rows.push({ base: "GHS" as const, quote: "USD" as const, rateScaled: usd, source: "seed", fetchedAt });
-    rows.push({ base: "GHS" as const, quote: "GBP" as const, rateScaled: gbp, source: "seed", fetchedAt });
+    rows.push({ base: "USD" as const, quote: "GHS" as const, rateScaled: ghs, source: "seed", fetchedAt });
+    rows.push({ base: "USD" as const, quote: "GBP" as const, rateScaled: gbp, source: "seed", fetchedAt });
   }
   await prisma.fxRate.createMany({ data: rows });
-  await recordRate("USD", parseScaledRate("0.0818"), "seed");
-  await recordRate("GBP", parseScaledRate("0.0646"), "seed");
+  await recordRate("GHS", parseScaledRate("12.22"), "seed");
+  await recordRate("GBP", parseScaledRate("0.79"), "seed");
 
   console.log(`Seeded ${cats.length} categories, ${sellers.length} sellers, ${n} products, ${rows.length + 2} fx rows.`);
 }

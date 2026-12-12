@@ -1,3 +1,4 @@
+import { addressFields } from "../../lib/address.js";
 import { Router, type Request } from "express";
 import { sellerApplySchema, sellerProductCreateSchema, sellerProductPatchSchema, shipmentPatchSchema, uploadSchema, type ShipmentView, type Shop } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
@@ -81,7 +82,7 @@ async function shipments(sellerId: string, id?: string): Promise<ShipmentView[]>
     total: dec(s.order.items.reduce((a, i) => a + i.unitPriceMinor * BigInt(i.qty), 0n)),
     items: s.order.items.map((i) => ({ title: i.titleSnapshot, qty: i.qty })),
     address: s.order.address
-      ? { name: s.order.address.name, phone: s.order.address.phone, line1: s.order.address.line1, city: s.order.address.city, region: s.order.address.region }
+      ? addressFields(s.order.address)
       : null,
   }));
 }

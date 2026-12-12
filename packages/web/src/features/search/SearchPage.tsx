@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
+import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { COLLECTIONS, type CategoryNode } from "@lazaada/shared";
 import { api } from "../../lib/api";
-import { cedisToPesewas } from "../../lib/hooks";
-import { CurrencySwitcher } from "../../components/ui/CurrencySwitcher";
+import { dollarsToCents } from "../../lib/hooks";
 import { Icon } from "../../components/ui/Icon";
 import { HeroFx } from "../../components/ui/HeroFx";
 import { ProductFeed } from "../../components/ui/ProductFeed";
@@ -29,6 +29,7 @@ export function SearchPage() {
   const sort = sp.get("sort") ?? "sold";
   const category = slug ?? sp.get("category") ?? undefined;
   const current = cats.data?.categories.find((c) => c.slug === slug);
+  useDocumentTitle(current?.name ?? heading ?? (sp.get("q") ? `Search: ${sp.get("q")}` : "Search"));
 
   const patch = (k: string, v: string | undefined) => {
     const n = new URLSearchParams(sp);
@@ -41,7 +42,7 @@ export function SearchPage() {
   };
   const apply = () => {
     const n = new URLSearchParams(sp);
-    const lo = cedisToPesewas(min), hi = cedisToPesewas(max);
+    const lo = dollarsToCents(min), hi = dollarsToCents(max);
     if (lo) n.set("minPrice", lo); else n.delete("minPrice");
     if (hi) n.set("maxPrice", hi); else n.delete("maxPrice");
     if (brand.trim()) n.set("brand", brand.trim()); else n.delete("brand");
@@ -66,7 +67,6 @@ export function SearchPage() {
             ))}
           </div>
           <div className="flex items-center gap-2">
-            <CurrencySwitcher compact />
             <button type="button" onClick={() => setSheet(true)} className="t-body text-ink-600">Filter</button>
           </div>
         </div>
@@ -97,13 +97,13 @@ export function SearchPage() {
           <div className="mx-auto w-full max-w-[430px] rounded-t-card bg-surface p-4" onClick={(e) => e.stopPropagation()}>
             <div className="mb-3 flex items-center justify-between"><h2 className="t-title">Filters</h2>
               <button type="button" aria-label="Close filters" onClick={() => setSheet(false)}><Icon name="close" /></button></div>
-            <p className="t-body mb-2">Price range (GH₵)</p>
+            <p className="t-body mb-2">Price range (USD)</p>
             <div className="flex items-center gap-2">
-              <input inputMode="decimal" aria-label="Minimum price in cedis" placeholder="Min" value={min} onChange={(e) => setMin(e.target.value)} className="w-full rounded-badge border border-hairline px-2 py-2" />
+              <input inputMode="decimal" aria-label="Minimum price in US dollars" placeholder="Min" value={min} onChange={(e) => setMin(e.target.value)} className="w-full rounded-badge border border-hairline px-2 py-2" />
               <span>–</span>
-              <input inputMode="decimal" aria-label="Maximum price in cedis" placeholder="Max" value={max} onChange={(e) => setMax(e.target.value)} className="w-full rounded-badge border border-hairline px-2 py-2" />
+              <input inputMode="decimal" aria-label="Maximum price in US dollars" placeholder="Max" value={max} onChange={(e) => setMax(e.target.value)} className="w-full rounded-badge border border-hairline px-2 py-2" />
             </div>
-            <p className="t-meta mt-1 text-ink-400">Filters use the base GH₵ price.</p>
+            <p className="t-meta mt-1 text-ink-400">Filters use the base USD price.</p>
             <label className="t-body mt-3 block">Brand
               <input aria-label="Brand" value={brand} onChange={(e) => setBrand(e.target.value)} className="mt-1 w-full rounded-badge border border-hairline px-2 py-2" />
             </label>

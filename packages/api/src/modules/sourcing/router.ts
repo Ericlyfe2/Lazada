@@ -46,7 +46,7 @@ sourcingRouter.get("/sourcing/overview", view, async (_req, res) => {
     unmappedCategories(),
     getSettings(),
     prisma.$queryRaw<{ day: Date; discovered: bigint }[]>`SELECT date_trunc('day', created_at) AS day, COUNT(*) AS discovered FROM supplier_products WHERE created_at > now() - interval '14 days' GROUP BY 1 ORDER BY 1`,
-    Promise.all(["USD", "EUR", "GBP", "CNY"].map(async (c) => ({ currency: c, quote: await getFx(c) }))),
+    Promise.all(["EUR", "GBP", "CNY", "GHS"].map(async (c) => ({ currency: c, quote: await getFx(c) }))),
     prisma.supplierSyncEvent.findMany({ where: { level: { in: ["WARN", "ERROR"] } }, orderBy: { createdAt: "desc" }, take: 8, select: { id: true, level: true, kind: true, message: true, createdAt: true, supplierId: true } }),
   ]);
   const progress = await catalogueProgress();
@@ -59,7 +59,7 @@ sourcingRouter.get("/sourcing/overview", view, async (_req, res) => {
     jobs: { queued: count(jobs, "QUEUED"), running: count(jobs, "RUNNING"), succeeded24h: count(jobs24, "SUCCEEDED"), failed24h: count(jobs24, "FAILED") },
     orders: Object.fromEntries(orders.map((r) => [r.status, r._count._all])),
     discoveredPerDay: flow.map((r) => ({ day: r.day.toISOString().slice(0, 10), count: Number(r.discovered) })),
-    fx: fx.map((f) => ({ currency: f.currency, ghsPerUnit: f.quote ? f.quote.scaled.toString() : null, at: f.quote?.at ?? null, source: f.quote?.source ?? null, stale: f.quote ? now.getTime() - f.quote.at.getTime() > settings.rule.maxFxAgeHours * 3_600_000 : null })),
+    fx: fx.map((f) => ({ currency: f.currency, usdPerUnit: f.quote ? f.quote.scaled.toString() : null, at: f.quote?.at ?? null, source: f.quote?.source ?? null, stale: f.quote ? now.getTime() - f.quote.at.getTime() > settings.rule.maxFxAgeHours * 3_600_000 : null })),
     importsPaused: settings.importsPaused, credentialsEnabled: credentialsEnabled(), recentProblems: events,
   }));
 });
@@ -70,7 +70,7 @@ sourcingRouter.get("/sourcing/integrations", view, (_req, res) => {
 
 // ---------- suppliers ----------
 const supplierBody = z.object({
-  name: z.string().trim().min(2).max(120), businessName: z.string().trim().max(160).optional(), kind: z.enum(["GHANAIAN", "INTERNATIONAL"]), country: z.string().trim().min(2).max(60),
+  name: z.string().trim().min(2).max(120), businessName: z.string().trim().max(160).optional(), kind: z.enum(["DOMESTIC", "GHANAIAN", "INTERNATIONAL"]), country: z.string().trim().min(2).max(60),
   city: z.string().trim().max(80).optional(), address: z.string().trim().max(240).optional(), category: z.string().trim().max(120).optional(), contactName: z.string().trim().max(120).optional(),
   email: z.string().trim().email().max(160).optional(), phone: z.string().trim().max(40).optional(), website: z.string().trim().url().max(240).optional(),
   integration: z.enum(["CSV_FEED", "JSON_FEED", "XML_FEED", "CJ_DROPSHIPPING", "SHOPIFY", "WOOCOMMERCE", "DAWUROBO", "MANUAL"]),
@@ -323,9 +323,9 @@ sourcingRouter.put("/sourcing/settings", manage, async (req, res) => {
 sourcingRouter.get("/sourcing/fx", view, async (_req, res) => {
   const settings = await getSettings();
   const now = Date.now();
-  const rows = await Promise.all(["USD", "EUR", "GBP", "CNY"].map(async (currency) => {
+  const rows = await Promise.all(["EUR", "GBP", "CNY", "GHS"].map(async (currency) => {
     const q = await getFx(currency);
-    return { currency, ghsPerUnit: q ? q.scaled.toString() : null, at: q?.at ?? null, source: q?.source ?? null, stale: q ? now - q.at.getTime() > settings.rule.maxFxAgeHours * 3_600_000 : null };
+    return { currency, usdPerUnit: q ? q.scaled.toString() : null, at: q?.at ?? null, source: q?.source ?? null, stale: q ? now - q.at.getTime() > settings.rule.maxFxAgeHours * 3_600_000 : null };
   }));
   res.json({ items: rows, maxAgeHours: settings.rule.maxFxAgeHours });
 });
@@ -333,7 +333,7 @@ sourcingRouter.get("/sourcing/fx", view, async (_req, res) => {
 sourcingRouter.put("/sourcing/fx", manage, async (req, res) => {
   const b = parse(z.object({ currency: z.string().refine(isSupplierCurrency), rate: z.string().trim().min(1).max(20), source: z.string().trim().min(2).max(120) }).strict(), req.body);
   const q = await setManualFx(b.currency, b.rate, b.source);
-  res.json(ser({ currency: b.currency, ghsPerUnit: q.scaled, at: q.at, source: q.source }));
+  res.json(ser({ currency: b.currency, usdPerUnit: q.scaled, at: q.at, source: q.source }));
 });
 
 sourcingRouter.post("/sourcing/pricing/preview", view, async (req, res) => {

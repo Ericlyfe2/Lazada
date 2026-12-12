@@ -99,7 +99,7 @@ export async function submitSupplierOrder(id: string, now = new Date()): Promise
   try {
     const placed = await adapter.placeOrder(buildContext(so.supplier, now), {
       orderRef: `LZ-${so.orderId.slice(0, 8).toUpperCase()}`, lines: lines.map((l) => ({ variantExternalId: l.externalId, ...(l.sku ? { sku: l.sku } : {}), qty: l.qty })),
-      ship: { name: order.address.name, phone: order.address.phone, line1: order.address.line1, city: order.address.city, region: order.address.region, country: "GH" },
+      ship: { name: order.address.name, phone: order.address.phone, line1: order.address.line1, line2: order.address.line2, city: order.address.city, region: order.address.region, postalCode: order.address.postalCode, country: "US" },
     });
     const status: SupplierOrderStatus = placed.status === "REJECTED" ? "REJECTED" : placed.status === "CONFIRMED" ? "CONFIRMED" : "SUBMITTED";
     const row = await prisma.supplierOrder.update({ where: { id }, data: { externalOrderId: placed.externalOrderId, status, rejectionReason: status === "REJECTED" ? (placed.detail ?? "Rejected by the supplier") : null, ...(status === "CONFIRMED" ? { confirmedAt: now } : {}) } });

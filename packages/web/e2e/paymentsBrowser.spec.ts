@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
  * Real-browser audit of the money screens (brief section 20): checkout, receipt, and the admin payments views at
  * desktop, tablet and phone sizes. Every run fails on console errors AND warnings, uncaught exceptions, any 4xx/5xx
  * from the API, failed requests, broken images and sideways scrolling. No payment provider is configured here, so the
- * wallet methods must appear disabled with a reason; nothing in this file contacts a provider.
+ * Flashcoin must appear disabled with a reason; nothing in this file contacts a provider.
  */
 const AUTH = "http://localhost:9998/neondb/auth";
 const PASSWORD = "Passw0rd!23";
@@ -91,13 +91,14 @@ for (const size of SIZES) {
       await expect(page.getByRole("heading", { name: "Your details" })).toBeVisible();
       await healthy(page, `${size.name} details`);
       await page.getByLabel("Full name").fill("Ama Mensah");
-      await page.getByLabel("Phone number").fill("0240000000");
+      await page.getByLabel("Phone number").fill("(512) 555-0142");
       await page.getByRole("button", { name: "Continue", exact: true }).click();
 
       // 2 delivery: invalid input is refused with a message, then corrected
       await page.getByLabel("Street address").fill("1 Ring Road");
-      await page.getByLabel("City").fill("Accra");
-      await page.getByLabel("Region").fill("Greater Accra");
+      await page.getByLabel("City").fill("Austin");
+      await page.getByLabel("State").selectOption("TX");
+      await page.getByLabel("ZIP code").fill("78701");
       await healthy(page, `${size.name} delivery`);
       await page.getByRole("button", { name: "Continue", exact: true }).click();
 
@@ -107,18 +108,19 @@ for (const size of SIZES) {
       const reviewTotal = (await page.getByTestId("checkout-total").first().innerText()).trim();
       await page.getByRole("button", { name: "Continue to payment" }).click();
 
-      // 4 payment: three wallets visible but disabled (no credentials), pay on delivery selectable
-      for (const name of [/MTN Mobile Money/, /Telecel Cash/, /Flashcoin/]) {
-        await expect(page.getByRole("radio", { name })).toBeDisabled();
+      // 4 payment: Ghana wallets are not offered, Flashcoin is visible but disabled (not verified), pay on delivery selectable
+      for (const name of [/MTN Mobile Money/, /Telecel Cash/]) {
+        await expect(page.getByRole("radio", { name })).toHaveCount(0);
       }
+      await expect(page.getByRole("radio", { name: /Flashcoin/ })).toBeDisabled();
       await expect(page.getByText(/not configured|disabled|verification gate|unavailable/i).first()).toBeVisible();
       await healthy(page, `${size.name} payment`);
-      await page.getByRole("radio", { name: /Cash on delivery/ }).check({ force: true });
+      await page.getByRole("radio", { name: /Pay on delivery/ }).check({ force: true });
       await page.getByRole("button", { name: "Review and confirm" }).click();
 
       // 5 confirm: the exact amount and the chosen method are restated; nothing is placed until the last click
       await expect(page.getByTestId("confirm-summary")).toContainText("Ama Mensah");
-      await expect(page.getByTestId("confirm-summary")).toContainText(/Cash on delivery/i);
+      await expect(page.getByTestId("confirm-summary")).toContainText(/Pay on delivery/i);
       await expect(page.getByTestId("checkout-total").first()).toHaveText(reviewTotal);
       expect(orderPosts, "no order may exist before the final click").toHaveLength(0);
       await healthy(page, `${size.name} confirm`);
@@ -132,7 +134,7 @@ for (const size of SIZES) {
       await page.getByRole("link", { name: "View receipt" }).click();
       await expect(page.getByTestId("receipt")).toBeVisible();
       await expect(page.getByTestId("receipt-total")).toHaveText(reviewTotal.replace(/^Total\s*/i, ""));
-      await expect(page.getByTestId("receipt-payment")).toContainText(/Cash on delivery/i);
+      await expect(page.getByTestId("receipt-payment")).toContainText(/Pay on delivery/i);
       await expect(page.getByTestId("receipt-confirmation")).not.toContainText(/confirmed by/i);
       await healthy(page, `${size.name} receipt`);
     });

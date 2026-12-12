@@ -22,7 +22,7 @@ function DetailPanel({ id, mayManage, onClose }: { id: string; mayManage: boolea
       {!d ? <Loading /> : (
         <div className="space-y-3">
           <p className="t-meta text-ink-600">{d.supplier.name} · <StatusBadge status={d.status} />{d.statusReason ? ` ${d.statusReason}` : ""}</p>
-          {d.shipDaysMin ? <p className="t-meta text-ink-600">Supplier reports delivery in {d.shipDaysMin}{d.shipDaysMax && d.shipDaysMax !== d.shipDaysMin ? `–${d.shipDaysMax}` : ""} days. Delivery to Ghana is not confirmed until a shipping quote exists.</p> : null}
+          {d.shipDaysMin ? <p className="t-meta text-ink-600">Supplier reports delivery in {d.shipDaysMin}{d.shipDaysMax && d.shipDaysMax !== d.shipDaysMin ? `–${d.shipDaysMax}` : ""} days. Delivery to the US is not confirmed until a shipping quote exists.</p> : null}
           <Table caption="Variants, supplier cost and shop price" head={["Variant", "Supplier cost", "Stock", "Landed cost", "Shop price", "Margin"]}>
             {d.variants.map((v) => {
               const o = v.offers[0];
@@ -38,7 +38,7 @@ function DetailPanel({ id, mayManage, onClose }: { id: string; mayManage: boolea
           {d.variants.some((v) => v.offers[0]?.calcs.length) ? (
             <details><summary className="t-body cursor-pointer font-semibold">Price history</summary>
               <ul className="t-meta mt-1 space-y-1">
-                {d.variants.flatMap((v) => (v.offers[0]?.calcs ?? []).map((c) => <li key={c.id}>{v.name}: shop price {money(c.retailMinor)} at {c.marginBps / 100}% margin, rate GH₵{rateText(c.fxScaled)} ({c.fxSource}), {when(c.createdAt)}</li>))}
+                {d.variants.flatMap((v) => (v.offers[0]?.calcs ?? []).map((c) => <li key={c.id}>{v.name}: shop price {money(c.retailMinor)} at {c.marginBps / 100}% margin, rate USD{rateText(c.fxScaled)} ({c.fxSource}), {when(c.createdAt)}</li>))}
               </ul></details>
           ) : null}
           {mayManage ? (

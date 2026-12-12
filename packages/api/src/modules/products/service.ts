@@ -134,7 +134,7 @@ async function fetchRawPage(query: ProductsQuery): Promise<RawPage> {
 
 /**
  * Cached feed page. Only currency-independent data is cached (money stays in base
- * minor units), so one entry serves GHS, USD and GBP; conversion happens per request.
+ * minor units), so one entry serves every shopper; prices are US dollars.
  */
 export async function listProductsCached(
   query: ProductsQuery,

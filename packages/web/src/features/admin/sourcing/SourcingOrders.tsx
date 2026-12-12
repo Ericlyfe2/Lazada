@@ -25,7 +25,7 @@ function OrderCard({ o, mayManage }: { o: Row; mayManage: boolean }) {
         <StatusBadge status={o.status} />{o.manual ? <Badge tone="grey">Placed by hand</Badge> : <Badge tone="pink">Through the supplier's API</Badge>}
       </div>
       <ul className="t-meta mt-1 text-ink-600">{o.items.map((i, n) => <li key={n}>{i.qty} × {i.title}</li>)}</ul>
-      <p className="t-meta mt-1 text-ink-600">Supplier cost {money(o.costMinor, o.currency ?? "GHS")} · ordered {when(o.submittedAt)}{o.shippedAt ? ` · shipped ${when(o.shippedAt)}` : ""}{o.deliveredAt ? ` · delivered ${when(o.deliveredAt)}` : ""}</p>
+      <p className="t-meta mt-1 text-ink-600">Supplier cost {money(o.costMinor, o.currency ?? "USD")} · ordered {when(o.submittedAt)}{o.shippedAt ? ` · shipped ${when(o.shippedAt)}` : ""}{o.deliveredAt ? ` · delivered ${when(o.deliveredAt)}` : ""}</p>
       {o.trackingNumber ? <p className="t-meta">Tracking {o.trackingUrl ? <a href={o.trackingUrl} target="_blank" rel="noreferrer noopener" className="text-pink underline">{o.trackingNumber}</a> : o.trackingNumber}{o.carrier ? ` (${o.carrier})` : ""}</p> : null}
       {o.shipments && o.shipments.length > 0 ? (
         <ul aria-label="Parcels" className="t-meta mt-1 space-y-0.5">

@@ -1,7 +1,7 @@
 # Lazaada
 
 Mobile-first marketplace. React 19 + Vite web app, Express 5 + Prisma + Postgres API, and a
-GHS / USD / GBP currency switcher where GHS is the only stored currency.
+US dollars everywhere: USD is the only stored and charged currency, with US phone numbers and US addresses.
 
 ## Run it
 
@@ -76,7 +76,7 @@ pnpm --filter @lazaada/web test:e2e   # Playwright (starts both servers if neede
 
 - **Feed cache.** `GET /products` caches only currency-independent card data (prices as base-minor strings)
   in Redis under `feed:<version>:<sha1(query)>`, 60s TTL. Conversion happens per request, so one entry
-  serves GHS, USD and GBP. Admin and review writes bump `feed:ver`, which invalidates every entry.
+  serves every shopper (all prices are US dollars). Admin and review writes bump `feed:ver`, which invalidates every entry.
   Responses carry `X-Cache: HIT|MISS`. Benchmark: `node packages/api/scripts/bench.mjs`.
 - **Web.** Routes are code-split, vendors are chunked, and `index.html` starts the home and feed
   fetches before the JS loads and preloads the first card image. The Home skeleton matches real
@@ -93,8 +93,8 @@ both the SPA and `/api/v1`. In development the two dev servers still run separat
 
 ## Money rules
 
-- Every amount is an integer of GHS pesewas (`*_minor`, BIGINT). Never a float.
+- Every amount is an integer of US cents (`*_minor`, BIGINT). Never a float.
 - `convertMinor` in `packages/shared/src/money.ts` is the only place money is multiplied.
 - The API formats every amount (`Intl.NumberFormat`); the client only prints strings.
 - Orders freeze `display_currency` and `fx_rate_scaled` at placement.
-- v1 settles in GHS whatever the display currency; checkout says so.
+- Everything is US dollars. Supplier prices in EUR, GBP, CNY or GHS are converted to dollars by the sourcing engine (`modules/sourcing/fx.ts`).

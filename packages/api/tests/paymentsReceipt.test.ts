@@ -25,7 +25,7 @@ import { signUp } from "./signUp.js";
  */
 const app = createApp();
 const stamp = Date.now();
-const address = { name: "Ama Mensah", phone: "0240000000", line1: "1 Ring Rd", city: "Accra", region: "Greater Accra" };
+const address = { name: "Ama Mensah", phone: "(555) 234-5678", line1: "1 Ring Rd", city: "Austin", region: "TX", postalCode: "78701" };
 const emails = {
   admin: `rc-admin-${stamp}@lazaada.test`,
   seller: `rc-seller-${stamp}@lazaada.test`,
@@ -49,7 +49,7 @@ beforeAll(async () => {
   await prisma.user.update({ where: { email: emails.admin }, data: { isAdmin: true, adminRole: "SUPER_ADMIN" } });
   buyerId = (await prisma.user.findUniqueOrThrow({ where: { email: emails.buyer } })).id;
   const categoryId = (await prisma.category.findFirstOrThrow()).id;
-  shop = (await seller("post", "/seller/apply").send({ contactName: "Owner", phone: "0240000000", description: "Goods", name: `Receipt shop ${stamp}`, city: "Accra" }).expect(201)).body.shop.id;
+  shop = (await seller("post", "/seller/apply").send({ contactName: "Owner", phone: "(555) 234-5678", description: "Goods", name: `Receipt shop ${stamp}`, city: "Austin, TX" }).expect(201)).body.shop.id;
   await admin("patch", `/admin/sellers/${shop}`).send({ status: "APPROVED" }).expect(200);
   product = (await seller("post", "/seller/products").send({ title: `Receipt item ${stamp}`, categoryId, price: "20.00", stock: 200 }).expect(201)).body.id;
 });
@@ -100,9 +100,9 @@ describe("receipt", () => {
     expect(r.lines[0]?.unitPrice.formatted).toMatch(/20\.00/);
     expect(r.lines[0]?.lineTotal.formatted).toMatch(/40\.00/);
     expect(r.subtotal.formatted).toMatch(/40\.00/);
-    expect(r.shipping.formatted).toMatch(/15\.00/);
-    expect(r.total.formatted).toMatch(/55\.00/);
-    expect(r.deliverTo).toMatchObject({ name: "Ama Mensah", city: "Accra" });
+    expect(r.shipping.formatted).toMatch(/5\.99/);
+    expect(r.total.formatted).toMatch(/45\.99/);
+    expect(r.deliverTo).toMatchObject({ name: "Ama Mensah", city: "Austin", region: "TX", postalCode: "78701" });
   });
 
   it("a payment the provider confirmed shows the provider reference and a masked wallet", async () => {
@@ -146,7 +146,7 @@ describe("payment received email", () => {
     await applyProviderResult(a.id, ref, "CUSTOMER"); // a poll that sees the same answer
     expect(sent).toHaveBeenCalledTimes(1);
     const arg = sent.mock.calls[0]?.[0] as { to: string; orderNumber: string; amount: string; orderId: string };
-    expect(arg).toMatchObject({ to: emails.buyer, orderNumber: id.slice(0, 8).toUpperCase(), amount: "GH₵ 55.00", orderId: id });
+    expect(arg).toMatchObject({ to: emails.buyer, orderNumber: id.slice(0, 8).toUpperCase(), amount: "$45.99", orderId: id });
     // and the money was only booked once
     expect(await prisma.financialLedgerEntry.count({ where: { orderId: id, type: "COLLECTION" } })).toBe(1);
     expect(await prisma.paymentEvent.count({ where: { orderId: id, status: "PAID" } })).toBe(1);

@@ -16,8 +16,8 @@ describe("production settings", () => {
   it("only a database URL is required", async () => {
     const { env, envProblems } = await import("../src/config/env.js");
     expect(envProblems).toEqual([]);
-    expect(env.BASE_CURRENCY).toBe("GHS");
-    expect(env.SUPPORTED_CURRENCIES).toEqual(["GHS", "USD", "GBP"]);
+    expect(env.BASE_CURRENCY).toBe("USD");
+    expect(env.SUPPORTED_CURRENCIES).toEqual(["USD"]);
     expect(env.REDIS_URL).toBeUndefined();
   });
 

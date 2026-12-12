@@ -33,7 +33,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await prisma.fxRate.deleteMany({ where: { source: "admin", rateScaled: 7_777_000n } });
+  await prisma.fxRate.deleteMany({ where: { source: "admin", rateScaled: 77_777_000n } });
   await clearRateCache("USD");
   await prisma.productVariant.deleteMany({ where: { productId: { in: created.products } } });
   await prisma.productImage.deleteMany({ where: { productId: { in: created.products } } });
@@ -66,10 +66,12 @@ describe("admin products", () => {
     expect(res.body.price).toBe("45.50");
     expect(res.body.compareAt).toBe("60.00");
   });
-  it("shows up on the storefront in every currency, as a LazMall seller item", async () => {
-    const gbp = await request(app).get(`/api/v1/products/${slug}`).set("X-Currency", "GBP").expect(200);
-    expect(gbp.body.price.baseMinor).toBe(4550);
-    expect(gbp.body.price.formatted.startsWith("£")).toBe(true);
+  it("shows up on the storefront in US dollars, as a LazMall seller item", async () => {
+    const usd = await request(app).get(`/api/v1/products/${slug}`).expect(200);
+    expect(usd.body.price.baseMinor).toBe(4550);
+    expect(usd.body.price.formatted).toBe("$45.50");
+    const gbp = await request(app).get(`/api/v1/products/${slug}`).set("X-Currency", "GBP").expect(200); // an old tab: still dollars
+    expect(gbp.body.price.formatted).toBe("$45.50");
     expect(gbp.body.seller.isMall).toBe(true);
     expect(gbp.body.variants).toHaveLength(1);
   });
@@ -77,9 +79,10 @@ describe("admin products", () => {
     const res = await request(app).patch(`/api/v1/admin/products/${id}`).set(auth(adminToken)).send({ price: "99.99", compareAt: null }).expect(200);
     expect(res.body.price).toBe("99.99");
     expect(res.body.compareAt).toBeNull();
-    const ghs = await request(app).get(`/api/v1/products/${slug}`).expect(200);
-    expect(ghs.body.price.baseMinor).toBe(9999);
-    expect(ghs.body.compareAt).toBeNull();
+    const shown = await request(app).get(`/api/v1/products/${slug}`).expect(200);
+    expect(shown.body.price.baseMinor).toBe(9999);
+    expect(shown.body.price.formatted).toBe("$99.99");
+    expect(shown.body.compareAt).toBeNull();
   });
   it("rejects prices with more than 2 decimals or negatives", async () => {
     await request(app).patch(`/api/v1/admin/products/${id}`).set(auth(adminToken)).send({ price: "1.999" }).expect(400);
@@ -108,24 +111,25 @@ describe("admin categories and sellers", () => {
     expect(res.body.error.code).toBe("SLUG_TAKEN");
   });
   it("edits a seller inline", async () => {
-    const res = await request(app).patch(`/api/v1/admin/sellers/${sellerId}`).set(auth(adminToken)).send({ isMall: false, city: "Kumasi" }).expect(200);
+    const res = await request(app).patch(`/api/v1/admin/sellers/${sellerId}`).set(auth(adminToken)).send({ isMall: false, city: "Denver, CO" }).expect(200);
     expect(res.body.isMall).toBe(false);
-    expect(res.body.city).toBe("Kumasi");
+    expect(res.body.city).toBe("Denver, CO");
   });
 });
 
 describe("admin FX rates are an append-only ledger", () => {
   it("appends a new row and the storefront uses it immediately", async () => {
-    const before = await prisma.fxRate.count({ where: { quote: "USD" } });
-    await request(app).post("/api/v1/admin/fx-rates").set(auth(adminToken)).send({ quote: "USD", rate: "0.07777" }).expect(201);
-    expect(await prisma.fxRate.count({ where: { quote: "USD" } })).toBe(before + 1);
-    const res = await request(app).get("/api/v1/products?limit=1").set("X-Currency", "USD").expect(200);
-    expect(res.body.items[0].price.rate).toBe("0.07777");
+    const before = await prisma.fxRate.count({ where: { quote: "GBP" } });
+    await request(app).post("/api/v1/admin/fx-rates").set(auth(adminToken)).send({ quote: "GBP", rate: "0.77777" }).expect(201);
+    expect(await prisma.fxRate.count({ where: { quote: "GBP" } })).toBe(before + 1);
+    // the rate feeds supplier pricing (pounds into dollars); the storefront itself stays in dollars at a rate of 1
+    const res = await request(app).get("/api/v1/products?limit=1").expect(200);
+    expect(res.body.items[0].price.rate).toBe("1.0");
     const ledger = await request(app).get("/api/v1/admin/fx-rates").set(auth(adminToken)).expect(200);
     expect(ledger.body.items[0].source).toBe("admin");
   });
-  it("rejects GHS as a quote and malformed rates", async () => {
-    await request(app).post("/api/v1/admin/fx-rates").set(auth(adminToken)).send({ quote: "GHS", rate: "1" }).expect(400);
-    await request(app).post("/api/v1/admin/fx-rates").set(auth(adminToken)).send({ quote: "USD", rate: "abc" }).expect(400);
+  it("rejects USD as a quote (it is the base) and malformed rates", async () => {
+    await request(app).post("/api/v1/admin/fx-rates").set(auth(adminToken)).send({ quote: "USD", rate: "1" }).expect(400);
+    await request(app).post("/api/v1/admin/fx-rates").set(auth(adminToken)).send({ quote: "GBP", rate: "abc" }).expect(400);
   });
 });

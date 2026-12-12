@@ -11,7 +11,7 @@ export interface DeliverySummary { shipsFrom: string | null; days: string | null
 
 const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
 
-/** "GH" -> "Ghana"; free text is passed through as the admin typed it. */
+/** "US" -> "United States"; free text is passed through as the admin typed it. */
 export function countryLabel(raw: string | null): string | null {
   const c = raw?.trim();
   if (!c) return null;

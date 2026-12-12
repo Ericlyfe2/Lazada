@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 
 const ADMIN = { email: `admin-${Date.now()}@lazaada.test`, password: "Passw0rd!23" };
 
-test("admin adds a product, edits its price inline, sees it in GBP on the storefront, then archives it", async ({ page }) => {
+test("admin adds a product, edits its price inline, sees it in US dollars on the storefront, then archives it", async ({ page }) => {
   const title = `E2E Admin Item ${Date.now()}`;
 
   // sign up, promote the account the same way the owner would, then sign in again
@@ -46,7 +46,7 @@ test("admin adds a product, edits its price inline, sees it in GBP on the storef
   await expect(sections).toBeHidden();
 
   await page.getByLabel("New product title").fill(title);
-  await page.getByLabel("New product price in GH₵").fill("12.34");
+  await page.getByLabel("New product price in USD").fill("12.34");
   await page.getByRole("button", { name: "Add product" }).click();
 
   await page.getByLabel("Filter products").fill(title);
@@ -65,8 +65,8 @@ test("admin adds a product, edits its price inline, sees it in GBP on the storef
   await page.keyboard.press("Enter");
   await expect(priceBtn).toHaveText("20.00");
 
-  await page.goto(`/search?q=${encodeURIComponent(title)}&currency=GBP`);
-  await expect(page.getByTestId("price").first()).toContainText("£");
+  await page.goto(`/search?q=${encodeURIComponent(title)}`);
+  await expect(page.getByTestId("price").first()).toContainText("$");
 
   await page.goto("/admin/products");
   await page.getByLabel("Filter products").fill(title);

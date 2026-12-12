@@ -45,7 +45,7 @@ export function AdminProducts() {
         <h2 className="t-title">Add product</h2>
         <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
           <input required aria-label="New product title" placeholder="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className={`${inputCls} col-span-2`} />
-          <input required aria-label="New product price in GH₵" placeholder="Price GH₵ (45.50)" inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className={inputCls} />
+          <input required aria-label="New product price in USD" placeholder="Price USD (45.50)" inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className={inputCls} />
           <select aria-label="New product category" value={form.categoryId || catOpts[0]?.value || ""} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} className={inputCls}>
             {catOpts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
@@ -62,7 +62,7 @@ export function AdminProducts() {
       </fieldset>
       {list.data ? (
         <fieldset disabled={!mayManage} className="min-w-0">
-        <Table caption="Products" head={["Title", "Price GH₵", "Compare-at GH₵", "Stock", "Status", "Category", "Seller", "Free ship", "Coins", "Sold"]}>
+        <Table caption="Products" head={["Title", "Price USD", "Compare-at USD", "Stock", "Status", "Category", "Seller", "Free ship", "Coins", "Sold"]}>
           {list.data.items.map((p) => (
             <tr key={p.id}>
               <td className="min-w-48"><TextCell label={`title of ${p.title}`} value={p.title} onSave={(v) => save(p.id, { title: v })} /></td>
@@ -83,7 +83,7 @@ export function AdminProducts() {
         <div className="skeleton h-40 rounded-card" aria-hidden="true" />
       )}
       <Pager data={list.data} noun="products" onPage={list.setPage} />
-      <p className="t-meta text-ink-400">Prices are base GH₵ amounts. Other currencies are converted for display only.</p>
+      <p className="t-meta text-ink-400">Prices are base USD amounts. Other currencies are converted for display only.</p>
     </>
   );
 }

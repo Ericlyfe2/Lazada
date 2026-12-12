@@ -2,6 +2,7 @@ import { ProductShelf } from "../../components/ui/ProductShelf";
 import { QuantityStepper } from "../../components/ui/QuantityStepper";
 import { ApiError } from "../../lib/api";
 import { noPhoto } from "../../lib/imageFallback";
+import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { NotFoundPage } from "../misc/Misc";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -11,7 +12,6 @@ import { api } from "../../lib/api";
 import { useAddToCart } from "../../lib/hooks";
 import { useAuth } from "../../providers/AuthProvider";
 import { useCurrency } from "../../providers/CurrencyProvider";
-import { CurrencySwitcher } from "../../components/ui/CurrencySwitcher";
 import { HeroFx } from "../../components/ui/HeroFx";
 import { Icon } from "../../components/ui/Icon";
 import { PriceTag } from "../../components/ui/PriceTag";
@@ -34,6 +34,7 @@ export function ProductPage() {
   const q = useQuery({ queryKey: ["product", currency, slug], queryFn: () => api<ProductDetail>(`/products/${slug}`) });
   const p = q.data;
   const loadedSlug = p?.slug;
+  useDocumentTitle(p?.title);
 
   useEffect(() => {
     if (!loadedSlug) return;
@@ -116,7 +117,7 @@ export function ProductPage() {
         <h1 className="t-body">
           {p.seller.isMall ? <span className="t-badge mr-1 rounded-badge bg-mall px-1 py-0.5 text-white">LazMall</span> : null}{p.title}
         </h1>
-        <div className="flex items-center justify-between"><RatingStars rating={p.rating} sold={p.soldCount} /><CurrencySwitcher compact /></div>
+        <div className="flex items-center justify-between"><RatingStars rating={p.rating} sold={p.soldCount} /></div>
         {p.coinSavings ? <p className="t-meta text-accent-orange">Coins save {p.coinSavings.formatted}</p> : null}
         <p className="t-meta text-accent-green">{p.freeShipping ? "Free shipping" : "Shipping calculated at checkout"}</p>
         {p.brand ? <p className="t-meta text-ink-600">Brand: <Link to={`/search?brand=${encodeURIComponent(p.brand)}`} className="underline">{p.brand}</Link></p> : null}

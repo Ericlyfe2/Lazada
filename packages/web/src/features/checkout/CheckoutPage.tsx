@@ -2,6 +2,12 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { Link, Navigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  BASE_CURRENCY,
+  US_STATES,
+  formatAddress,
+  formatPhone,
+  normalizeState,
+  normalizeZip,
   phoneSchema,
   type OrderPayload,
   type PaymentAttemptStatus,
@@ -16,7 +22,6 @@ import { useCart } from "../../lib/hooks";
 import { useAuth } from "../../providers/AuthProvider";
 import { useCurrency } from "../../providers/CurrencyProvider";
 import { HeroFx } from "../../components/ui/HeroFx";
-import { CurrencySwitcher } from "../../components/ui/CurrencySwitcher";
 import { EmptyState, ErrorCard, Section } from "../../components/ui/States";
 
 const field = "t-body w-full rounded-badge border border-hairline px-3 py-2";
@@ -40,17 +45,19 @@ const validPhone = (v: string): boolean => phoneSchema.safeParse(v).success;
 /** Show only the last three digits of a wallet number on the confirmation screen. */
 const maskPhone = (v: string): string => `•••• ${v.replace(/\D/g, "").slice(-3)}`;
 
-type Address = { name: string; phone: string; line1: string; city: string; region: string };
-const emptyAddress: Address = { name: "", phone: "", line1: "", city: "", region: "" };
+type Address = { name: string; phone: string; line1: string; line2: string; city: string; region: string; postalCode: string };
+const emptyAddress: Address = { name: "", phone: "", line1: "", line2: "", city: "", region: "", postalCode: "" };
 const addressFields = [
   ["name", "Recipient name", "name"],
   ["phone", "Recipient phone", "tel"],
-  ["line1", "Street address", "street-address"],
+  ["line1", "Street address", "address-line1"],
+  ["line2", "Apartment, suite, unit (optional)", "address-line2"],
   ["city", "City", "address-level2"],
-  ["region", "Region", "address-level1"],
+  ["region", "State", "address-level1"],
+  ["postalCode", "ZIP code", "postal-code"],
 ] as const;
 const addressComplete = (a: Address): boolean =>
-  a.name.trim().length > 1 && validPhone(a.phone) && a.line1.trim().length > 2 && a.city.trim().length > 0 && a.region.trim().length > 0;
+  a.name.trim().length > 1 && validPhone(a.phone) && a.line1.trim().length > 2 && a.city.trim().length > 0 && normalizeState(a.region) !== null && normalizeZip(a.postalCode) !== null;
 
 /** Small accessible brand mark. Real logos are not shipped with the repo, so this is a word mark. */
 function ProviderMark({ provider }: { provider: NonNullable<PaymentMethodOption["provider"]> }) {
@@ -157,7 +164,7 @@ export function CheckoutPage() {
     const first = savedQuery.data.items[0];
     if (first) {
       setSavedId(first.id);
-      setAddr({ name: first.name, phone: first.phone, line1: first.line1, city: first.city, region: first.region });
+      setAddr({ name: first.name, phone: first.phone, line1: first.line1, line2: first.line2 ?? "", city: first.city, region: first.region, postalCode: first.postalCode ?? "" });
     }
   }, [savedQuery.data]);
 
@@ -315,7 +322,7 @@ export function CheckoutPage() {
 
   const chooseSaved = (a: SavedAddress) => {
     setSavedId(a.id);
-    setAddr({ name: a.name, phone: a.phone, line1: a.line1, city: a.city, region: a.region });
+    setAddr({ name: a.name, phone: a.phone, line1: a.line1, line2: a.line2 ?? "", city: a.city, region: a.region, postalCode: a.postalCode ?? "" });
   };
   const useNewAddress = () => {
     setSavedId("new");
@@ -402,13 +409,13 @@ export function CheckoutPage() {
     return (
       <StatusScreen
         tone="waiting"
-        title={attemptStatus === "UNDER_REVIEW" ? "Checking with the provider" : "Approve the payment on your phone"}
-        body={attempt.instructions ?? "Open your mobile money app and approve the prompt."}
+        title={attemptStatus === "UNDER_REVIEW" ? "Checking with the provider" : "Approve the payment"}
+        body={attempt.instructions ?? "Approve the payment request to finish."}
         order={placed}
       >
         <div className="mx-auto mt-4 max-w-[320px] rounded-card border border-hairline bg-surface p-3 text-left">
           <p className="t-meta text-ink-600">Paying</p>
-          <p className="t-price">GH₵ {attempt.amount}</p>
+          <p className="t-price">${attempt.amount}</p>
           {attempt.phoneMasked ? <p className="t-meta mt-1 text-ink-600">To {attempt.phoneMasked}</p> : null}
           <p className="t-meta mt-1 text-ink-600">Reference {attempt.internalReference.slice(0, 18)}…</p>
           <p className="t-meta mt-2 text-ink-400">
@@ -436,7 +443,7 @@ export function CheckoutPage() {
   }
 
   const shippingText = opt ? (opt.shipping.baseMinor === 0 ? "Free" : opt.shipping.formatted) : "";
-  const settlementText = opt ? (currency === "GHS" ? "You will be charged in GH₵." : `Charged as ${opt.chargedGhs.formatted} at today's rate.`) : "";
+  const settlementText = opt ? (currency === BASE_CURRENCY ? "You will be charged in US dollars." : `Charged as ${opt.charged.formatted} at today's rate.`) : "";
 
   const totals = d && opt ? (
     <Section className="space-y-1 p-3">
@@ -455,7 +462,6 @@ export function CheckoutPage() {
       <header className="sticky top-0 z-30 flex items-center justify-between overflow-hidden px-3 py-3 md:top-14" style={{ background: "var(--brand-pink-grad)" }}>
         <HeroFx />
         <h1 className="t-display relative">Checkout</h1>
-        <span className="relative"><CurrencySwitcher compact /></span>
       </header>
       <Stepper step={step} />
 
@@ -496,8 +502,8 @@ export function CheckoutPage() {
                         <input type="radio" name="saved-address" checked={savedId === a.id} onChange={() => chooseSaved(a)} className="mt-1" />
                         <span className="t-body">
                           <span className="block font-semibold">{a.name}</span>
-                          <span className="block text-ink-600">{a.line1}, {a.city}, {a.region}</span>
-                          <span className="block text-ink-600">{a.phone}</span>
+                          <span className="block text-ink-600">{formatAddress(a)}</span>
+                          <span className="block text-ink-600">{formatPhone(a.phone)}</span>
                         </span>
                       </label>
                     ))}
@@ -520,16 +526,32 @@ export function CheckoutPage() {
                     {addressFields.map(([k, label, auto]) => (
                       <div key={k}>
                         <label htmlFor={`a-${k}`} className="t-meta mb-1 block font-semibold">{label}</label>
-                        <input
-                          id={`a-${k}`}
-                          required
-                          value={addr[k]}
-                          onChange={(e) => setAddr({ ...addr, [k]: e.target.value })}
-                          className={field}
-                          autoComplete={auto}
-                          inputMode={k === "phone" ? "tel" : undefined}
-                          aria-invalid={k === "phone" && addr.phone !== "" && !validPhone(addr.phone)}
-                        />
+                        {k === "region" ? (
+                          <select
+                            id={`a-${k}`}
+                            required
+                            value={normalizeState(addr.region) ?? ""}
+                            onChange={(e) => setAddr({ ...addr, region: e.target.value })}
+                            className={field}
+                            autoComplete={auto}
+                          >
+                            <option value="">Choose a state</option>
+                            {US_STATES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+                          </select>
+                        ) : (
+                          <input
+                            id={`a-${k}`}
+                            required={k !== "line2"}
+                            value={addr[k]}
+                            onChange={(e) => setAddr({ ...addr, [k]: e.target.value })}
+                            className={field}
+                            autoComplete={auto}
+                            inputMode={k === "phone" ? "tel" : k === "postalCode" ? "numeric" : undefined}
+                            placeholder={k === "phone" ? "(555) 234-5678" : k === "postalCode" ? "78701" : undefined}
+                            maxLength={k === "postalCode" ? 10 : undefined}
+                            aria-invalid={(k === "phone" && addr.phone !== "" && !validPhone(addr.phone)) || (k === "postalCode" && addr.postalCode !== "" && normalizeZip(addr.postalCode) === null)}
+                          />
+                        )}
                       </div>
                     ))}
                   </div>
@@ -583,7 +605,7 @@ export function CheckoutPage() {
               <Section className="p-3">
                 <h2 className="t-title mb-1">Deliver to</h2>
                 <p className="t-body">{addr.name}</p>
-                <p className="t-body text-ink-600">{addr.line1}, {addr.city}, {addr.region}</p>
+                <p className="t-body text-ink-600">{formatAddress(addr)}</p>
                 <p className="t-body text-ink-600">{addr.phone}</p>
                 <button type="button" onClick={() => setStep("delivery")} className="t-meta mt-2 underline underline-offset-2">Change address or delivery</button>
               </Section>
@@ -595,7 +617,7 @@ export function CheckoutPage() {
             <>
               <Section className="mt-2 p-3">
                 <h2 className="t-title mb-1">Choose how to pay</h2>
-                <p className="t-meta mb-2 text-ink-600">Pay online with a mobile money wallet, or pay on delivery.</p>
+                <p className="t-meta mb-2 text-ink-600">Pay on delivery, or pay online with any method shown as available.</p>
                 {locked ? (
                   <p className="t-meta mb-2 rounded-badge bg-pink-soft p-2 text-ink-600">
                     This order is already placed. Retry the same payment method, or open the order to cancel it.
@@ -698,7 +720,7 @@ export function CheckoutPage() {
 
                   {selected.online && selected.provider === "FLASH" ? (
                     <p className="t-meta mt-2 rounded-badge bg-pink-soft p-2 text-ink-600">
-                      Flashcoin stays disabled until the original Flashcoin network, a Lazaada-controlled deposit address and a GHS price source are verified.
+                      Flashcoin stays disabled until the original Flashcoin network, a Lazaada-controlled deposit address and a USD price source are verified.
                     </p>
                   ) : null}
 
@@ -725,7 +747,7 @@ export function CheckoutPage() {
                 <div>
                   <p className="t-meta font-semibold text-ink-600">Deliver to</p>
                   <p className="t-body">{addr.name}, {addr.phone}</p>
-                  <p className="t-body text-ink-600">{addr.line1}, {addr.city}, {addr.region}</p>
+                  <p className="t-body text-ink-600">{formatAddress(addr)}</p>
                   <p className="t-body text-ink-600">{opt.label}</p>
                   <button type="button" onClick={() => setStep("delivery")} className="t-meta underline underline-offset-2">Change</button>
                 </div>

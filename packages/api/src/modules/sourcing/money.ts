@@ -2,7 +2,7 @@
  * Exact money handling for supplier data. Supplier prices arrive as text or JSON numbers in many currencies; they
  * are converted to integer minor units (1/100) from the text itself, never through a floating-point multiply.
  */
-export const SUPPORTED_SUPPLIER_CURRENCIES = ["GHS", "USD", "EUR", "GBP", "CNY"] as const;
+export const SUPPORTED_SUPPLIER_CURRENCIES = ["USD", "GHS", "EUR", "GBP", "CNY"] as const;
 export type SupplierCurrency = (typeof SUPPORTED_SUPPLIER_CURRENCIES)[number];
 export const isSupplierCurrency = (c: string): c is SupplierCurrency => (SUPPORTED_SUPPLIER_CURRENCIES as readonly string[]).includes(c);
 

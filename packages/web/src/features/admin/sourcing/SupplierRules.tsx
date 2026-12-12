@@ -2,22 +2,22 @@ import { useState } from "react";
 import { inputCls } from "../cells";
 import { Btn, Note, bps, money, useAction, useSourcing } from "./common";
 
-type Kind = "pct" | "cedi" | "hours";
+type Kind = "pct" | "dollar" | "hours";
 interface Field { key: string; text: string; kind: Kind; hint?: string }
 
 /** Every pricing rule a supplier may override. A blank box means "use the global value". */
 const RULE_FIELDS: Field[] = [
   { key: "markupBps", text: "Markup on landed cost (%)", kind: "pct" },
   { key: "minMarginBps", text: "Lowest margin on the price (%)", kind: "pct" },
-  { key: "fixedMarkupMinor", text: "Fixed markup (GH₵)", kind: "cedi" },
-  { key: "minProfitMinor", text: "Lowest profit per unit (GH₵)", kind: "cedi" },
-  { key: "defaultShippingMinor", text: "Shipping per unit when unquoted (GH₵)", kind: "cedi" },
+  { key: "fixedMarkupMinor", text: "Fixed markup (USD)", kind: "dollar" },
+  { key: "minProfitMinor", text: "Lowest profit per unit (USD)", kind: "dollar" },
+  { key: "defaultShippingMinor", text: "Shipping per unit when unquoted (USD)", kind: "dollar" },
   { key: "customsBps", text: "Customs estimate (% of cost + shipping)", kind: "pct" },
   { key: "otherFeeBps", text: "Payment and handling (%)", kind: "pct" },
-  { key: "fixedFeeMinor", text: "Fixed fee per unit (GH₵)", kind: "cedi" },
-  { key: "roundToMinor", text: "Round the price up to a multiple of (GH₵)", kind: "cedi" },
-  { key: "minRetailMinor", text: "Lowest shop price (GH₵)", kind: "cedi" },
-  { key: "maxRetailMinor", text: "Highest shop price (GH₵)", kind: "cedi" },
+  { key: "fixedFeeMinor", text: "Fixed fee per unit (USD)", kind: "dollar" },
+  { key: "roundToMinor", text: "Round the price up to a multiple of (USD)", kind: "dollar" },
+  { key: "minRetailMinor", text: "Lowest shop price (USD)", kind: "dollar" },
+  { key: "maxRetailMinor", text: "Highest shop price (USD)", kind: "dollar" },
   { key: "maxFxAgeHours", text: "Refuse exchange rates older than (hours)", kind: "hours" },
 ];
 const INTERVALS: Field[] = [
@@ -36,7 +36,7 @@ export function toMinor(text: string): number | null {
 }
 const fromMinor = (n: number): string => (n % 100 === 0 ? String(n / 100) : (n / 100).toFixed(2));
 const show = (f: Field, n: number | null | undefined): string => (n === null || n === undefined ? "" : f.kind === "hours" ? String(n) : fromMinor(n));
-const globalText = (f: Field, n: number | null | undefined): string => (n === null || n === undefined ? "none" : f.kind === "pct" ? bps(n) : f.kind === "cedi" ? money(String(n)) : `${n} h`);
+const globalText = (f: Field, n: number | null | undefined): string => (n === null || n === undefined ? "none" : f.kind === "pct" ? bps(n) : f.kind === "dollar" ? money(String(n)) : `${n} h`);
 
 export function SupplierRules({ supplierId, settings, mayManage }: { supplierId: string; settings: { rule?: Rule } & Record<string, unknown>; mayManage: boolean }) {
   const global = useSourcing<Global>("/settings");
@@ -70,7 +70,7 @@ export function SupplierRules({ supplierId, settings, mayManage }: { supplierId:
         <p className="t-meta text-ink-600">Anything left blank uses the global value from Pricing and rates and Sourcing settings. A value here applies to this supplier only, from the next price calculation. Prices already on sale are not changed until their next sync, and big changes wait for your approval.</p>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{RULE_FIELDS.map(input)}</div>
         <div className="grid gap-3 sm:grid-cols-3">{INTERVALS.map(input)}</div>
-        {bad.length ? <p role="alert" className="t-meta text-mall">Check {bad.map((f) => f.text.replace(/ \(.*\)/, "")).join(", ")}: use plain numbers (cedis and percentages with at most two decimals, hours as whole numbers of 1 or more).</p> : null}
+        {bad.length ? <p role="alert" className="t-meta text-mall">Check {bad.map((f) => f.text.replace(/ \(.*\)/, "")).join(", ")}: use plain numbers (dollars and percentages with at most two decimals, hours as whole numbers of 1 or more).</p> : null}
         {mayManage ? (
           <div className="flex flex-wrap items-center gap-2">
             <Btn disabled={bad.length > 0 || act.busy} onClick={() => void act.run("PATCH", `/suppliers/${supplierId}`, body(false), "Saved for this supplier.")}>Save for this supplier</Btn>

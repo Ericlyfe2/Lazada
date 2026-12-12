@@ -25,15 +25,14 @@ export function TermsPage() {
       <section className="space-y-2">
         <H>Using Lazaada</H>
         <p>
-          Lazaada is a marketplace that connects shoppers in Ghana with independent sellers. By creating an account you
+          Lazaada is a marketplace that connects shoppers in the United States with independent sellers. By creating an account you
           agree to give accurate details, keep your password private and use the platform lawfully.
         </p>
       </section>
       <section className="space-y-2">
         <H>Orders and payment</H>
         <p>
-          Prices are listed in Ghana cedis (GHS). USD and GBP amounts are estimates converted at the daily rate; the
-          amount charged is in cedis. Orders are confirmed once payment is received or Cash on Delivery is accepted.
+          Prices are listed and charged in US dollars (USD). Sales tax, where it applies, is shown before you pay. Orders are confirmed once payment is received or Cash on Delivery is accepted.
         </p>
         <p>You may cancel an order while it is still pending. Once a seller has shipped it, returns follow the seller&apos;s policy.</p>
       </section>

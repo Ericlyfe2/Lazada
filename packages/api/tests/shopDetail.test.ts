@@ -20,7 +20,7 @@ beforeAll(async () => {
   for (const [i, adminRole] of [[0, "SUPER_ADMIN"], [2, "MARKETING_MANAGER"], [3, "SHOP_MANAGER"]] as const) {
     await prisma.user.update({ where: { email: emails[i]! }, data: { isAdmin: true, adminRole } });
   }
-  sellerId = (await seller("post", "/seller/apply").send({ contactName: "Test Owner", phone: "0240000000", description: "Test goods", name: `Detail ${stamp}`, city: "Accra" }).expect(201)).body.shop.id;
+  sellerId = (await seller("post", "/seller/apply").send({ contactName: "Test Owner", phone: "(555) 234-5678", description: "Test goods", name: `Detail ${stamp}`, city: "Accra" }).expect(201)).body.shop.id;
   await admin("patch", `/admin/sellers/${sellerId}`).send({ status: "APPROVED" }).expect(200);
   const categoryId = (await prisma.category.findFirstOrThrow()).id;
   productId = (await seller("post", "/seller/products").send({ title: `Detail item ${stamp}`, categoryId, price: "40.00", stock: 5 }).expect(201)).body.id;

@@ -22,7 +22,7 @@ import { requirePermission } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
 import { dec } from "../catalog/products.js";
 import { PROVIDER_LABELS } from "@lazaada/shared";
-import { maskGhanaPhone } from "@lazaada/shared";
+import { maskPhone } from "@lazaada/shared";
 import { providerStatusReport, flashcoinReport } from "../payments/registry.js";
 import { checkNodeHealth, latestNodeHealth } from "../flashcoin/service.js";
 import { flashNodeConfig } from "../flashcoin/config.js";
@@ -125,7 +125,7 @@ paymentsRouter.get("/payments/export.csv", rateLimit(10, 60_000), requirePermiss
 
   const kind = (p: Row): string => (p.verified ? "verified by provider" : p.status === "PAID" ? "recorded by hand" : "not paid");
   const lines = [
-    csvLine(["Order", "Customer", "Method", "Status", "Amount (GHS)", "Confirmation", "Reference", "Paid at", "Updated at", "Shops"]),
+    csvLine(["Order", "Customer", "Method", "Status", "Amount (USD)", "Confirmation", "Reference", "Paid at", "Updated at", "Shops"]),
     ...kept.map((p) =>
       csvLine([p.orderId, maskEmail(p.order.user.email), p.method, p.status, dec(p.amountMinor), kind(p), p.reference, p.paidAt?.toISOString(), p.updatedAt.toISOString(), p.order.shipments.length]),
     ),
@@ -164,7 +164,7 @@ const toAttempt = (a: AttemptRow): AdminPaymentAttempt => ({
   providerLabel: PROVIDER_LABELS[a.provider],
   status: a.status,
   amount: dec(a.amountMinor),
-  phoneMasked: a.phone ? maskGhanaPhone(a.phone) : null,
+  phoneMasked: a.phone ? maskPhone(a.phone) : null,
   internalReference: a.internalReference,
   providerReference: a.providerReference,
   createdAt: a.createdAt.toISOString(),

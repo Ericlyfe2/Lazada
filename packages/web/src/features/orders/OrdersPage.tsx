@@ -95,14 +95,14 @@ export function OrdersPage() {
                     <li key={p.trackingNumber}>
                       <span className="font-medium">{PARCEL_STATE[p.status]}</span>{p.carrier ? ` · ${p.carrier}` : ""} · {p.trackingNumber}
                       {p.trackingUrl ? <> · <a href={p.trackingUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Track</a></> : null}
-                      {p.estimatedDelivery && p.status !== "DELIVERED" ? <span className="block text-ink-600">Estimated delivery: {new Date(p.estimatedDelivery).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span> : null}
+                      {p.estimatedDelivery && p.status !== "DELIVERED" ? <span className="block text-ink-600">Estimated delivery: {new Date(p.estimatedDelivery).toLocaleDateString("en-US", { day: "numeric", month: "short" })}</span> : null}
                     </li>
                   ))}
                 </ul>
               </div>
             ) : null}
             <p className="t-meta mt-2 text-ink-600">{open.settlementNote}</p>
-            <p className="t-meta text-ink-400">Rate frozen at {open.frozenRate} ({open.displayCurrency} per GH₵1)</p>
+            {open.displayCurrency !== "USD" ? <p className="t-meta text-ink-400">Rate frozen at {open.frozenRate} ({open.displayCurrency} per $1)</p> : null}
             {cancel.isError ? <p role="alert" className="t-meta mt-2 text-mall">{cancel.error.message}</p> : null}
             {open.canCancel ? (
               <button type="button" disabled={cancel.isPending} onClick={() => window.confirm("Cancel this order?") && cancel.mutate(open.id)}

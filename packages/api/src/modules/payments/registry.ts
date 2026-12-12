@@ -15,6 +15,7 @@ export function clientFor(provider: PaymentProvider): ProviderClient | null {
 
 function clientForWith(provider: PaymentProvider, cfg: PaymentConfig): ProviderClient | null {
   if (!cfg.live) return null;
+  if ((provider === "MTN_MOMO" || provider === "TELECEL_CASH") && !cfg.ghsWallets) return null;
   if (provider === "MTN_MOMO") return cfg.mtn.config ? createMtnClient(cfg.mtn.config, httpFetch) : null;
   if (provider === "TELECEL_CASH") return cfg.telecel.config ? createTelecelClient(cfg.telecel.config, httpFetch) : null;
   if (provider === "FLASH") {
@@ -42,6 +43,7 @@ function detailFor(provider: PaymentProvider, cfg: PaymentConfig, now: Date): Pr
   const off = (reason: string): ProviderHealth => ({ ...base, configured: false, available: false, detail: reason });
 
   if (!cfg.live) return off("Online payments are switched off (PAYMENTS_LIVE is not true).");
+  if ((provider === "MTN_MOMO" || provider === "TELECEL_CASH") && !cfg.ghsWallets) return off("This wallet only moves Ghana cedis; this shop charges US dollars, so it is not offered.");
 
   if (provider === "MTN_MOMO") {
     if (!cfg.mtn.config) return off(`MTN MoMo is not configured. Missing: ${cfg.mtn.missing.join(", ")}.`);

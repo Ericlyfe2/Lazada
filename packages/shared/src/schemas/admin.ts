@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { currencyCodeSchema } from "./index.js";
+import { currencyCodeSchema, phoneSchema } from "./index.js";
 import { ADMIN_ROLES } from "../permissions.js";
 
 const decimal = z.string().regex(/^\d{1,9}(\.\d{1,2})?$/, "Enter an amount like 45.50");
@@ -58,8 +58,8 @@ export const adminSellerPatchSchema = z.object({
 });
 
 export const adminFxCreateSchema = z.object({
-  quote: currencyCodeSchema.exclude(["GHS"]),
-  rate: z.string().regex(/^\d{1,6}(\.\d{1,8})?$/, "Enter a rate like 0.0818"),
+  quote: currencyCodeSchema.exclude(["USD"]),
+  rate: z.string().regex(/^\d{1,6}(\.\d{1,8})?$/, "Enter a rate like 0.79"),
 });
 
 const optionalText = (max: number) => z.string().trim().max(max).optional();
@@ -67,7 +67,7 @@ export const sellerApplySchema = z.object({
   name: z.string().trim().min(2).max(120),
   city: z.string().trim().min(2).max(80),
   contactName: z.string().trim().min(2, "Enter your full name").max(120),
-  phone: z.string().trim().regex(/^\+?[0-9 ()-]{6,30}$/, "Enter a valid phone number"),
+  phone: phoneSchema,
   description: z.string().trim().min(2, "Say what the shop sells").max(500),
   category: optionalText(80),
   address: optionalText(200),

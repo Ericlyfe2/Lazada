@@ -24,13 +24,13 @@ export function AdminOrders() {
   });
 
   /** Asks for the transaction reference; nothing is recorded without one. */
-  const askReference = (question: string) => window.prompt(`${question}\nEnter the Mobile Money transaction id or receipt number.`)?.trim();
+  const askReference = (question: string) => window.prompt(`${question}\nEnter the transaction id or receipt number.`)?.trim();
   const setPayment = (id: string, status: "PAID" | "REFUNDED", question: string) => {
     const reference = askReference(question);
     if (reference) change.mutate({ path: `orders/${id}/payment`, body: { status, reference } });
   };
   const refundDropped = (o: AdminOrder) => {
-    const reference = askReference(`Send GH₵ ${o.refundDue} back to the customer first.`);
+    const reference = askReference(`Send $${o.refundDue} back to the customer first.`);
     if (reference) change.mutate({ method: "POST", path: `orders/${o.id}/refunds`, body: { amount: o.refundDue, reference } });
   };
 
@@ -50,13 +50,13 @@ export function AdminOrders() {
               <span className="t-body truncate font-semibold">{o.email}</span>
               <span className={`t-badge self-start rounded-badge px-1.5 py-0.5 ${TONE[o.status] ?? "bg-surface-alt text-ink-600"}`}>{o.status}</span>
             </div>
-            <p className="t-meta text-ink-600">{new Date(o.placedAt).toLocaleString()} · GH₵ {o.total}</p>
+            <p className="t-meta text-ink-600">{new Date(o.placedAt).toLocaleString()} · ${o.total}</p>
             {o.payment ? (
               <p className="t-meta mt-1 flex flex-wrap items-center gap-2">
-                <span>{o.payment.method === "MOMO" ? "Mobile Money" : "Cash"} · {o.payment.status.toLowerCase()}{o.payment.status === "PAID" && !o.payment.verified ? " (recorded by hand, not verified)" : ""} · GH₵ {o.payment.amount}{o.payment.reference ? ` · ${o.payment.reference}` : ""}</span>
+                <span>{o.payment.method === "COD" || o.payment.method === "MOMO" ? "Pay on delivery" : o.payment.method} · {o.payment.status.toLowerCase()}{o.payment.status === "PAID" && !o.payment.verified ? " (recorded by hand, not verified)" : ""} · ${o.payment.amount}{o.payment.reference ? ` · ${o.payment.reference}` : ""}</span>
                 {mayRecord && o.payment.status === "PENDING" ? <button type="button" onClick={() => setPayment(o.id, "PAID", "Record the payment received.")} className="font-semibold text-pink underline">Mark paid</button> : null}
-                {o.refunded !== "0.00" ? <span>refunded GH₵ {o.refunded}</span> : null}
-                {mayRecord && o.refundDue !== "0.00" ? <button type="button" onClick={() => refundDropped(o)} className="font-semibold text-pink underline">Record refund of GH₵ {o.refundDue}</button> : null}
+                {o.refunded !== "0.00" ? <span>refunded ${o.refunded}</span> : null}
+                {mayRecord && o.refundDue !== "0.00" ? <button type="button" onClick={() => refundDropped(o)} className="font-semibold text-pink underline">Record refund of ${o.refundDue}</button> : null}
                 {mayRecord && o.payment.status === "PAID" ? (
                   <button type="button" onClick={() => setPayment(o.id, "REFUNDED", "Refund the whole order: send back everything not yet returned.")}
                     className="font-semibold text-pink underline">Refund whole order</button>

@@ -1,13 +1,13 @@
 import { Router } from "express";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
-import { isPlaceholderEmail, normalizePhone, preferencesSchema, isCurrencyCode, profileSchema, DEFAULT_DISPLAY_CURRENCY, passwordProblem, type AdminRole, type MePayload } from "@lazaada/shared";
+import { isPlaceholderEmail, normalizePhone, preferencesSchema, isCurrencyCode, DISPLAY_CURRENCIES, profileSchema, DEFAULT_DISPLAY_CURRENCY, passwordProblem, type AdminRole, type MePayload } from "@lazaada/shared";
 import { env, facebookConfigured } from "../../config/env.js";
 import { prisma } from "../../db/prisma.js";
 import { AppError, parse, requireUser } from "../../lib/errors.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
 import { mergeGuestCart } from "../cart/service.js";
-import { clearSession } from "./session.js";
+import { clearSession, sessionClaim } from "./session.js";
 import { phoneAuthRouter } from "./phone.js";
 
 // Sign-up, sign-in, verification and password reset happen in Neon Auth; these routes cover
@@ -21,7 +21,7 @@ type MeRow = {
   firstName: string | null;
   lastName: string | null;
   phone: string | null;
-  displayCurrency: "GHS" | "USD" | "GBP";
+  displayCurrency: "USD" | "GHS" | "GBP";
   isAdmin: boolean;
   adminRole: string | null;
 };
@@ -45,7 +45,12 @@ authRouter.get("/auth/providers", (_req, res) => {
 });
 
 /** Clears the shop session cookie set by Facebook sign-in. Neon's session is ended by the SDK. */
-authRouter.post("/auth/logout", (_req, res) => {
+authRouter.post("/auth/logout", async (req, res) => {
+  // The cookie is a self-contained token, so deleting it in the browser would leave a copy valid for 30 days. Raising the
+  // account's session version ends every copy (it also signs this account out of its other devices). Only the version the
+  // cookie carries is raised, so a stale cookie cannot sign someone out twice.
+  const claim = await sessionClaim(req);
+  if (claim) await prisma.user.updateMany({ where: { id: claim.userId, sessionVersion: claim.sessionVersion }, data: { sessionVersion: { increment: 1 } } });
   clearSession(res);
   res.status(204).end();
 });
@@ -71,7 +76,7 @@ authRouter.get("/me", rateLimit(180, 60_000), async (req, res) => {
 
 authRouter.patch("/me/preferences", rateLimit(60, 60_000), async (req, res) => {
   const { displayCurrency } = parse(preferencesSchema, req.body);
-  if (!isCurrencyCode(displayCurrency)) throw new AppError(400, "CURRENCY_UNSUPPORTED", "Unsupported currency");
+  if (!isCurrencyCode(displayCurrency) || !DISPLAY_CURRENCIES.includes(displayCurrency)) throw new AppError(400, "CURRENCY_UNSUPPORTED", "Prices are shown in US dollars");
   const user = await prisma.user.update({ where: { id: requireUser(req) }, data: { displayCurrency } });
   res.json(me(user));
 });

@@ -8,8 +8,8 @@ import { AppError } from "../../lib/errors.js";
 
 export const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || "item";
 export const suffix = () => randomBytes(2).toString("hex");
-export const dec = (minor: bigint) => minorToDecimalString(minor, EXPONENT.GHS);
-const toMinor = (s: string) => decimalToMinor(s, "GHS");
+export const dec = (minor: bigint) => minorToDecimalString(minor, EXPONENT.USD);
+const toMinor = (s: string) => decimalToMinor(s, "USD");
 
 const withStock = { variants: { select: { id: true, stock: true } } } as const;
 

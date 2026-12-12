@@ -5,7 +5,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { CartAvailability, CartLine, CartPayload } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { useCart } from "../../lib/hooks";
-import { CurrencySwitcher } from "../../components/ui/CurrencySwitcher";
 import { HeroFx } from "../../components/ui/HeroFx";
 import { Icon } from "../../components/ui/Icon";
 import { QuantityStepper } from "../../components/ui/QuantityStepper";
@@ -64,7 +63,6 @@ export function CartPage() {
       <header className="sticky top-0 z-30 flex items-center justify-between overflow-hidden px-3 py-3 md:top-14" style={{ background: "var(--brand-pink-grad)" }}>
         <HeroFx />
         <h1 className="t-display relative">Cart {d ? `(${d.itemCount})` : ""}</h1>
-        <span className="relative"><CurrencySwitcher compact /></span>
       </header>
       {cart.isError ? <ErrorCard onRetry={() => void cart.refetch()} message="Couldn't load your cart." /> : null}
       {cart.isPending ? (

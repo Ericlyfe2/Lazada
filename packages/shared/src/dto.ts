@@ -162,8 +162,8 @@ export interface OrderPayload {
   subtotal: Money;
   shipping: Money;
   total: Money;
-  /** What is actually charged: always GHS in v1. */
-  chargedGhs: Money;
+  /** What is actually charged: always US dollars. */
+  charged: Money;
   settlementNote: string;
   payment: { method: PaymentMethod; status: PaymentStatus; amount: Money } | null;
   /** The latest online payment attempt, if one was started. */
@@ -198,14 +198,20 @@ export interface MePayload {
 
 export type ShippingMethod = "standard" | "express";
 
-/** A delivery address the customer has used before. */
-export interface SavedAddress {
-  id: string;
+/** A US delivery address. `region` is the 2-letter state code; older saved addresses may lack a ZIP code. */
+export interface AddressFields {
   name: string;
   phone: string;
   line1: string;
+  line2: string | null;
   city: string;
   region: string;
+  postalCode: string | null;
+}
+
+/** A delivery address the customer has used before. */
+export interface SavedAddress extends AddressFields {
+  id: string;
 }
 
 export interface ShippingOption {
@@ -213,15 +219,15 @@ export interface ShippingOption {
   label: string;
   shipping: Money;
   total: Money;
-  /** What is actually charged, in GHS, for this option. */
-  chargedGhs: Money;
+  /** What is actually charged, in US dollars, for this option. */
+  charged: Money;
 }
 
 export interface AdminProduct {
   id: string;
   title: string;
   slug: string;
-  /** GHS amounts as exact decimal strings, e.g. "45.50". */
+  /** US-dollar amounts as exact decimal strings, e.g. "45.50". */
   price: string;
   compareAt: string | null;
   status: "DRAFT" | "ACTIVE" | "ARCHIVED";
@@ -243,12 +249,12 @@ export interface ShipmentView {
   orderId: string;
   status: string;
   placedAt: string;
-  /** GHS decimal string for this seller's items. */
+  /** US-dollar decimal string for this seller's items. */
   total: string;
   /** Payment method and state for the order. A seller never sees wallet numbers or provider references. */
   payment: { method: PaymentMethod; status: PaymentStatus; verified: boolean } | null;
   items: { title: string; qty: number }[];
-  address: { name: string; phone: string; line1: string; city: string; region: string } | null;
+  address: AddressFields | null;
 }
 export interface AdminOrder {
   id: string;
@@ -380,7 +386,7 @@ export interface AdminOverview {
   orders: Record<string, number>;
   pendingSellers: number;
   approvedShops: number;
-  /** Null for roles without finance:view. GHS decimal strings. */
+  /** Null for roles without finance:view. US-dollar decimal strings. */
   money: { collected: string; verified: string; sales: string; commission: string; owedToShops: string; toRefund: string; refunded: string } | null;
   /** Latest admin changes. Null for roles without activity:view. */
   activity: AdminActivityEntry[] | null;
@@ -392,7 +398,7 @@ export interface AdminOverview {
 export interface PayoutView {
   id: string;
   seller: string;
-  /** GHS decimal string. */
+  /** US-dollar decimal string. */
   amount: string;
   reference: string;
   createdAt: string;
@@ -401,7 +407,7 @@ export interface PayoutView {
 export interface PayoutOwed {
   sellerId: string;
   seller: string;
-  /** GHS decimal string; negative when returns exceed what is due. */
+  /** US-dollar decimal string; negative when returns exceed what is due. */
   owed: string;
   waiting: string;
 }
@@ -416,7 +422,7 @@ export interface Earnings {
   payouts: PayoutView[];
 }
 
-/** Money fields are GHS decimal strings. */
+/** Money fields are US-dollar decimal strings. */
 export interface Finance {
   commissionPercent: number;
   totals: {
@@ -490,12 +496,12 @@ export interface ReceiptPayload {
   number: string;
   placedAt: string;
   status: string;
-  deliverTo: { name: string; phone: string; line1: string; city: string; region: string } | null;
+  deliverTo: AddressFields | null;
   lines: { shop: string; title: string; qty: number; unitPrice: Money; lineTotal: Money }[];
   subtotal: Money;
   shipping: Money;
   total: Money;
-  chargedGhs: Money;
+  charged: Money;
   settlementNote: string;
   payment: {
     method: PaymentMethod;

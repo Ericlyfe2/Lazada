@@ -72,8 +72,8 @@ describe("sourcing SSRF guard", () => {
 });
 
 describe("sourcing pricing engine", () => {
-  const fx = 15n * 100_000_000n / 1n; // 15 GHS per USD, scaled 1e8
-  const base = { currency: "GHS", fxScaled: null, fxAt: null, now: NOW } as const;
+  const fx = 108_000_000n; // 1.08 US dollars per euro, scaled 1e8
+  const base = { currency: "USD", fxScaled: null, fxAt: null, now: NOW } as const; // dollars need no rate
 
   it("matches the brief's worked example: 100 + 20 shipping at 30% markup = 156", () => {
     const r = priceOffer({ ...base, costMinor: 10_000n, shippingMinor: 2_000n }, rule());
@@ -85,13 +85,13 @@ describe("sourcing pricing engine", () => {
     expect(r.marginBps).toBe(2307); // 23.07% of price: markup and margin are different numbers
   });
   it("converts currency with a dated rate and rounds cost up", () => {
-    const r = priceOffer({ costMinor: 333n, currency: "USD", fxScaled: fx, fxAt: new Date("2026-12-09T00:00:00Z"), now: NOW }, rule());
-    expect(r.costGhsMinor).toBe(4_995n); // 3.33 USD * 15
+    const r = priceOffer({ costMinor: 333n, currency: "EUR", fxScaled: fx, fxAt: new Date("2026-12-09T00:00:00Z"), now: NOW }, rule());
+    expect(r.costBaseMinor).toBe(360n); // 3.33 EUR * 1.08 = 3.5964 dollars, rounded UP to 3.60
     expect(r.outcome).toBe("OK");
   });
   it("refuses to price with no, stale or invalid FX, and for non-positive cost", () => {
-    expect(priceOffer({ costMinor: 100n, currency: "USD", fxScaled: null, fxAt: null, now: NOW }, rule()).outcome).toBe("NO_FX");
-    expect(priceOffer({ costMinor: 100n, currency: "USD", fxScaled: fx, fxAt: new Date("2026-11-01T00:00:00Z"), now: NOW }, rule()).outcome).toBe("STALE_FX");
+    expect(priceOffer({ costMinor: 100n, currency: "EUR", fxScaled: null, fxAt: null, now: NOW }, rule()).outcome).toBe("NO_FX");
+    expect(priceOffer({ costMinor: 100n, currency: "EUR", fxScaled: fx, fxAt: new Date("2026-11-01T00:00:00Z"), now: NOW }, rule()).outcome).toBe("STALE_FX");
     expect(priceOffer({ ...base, costMinor: 0n }, rule()).outcome).toBe("INVALID");
     expect(priceOffer({ ...base, costMinor: -5n }, rule()).outcome).toBe("INVALID");
   });

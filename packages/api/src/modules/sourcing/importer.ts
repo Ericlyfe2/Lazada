@@ -1,3 +1,4 @@
+import { BASE_CURRENCY } from "@lazaada/shared";
 import { randomBytes } from "node:crypto";
 import type { Prisma, Supplier, SupplierProductStatus } from "@prisma/client";
 import { AppError } from "../../lib/errors.js";
@@ -81,16 +82,16 @@ export async function ingestProduct(supplier: Pick<Supplier, "id" | "kind">, raw
   return { outcome: existing.contentHash === p.contentHash ? "UNCHANGED" : "UPDATED", supplierProductId: sp.id };
 }
 
-/** Best-effort shipping quote (GHS minor) for one supplier variant. Returns null when the adapter cannot or does not quote. */
+/** Best-effort shipping quote (US cents) for one supplier variant. Returns null when the adapter cannot or does not quote. */
 async function quoteShippingMinor(supplier: Supplier, variantExternalId: string, qty: number, currency: string, now: Date): Promise<bigint | null> {
   let adapter;
   try { adapter = getAdapter(supplier.integration); } catch { return null; }
   if (!adapter?.capabilities?.shippingQuote || !adapter.quoteShipping) return null;
   const ctx = buildContext(supplier, now);
   try {
-    const q = await adapter.quoteShipping(ctx, variantExternalId, qty, "GH");
+    const q = await adapter.quoteShipping(ctx, variantExternalId, qty, "US");
     if (!q || q.amount <= 0n) return null;
-    if (q.currency === "GHS") return q.amount;
+    if (q.currency === BASE_CURRENCY) return q.amount;
     const ofx = await getFx(q.currency);
     if (!ofx || ofx.scaled <= 0n) return null;
     return (q.amount * ofx.scaled + 50_000_000n) / 100_000_000n;
@@ -174,7 +175,7 @@ export async function importProduct(supplierProductId: string, opts: { publish: 
   const product = await prisma.$transaction(async (tx) => {
     const created = await tx.product.create({
       data: {
-        sellerId: shop.id, categoryId: cat.categoryId, title: sp.title, slug: `${slugify(sp.title)}-${short()}`, description: sp.description, priceMinor: base, baseCurrency: "GHS",
+        sellerId: shop.id, categoryId: cat.categoryId, title: sp.title, slug: `${slugify(sp.title)}-${short()}`, description: sp.description, priceMinor: base, baseCurrency: BASE_CURRENCY,
         status: wantLive ? "ACTIVE" : "DRAFT", source: "SOURCED", brand: sp.brand, ...productFacts(sp.attributes), freeShipping: false, coinEligible: false,
         images: { create: images.map((url, i) => ({ url, sort: i })) },
       },

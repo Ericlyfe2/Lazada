@@ -127,7 +127,7 @@ beforeAll(async () => {
   for (const c of callers) ids[c] = (await request(app).get("/api/v1/me").set("Authorization", `Bearer ${tokens[c]}`).expect(200)).body.id;
   for (const role of ADMIN_ROLES) await prisma.user.update({ where: { id: ids[role] }, data: { isAdmin: true, adminRole: role } });
   await request(app).post("/api/v1/seller/apply").set("Authorization", `Bearer ${tokens.SELLER}`)
-    .send({ contactName: "Test Owner", phone: "0240000000", description: "Test goods", name: `Matrix ${stamp}`, city: "Accra" }).expect(201);
+    .send({ contactName: "Test Owner", phone: "(555) 234-5678", description: "Test goods", name: `Matrix ${stamp}`, city: "Accra" }).expect(201);
 });
 
 afterAll(async () => {

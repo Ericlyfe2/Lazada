@@ -1,4 +1,4 @@
-// Lazaada schema. GHS is the only stored currency; all money is BIGINT minor units.
+// Lazaada schema. US dollars are the only stored currency; all money is BIGINT minor units (cents).
 generator client {
   provider      = "prisma-client-js"
   binaryTargets = ["native", "rhel-openssl-3.0.x"]
@@ -111,7 +111,7 @@ model User {
   phone              String?              @map("phone")
   /// the number written one way (+233…); sign-in by phone looks it up here
   phoneKey           String?              @unique @map("phone_key")
-  displayCurrency    Currency             @default(GHS) @map("display_currency")
+  displayCurrency    Currency             @default(USD) @map("display_currency")
   locale             String               @default("en-GH")
   isAdmin            Boolean              @default(false) @map("is_admin")
   adminRole          AdminRole?           @map("admin_role")
@@ -124,6 +124,9 @@ model User {
   sessionVersion     Int                  @default(0) @map("session_version")
   passwordChangedAt  DateTime?            @map("password_changed_at")
   mustChangePassword Boolean              @default(false) @map("must_change_password")
+  /// wrong passwords in a row; reset by a good sign-in. At the limit the account is locked for a while.
+  failedLoginCount   Int                  @default(0) @map("failed_login_count")
+  loginLockedUntil   DateTime?            @map("login_locked_until")
   createdAt          DateTime             @default(now()) @map("created_at")
   lastLoginAt        DateTime?            @map("last_login_at")
   carts              Cart[]
@@ -225,7 +228,7 @@ model Product {
   description    String           @default("")
   priceMinor     BigInt           @map("price_minor")
   compareAtMinor BigInt?          @map("compare_at_minor")
-  baseCurrency   Currency         @default(GHS) @map("base_currency")
+  baseCurrency   Currency         @default(USD) @map("base_currency")
   rating         Decimal          @default(0) @db.Decimal(2, 1)
   soldCount      Int              @default(0) @map("sold_count")
   freeShipping   Boolean          @default(false) @map("free_shipping")
@@ -327,8 +330,10 @@ model Address {
   name      String
   phone     String
   line1     String
+  line2     String? // apartment, suite or unit
   city      String
-  region    String
+  region    String // US state code (older rows may hold a free-text region)
+  postalCode String? @map("postal_code") // ZIP code; null on addresses saved before the US switch
   isDefault Boolean @default(false) @map("is_default")
   user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   orders    Order[]
@@ -346,7 +351,7 @@ model Order {
   shippingMinor   BigInt                 @map("shipping_minor")
   totalMinor      BigInt                 @map("total_minor")
   displayCurrency Currency               @map("display_currency")
-  fxRateScaled    BigInt                 @map("fx_rate_scaled") // frozen at placement; 1e8 for GHS
+  fxRateScaled    BigInt                 @map("fx_rate_scaled") // frozen at placement; 1e8 for USD (the base)
   displayTotalMinor BigInt?              @map("display_total_minor") // the total the customer was shown, in displayCurrency
   placedAt        DateTime               @default(now()) @map("placed_at")
   user            User                   @relation(fields: [userId], references: [id])
@@ -531,7 +536,7 @@ model PaymentAttempt {
   provider          PaymentProvider
   status            PaymentAttemptStatus   @default(CREATED)
   amountMinor       BigInt                 @map("amount_minor")
-  currency          String                 @default("GHS")
+  currency          String                 @default("USD")
   phone             String? // normalised Ghana MSISDN; masked in responses
   internalReference String                 @unique @map("internal_reference")
   providerReference String?                @map("provider_reference")
@@ -593,7 +598,7 @@ model FinancialLedgerEntry {
   attemptId   String?         @map("attempt_id")
   type        LedgerEntryType
   amountMinor BigInt          @map("amount_minor")
-  currency    String          @default("GHS")
+  currency    String          @default("USD")
   memo        String?
   createdBy   String?         @map("created_by")
   createdAt   DateTime        @default(now()) @map("created_at")
@@ -613,7 +618,7 @@ model FlashcoinPayment {
   network               String
   address               String
   amountAtomic          String         @map("amount_atomic") // exact smallest-unit decimal string
-  rateScaled            BigInt         @map("rate_scaled") // GHS per FLASH x 1e8
+  rateScaled            BigInt         @map("rate_scaled") // US dollars per FLASH x 1e8
   rateAt                DateTime       @map("rate_at")
   quoteExpiresAt        DateTime       @map("quote_expires_at")
   requiredConfirmations Int            @map("required_confirmations")
@@ -675,6 +680,7 @@ enum ProductSource {
 }
 
 enum SupplierKind {
+  DOMESTIC // a supplier in the United States
   GHANAIAN
   INTERNATIONAL
 }
@@ -908,7 +914,7 @@ model SupplierOffer {
   productVariantId  String              @map("product_variant_id")
   priority          Int                 @default(0)
   active            Boolean             @default(true)
-  shippingMinor     BigInt?             @map("shipping_minor") // GHS, only when a real quote exists
+  shippingMinor     BigInt?             @map("shipping_minor") // US cents, only when a real quote exists
   shipDaysMin       Int?                @map("ship_days_min")
   shipDaysMax       Int?                @map("ship_days_max")
   landedMinor       BigInt?             @map("landed_minor")
@@ -930,7 +936,7 @@ model SupplierPriceCalc {
   offerId     String        @map("offer_id")
   costMinor   BigInt        @map("cost_minor")
   currency    String
-  fxScaled    BigInt        @map("fx_scaled") // GHS per 1 unit of currency x 1e8
+  fxScaled    BigInt        @map("fx_scaled") // US dollars per 1 unit of currency x 1e8
   fxSource    String        @map("fx_source")
   fxAt        DateTime      @map("fx_at")
   landedMinor BigInt        @map("landed_minor")
@@ -946,7 +952,7 @@ model SupplierPriceCalc {
   @@map("supplier_price_calcs")
 }
 
-/// GHS per one unit of a supplier currency (USD, EUR, CNY...), with where and when it came from.
+/// US dollars per one unit of a supplier currency (EUR, GBP, CNY, GHS...), with where and when it came from.
 model SupplierFxRate {
   id         BigInt   @id @default(autoincrement())
   currency   String
@@ -1071,4 +1077,16 @@ model SourcingSetting {
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   @@map("sourcing_settings")
+}
+
+/// One row, written by migration 20261227000000_us_dollar_base: when and at what rate every stored amount was converted
+/// from Ghana cedis to US dollars. Copies of the rows before conversion are kept in the "ghs_backup" schema.
+model UsdConversion {
+  id            Int      @id @default(1)
+  rateScaled    BigInt   @map("rate_scaled") // US dollars per 1 GHS x 1e8
+  rateSource    String   @map("rate_source")
+  convertedAt   DateTime @default(now()) @map("converted_at")
+  rowsConverted Json     @default("{}") @map("rows_converted")
+
+  @@map("usd_conversion")
 }

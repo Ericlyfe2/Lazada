@@ -4,13 +4,13 @@ import { HorizontalRail, RailItem } from "./HorizontalRail";
 // Banners say where they lead and nothing more: no discount, price or delivery promise that the catalogue cannot back.
 const BANNERS = [
   { to: "/search?sort=newest", kicker: "JUST IN", title: "New arrivals", sub: "The latest products", bg: "linear-gradient(135deg,#ff2e7e,#ff8a3d)" },
-  { to: "/c/fashion", kicker: "STYLE", title: "Kente & Ankara", sub: "African fashion", bg: "linear-gradient(135deg,#7b2ff7,#f107a3)" },
+  { to: "/c/fashion", kicker: "STYLE", title: "New styles", sub: "Everyday fashion", bg: "linear-gradient(135deg,#7b2ff7,#f107a3)" },
   { to: "/c/groceries", kicker: "PANTRY", title: "Groceries", sub: "Everyday food", bg: "linear-gradient(135deg,#0fa968,#7ed957)" },
   { to: "/c/appliances", kicker: "HOME", title: "Appliances", sub: "For the kitchen and house", bg: "linear-gradient(135deg,#1e63ff,#2fd0ff)" },
-  { to: "/c/beauty", kicker: "GLOW UP", title: "Beauty picks", sub: "Shea, serums & scents", bg: "linear-gradient(135deg,#ff6fa5,#ffb36b)" },
+  { to: "/c/beauty", kicker: "GLOW UP", title: "Beauty picks", sub: "Serums, skincare & scents", bg: "linear-gradient(135deg,#ff6fa5,#ffb36b)" },
 ] as const;
 
-const PERKS = ["Pay on delivery", "Prices in cedis or US dollars"];
+const PERKS = ["Pay on delivery", "All prices in US dollars"];
 
 /** Colourful promo carousel plus a trust bar, as on the reference app. */
 export function PromoBanners() {

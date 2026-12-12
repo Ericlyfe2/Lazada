@@ -1,4 +1,5 @@
-import { normalizePhone } from "../phone.js";
+import { formatPhone, normalizePhone } from "../phone.js";
+import { normalizeState, normalizeZip } from "../address.js";
 import { z } from "zod";
 import { CURRENCY_CODES } from "../currency.js";
 
@@ -6,7 +7,7 @@ export const currencyCodeSchema = z.enum(CURRENCY_CODES);
 
 export const moneySchema = z.object({
   baseMinor: z.number().int(),
-  baseCurrency: z.literal("GHS"),
+  baseCurrency: z.literal("USD"),
   displayMinor: z.number().int(),
   displayCurrency: currencyCodeSchema,
   formatted: z.string(),
@@ -48,12 +49,12 @@ export type ProductsQuery = z.infer<typeof productsQuerySchema>;
 
 export const preferencesSchema = z.object({ displayCurrency: currencyCodeSchema });
 
-/** Phone is optional on a profile; when present it starts with + or 0 (see normalizePhone). */
+/** Phone is optional on a profile; when present it is a US number or starts with + and a country code (see normalizePhone). */
 export const phoneSchema = z
   .string()
   .trim()
   .max(30)
-  .refine((v) => normalizePhone(v).ok, "Start your number with + or 0, for example 0241234567.");
+  .refine((v) => normalizePhone(v).ok, "Enter a 10-digit US phone number, for example (555) 234-5678.");
 
 export const profileSchema = z.object({
   firstName: z.string().trim().min(1, "First name is required").max(60),
@@ -81,10 +82,37 @@ export const cartPatchSchema = z
 
 export const addressInputSchema = z.object({
   name: z.string().trim().min(1, "Enter the name of the person receiving the order").max(100),
-  phone: phoneSchema,
+  /** Saved the same way however it was typed: "(555) 234-5678" for a US number, "+" and the digits for any other. */
+  phone: phoneSchema.transform((v) => {
+    const r = normalizePhone(v);
+    return r.ok ? formatPhone(r.key) : v;
+  }),
   line1: z.string().trim().min(1, "Enter a street address").max(200),
+  /** Apartment, suite or unit. */
+  line2: z.string().trim().max(100).optional(),
   city: z.string().trim().min(1, "Enter a city").max(100),
-  region: z.string().trim().min(1, "Enter a region").max(100),
+  /** The state: "TX" or "Texas" in, "TX" out. */
+  region: z
+    .string()
+    .trim()
+    .min(1, "Choose a state")
+    .max(100)
+    .transform((v, ctx) => {
+      const code = normalizeState(v);
+      if (!code) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Choose a US state" });
+      return code ?? v;
+    }),
+  /** ZIP code: 12345 or 12345-6789. */
+  postalCode: z
+    .string()
+    .trim()
+    .min(1, "Enter a ZIP code")
+    .max(20)
+    .transform((v, ctx) => {
+      const zip = normalizeZip(v);
+      if (!zip) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Enter a ZIP code like 78701 or 78701-1234" });
+      return zip ?? v;
+    }),
 });
 export const orderCreateSchema = z.object({
   address: addressInputSchema,

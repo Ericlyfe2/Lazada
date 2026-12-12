@@ -34,10 +34,11 @@ const schema = z.object({
   // Optional: without it rates are only those set in the admin screen or the seed.
   FX_PROVIDER_URL: z.string().url().optional(),
   FX_PROVIDER_KEY: z.string().default(""),
-  BASE_CURRENCY: z.literal("GHS").default("GHS"),
+  // The stored currency is US dollars, fixed in code. An old BASE_CURRENCY=GHS in a host's settings is ignored, not an error.
+  BASE_CURRENCY: z.string().optional().transform(() => "USD" as const),
   SUPPORTED_CURRENCIES: z
     .string()
-    .default("GHS,USD,GBP")
+    .default("USD")
     .transform((s) => s.split(",").map((x) => x.trim()))
     .pipe(z.array(z.enum(CURRENCY_CODES)).min(1)),
   // Product photo uploads (Neon Object Storage). The S3_ names are for hosts that reserve the AWS_ ones.

@@ -400,7 +400,7 @@ describe("delivery on the storefront", () => {
     const token = await signUp(`${tag}-buyer@lazaada.test`);
     const me = await request(app).get("/api/v1/me").set("Authorization", `Bearer ${token}`).expect(200);
     made.users.push(me.body.id);
-    const addr = await prisma.address.create({ data: { userId: me.body.id, name: "Ama", phone: "0240000000", line1: "1 Test St", city: "Accra", region: "Greater Accra" } });
+    const addr = await prisma.address.create({ data: { userId: me.body.id, name: "Ama", phone: "(555) 234-5678", line1: "1 Test St", city: "Austin", region: "TX", postalCode: "78701" } });
     const { productId } = await liveProduct("dl3", {});
     const product = await prisma.product.findUniqueOrThrow({ where: { id: productId }, include: { variants: true } });
     const order = await prisma.order.create({

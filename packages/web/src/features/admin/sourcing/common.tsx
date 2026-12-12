@@ -2,15 +2,15 @@ import { useState, type ReactNode } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../../../lib/api";
 
-/** Money arrives as strings of minor units (pesewas, cents). Never as floats. */
-export function money(minor: string | number | null | undefined, currency = "GHS"): string {
+/** Money arrives as strings of minor units (cents). Never as floats. */
+export function money(minor: string | number | null | undefined, currency = "USD"): string {
   if (minor === null || minor === undefined || minor === "") return "—";
   const neg = String(minor).startsWith("-");
   const digits = String(minor).replace("-", "").padStart(3, "0");
   const whole = digits.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return `${neg ? "-" : ""}${currency === "GHS" ? "GH₵" : `${currency} `}${whole}.${digits.slice(-2)}`;
+  return `${neg ? "-" : ""}${currency === "USD" ? "$" : `${currency} `}${whole}.${digits.slice(-2)}`;
 }
-/** GHS per unit, scaled 1e8, as a plain decimal. */
+/** US dollars per unit, scaled 1e8, as a plain decimal. */
 export function rateText(scaled: string | null | undefined): string {
   if (!scaled) return "—";
   const s = scaled.padStart(9, "0");

@@ -33,7 +33,7 @@ homeRouter.get("/home", async (req, res) => {
 
   const payload: HomePayload = {
     serverNow: new Date(now).toISOString(),
-    trending: ["sketchbook b5", "kente cloth", "phone case", "shea butter", "sneakers"],
+    trending: ["sketchbook", "phone case", "wireless earbuds", "backpack", "sneakers"],
     categories: await topCategories(),
     promos: { products: cards.slice(0, 2), voucher: toMoney(5000n, ctx) },
     flashSale: { endsAt: endsAt.toISOString(), items: cards.slice(2, 5) },
@@ -73,7 +73,7 @@ homeRouter.get("/mall", async (req, res) => {
   const payload: MallPayload = {
     brands: brands.map(toSeller),
     banners,
-    trustBar: ["Pay on delivery", "Prices in cedis or US dollars"],
+    trustBar: ["Pay on delivery", "All prices in US dollars"],
     trends: [
       { title: "Easy Cooking", hashtags: ["#KitchenEssentials", "#CookEveryDay"], items: kitchen },
       { title: "Stylish Carry", hashtags: ["#BagsOfTheSeason", "#DailyFashion"], items: bags },

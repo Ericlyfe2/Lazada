@@ -1,8 +1,9 @@
+import { BASE_CURRENCY } from "@lazaada/shared";
 import { ceilDiv } from "./money.js";
 
 /**
- * The GHS pricing engine. Everything is integer arithmetic in pesewas (1/100 GHS); the exchange rate is an integer
- * scaled by 1e8 (GHS per one unit of the supplier currency). Rounding always goes UP, so a rounded price never
+ * The pricing engine. Everything is integer arithmetic in US cents (1/100 dollar); the exchange rate is an integer
+ * scaled by 1e8 (US dollars per one unit of the supplier currency). Rounding always goes UP, so a rounded price never
  * pushes the margin below what the rule asked for. Markup (a percentage of landed cost) and gross margin (profit as
  * a percentage of the selling price) are different numbers and are kept apart: `markupBps` raises the price,
  * `minMarginBps` is a floor checked against the final price.
@@ -12,14 +13,14 @@ export interface PricingRule {
   fixedMarkupMinor: number;
   minProfitMinor: number;
   minMarginBps: number;
-  /** Default international shipping per unit in pesewas, used only when no real quote exists. */
+  /** Default shipping per unit in US cents, used only when no real quote exists. */
   defaultShippingMinor: number;
   /** Customs and import charges as a share of (cost + shipping). An estimate, labelled as one. */
   customsBps: number;
   /** Payment or handling costs as a share of landed cost before fees. */
   otherFeeBps: number;
   fixedFeeMinor: number;
-  /** Round the retail price UP to a multiple of this many pesewas (100 = whole cedi). 0/1 = no rounding. */
+  /** Round the retail price UP to a multiple of this many cents (100 = whole dollar, 5 = nickel). 0/1 = no rounding. */
   roundToMinor: number;
   minRetailMinor: number | null;
   maxRetailMinor: number | null;
@@ -30,13 +31,13 @@ export interface PricingRule {
 export const DEFAULT_RULE: PricingRule = {
   markupBps: 3000,
   fixedMarkupMinor: 0,
-  minProfitMinor: 500,
+  minProfitMinor: 100,
   minMarginBps: 1500,
   defaultShippingMinor: 0,
   customsBps: 0,
   otherFeeBps: 0,
   fixedFeeMinor: 0,
-  roundToMinor: 100,
+  roundToMinor: 1,
   minRetailMinor: null,
   maxRetailMinor: null,
   maxFxAgeHours: 48,
@@ -47,16 +48,16 @@ export type PriceOutcome = "OK" | "BELOW_MARGIN" | "NO_FX" | "STALE_FX" | "INVAL
 export interface PriceInput {
   costMinor: bigint; // in the supplier currency, 1/100
   currency: string;
-  /** GHS per 1 unit of `currency` x 1e8. Must be 1e8 for GHS itself. */
+  /** US dollars per 1 unit of `currency` x 1e8. Must be 1e8 for USD itself. */
   fxScaled: bigint | null;
   fxAt: Date | null;
-  shippingMinor?: bigint | null; // real quoted GHS shipping per unit, when known
+  shippingMinor?: bigint | null; // real quoted shipping per unit, in US cents, when known
   now: Date;
 }
 
 export interface PriceResult {
   outcome: PriceOutcome;
-  costGhsMinor: bigint;
+  costBaseMinor: bigint;
   shippingMinor: bigint;
   shippingIsEstimate: boolean;
   customsMinor: bigint;
@@ -77,24 +78,24 @@ const B = (n: number): bigint => BigInt(Math.trunc(n));
 
 export function priceOffer(input: PriceInput, rule: PricingRule): PriceResult {
   const empty: PriceResult = {
-    outcome: "INVALID", costGhsMinor: 0n, shippingMinor: 0n, shippingIsEstimate: false, customsMinor: 0n, feesMinor: 0n, landedMinor: 0n,
+    outcome: "INVALID", costBaseMinor: 0n, shippingMinor: 0n, shippingIsEstimate: false, customsMinor: 0n, feesMinor: 0n, landedMinor: 0n,
     retailMinor: null, profitMinor: null, marginBps: null, markupBps: null, fxScaled: input.fxScaled, fxAt: input.fxAt,
   };
   if (input.costMinor <= 0n) return empty;
 
   let fx: bigint;
-  if (input.currency === "GHS") fx = RATE;
+  if (input.currency === BASE_CURRENCY) fx = RATE;
   else {
     if (input.fxScaled === null || input.fxAt === null || input.fxScaled <= 0n) return { ...empty, outcome: "NO_FX" };
     if (input.now.getTime() - input.fxAt.getTime() > rule.maxFxAgeHours * 3_600_000) return { ...empty, outcome: "STALE_FX" };
     fx = input.fxScaled;
   }
 
-  const costGhs = ceilDiv(input.costMinor * fx, RATE);
+  const costBase = ceilDiv(input.costMinor * fx, RATE);
   const quoted = input.shippingMinor ?? null;
   const shipping = quoted !== null ? quoted : B(rule.defaultShippingMinor);
-  const customs = ceilDiv((costGhs + shipping) * B(rule.customsBps), 10_000n);
-  const base = costGhs + shipping + customs + B(rule.fixedFeeMinor);
+  const customs = ceilDiv((costBase + shipping) * B(rule.customsBps), 10_000n);
+  const base = costBase + shipping + customs + B(rule.fixedFeeMinor);
   const fees = ceilDiv(base * B(rule.otherFeeBps), 10_000n);
   const landed = base + fees;
 
@@ -122,7 +123,7 @@ export function priceOffer(input: PriceInput, rule: PricingRule): PriceResult {
   void capped;
   return {
     outcome: below ? "BELOW_MARGIN" : "OK",
-    costGhsMinor: costGhs,
+    costBaseMinor: costBase,
     shippingMinor: shipping,
     shippingIsEstimate: quoted === null,
     customsMinor: customs,
@@ -133,7 +134,7 @@ export function priceOffer(input: PriceInput, rule: PricingRule): PriceResult {
     marginBps,
     markupBps,
     fxScaled: fx,
-    fxAt: input.currency === "GHS" ? input.now : input.fxAt,
+    fxAt: input.currency === BASE_CURRENCY ? input.now : input.fxAt,
   };
 }
 

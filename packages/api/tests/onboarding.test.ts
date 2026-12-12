@@ -14,7 +14,7 @@ let applicant: ReturnType<typeof as>;
 let shopId = "";
 let categoryId = "";
 const made: string[] = [];
-const application = { name: `On ${stamp}`, city: "Accra", contactName: "Ama Mensah", phone: "0240000000", description: "Handmade bags" };
+const application = { name: `On ${stamp}`, city: "Accra", contactName: "Ama Mensah", phone: "(555) 234-5678", description: "Handmade bags" };
 
 beforeAll(async () => {
   const [a, b, c] = (await Promise.all(emails.map(signUp))).map(as) as [typeof admin, typeof admin, typeof admin];
@@ -44,14 +44,14 @@ describe("shop onboarding", () => {
     shopId = (await applicant("post", "/seller/apply").send({ ...application, returnPolicy: "7 days" }).expect(201)).body.shop.id;
     made.push(shopId);
     const row = (await admin("get", "/admin/sellers").expect(200)).body.items.find((s: { id: string }) => s.id === shopId);
-    expect(row).toMatchObject({ contactName: "Ama Mensah", phone: "0240000000", description: "Handmade bags", returnPolicy: "7 days", ownerEmail: emails[1] });
+    expect(row).toMatchObject({ contactName: "Ama Mensah", phone: "(555) 234-5678", description: "Handmade bags", returnPolicy: "7 days", ownerEmail: emails[1] });
   });
 
   it("is rejected only with a reason, which the applicant sees and can answer by applying again", async () => {
     await setStatus("REJECTED").expect(400);
     await setStatus("REJECTED", "Phone does not answer").expect(200);
     expect(await myShop()).toMatchObject({ status: "REJECTED", statusReason: "Phone does not answer" });
-    await applicant("post", "/seller/apply").send({ ...application, phone: "0201111111" }).expect(201);
+    await applicant("post", "/seller/apply").send({ ...application, phone: "(555) 987-6543" }).expect(201);
     expect(await myShop()).toMatchObject({ id: shopId, status: "PENDING", statusReason: null });
   });
 

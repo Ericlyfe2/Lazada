@@ -28,7 +28,7 @@ async function overviewMoney(): Promise<NonNullable<AdminOverview["money"]>> {
   const { totals: t } = await finance();
   return {
     collected: t.collected, verified: t.collectedVerified, commission: t.commissionEarned,
-    sales: dec(decimalToMinor(t.commissionEarned, "GHS") + decimalToMinor(t.sellerShare, "GHS")),
+    sales: dec(decimalToMinor(t.commissionEarned, "USD") + decimalToMinor(t.sellerShare, "USD")),
     owedToShops: t.outstanding, toRefund: t.toRefund, refunded: t.refunded,
   };
 }

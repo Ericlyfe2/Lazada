@@ -47,6 +47,11 @@ export interface ProviderConfig<T> {
 
 export interface PaymentConfig {
   live: boolean;
+  /**
+   * MTN MoMo and Telecel Cash only move Ghana cedis, but this shop stores and charges US dollars. They stay off unless an
+   * operator running a cedi shop sets ALLOW_GHS_WALLETS=true; a dollar amount is never sent to a cedi wallet.
+   */
+  ghsWallets: boolean;
   attemptTtlMinutes: number;
   mtn: ProviderConfig<MtnConfig>;
   telecel: ProviderConfig<TelecelConfig>;
@@ -102,6 +107,7 @@ export function paymentConfig(): PaymentConfig {
   const ttl = Number(process.env["PAYMENT_ATTEMPT_TTL_MINUTES"] ?? "15");
   return {
     live: truthy(process.env["PAYMENTS_LIVE"]),
+    ghsWallets: truthy(process.env["ALLOW_GHS_WALLETS"]),
     attemptTtlMinutes: Number.isFinite(ttl) && ttl >= 1 && ttl <= 120 ? Math.floor(ttl) : 15,
     mtn,
     telecel,

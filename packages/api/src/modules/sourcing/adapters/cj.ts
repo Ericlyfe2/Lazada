@@ -1,3 +1,4 @@
+import { stateName } from "@lazaada/shared";
 import { AppError } from "../../../lib/errors.js";
 import { decimalToMinor } from "../money.js";
 import { safeFetch } from "../ssrf.js";
@@ -139,11 +140,11 @@ export function createCjAdapter(): SupplierAdapter {
     async placeOrder(ctx, input: PlaceOrderInput): Promise<PlacedOrder> {
       const first = input.lines[0];
       if (!first) throw new AppError(400, "NO_LINES", "Nothing to order");
-      const quote = await this.quoteShipping?.(ctx, first.variantExternalId, first.qty, "GH");
-      if (!quote?.carrier) throw new AppError(422, "NO_SHIPPING_TO_GHANA", "CJdropshipping returned no shipping method to Ghana for this item");
+      const quote = await this.quoteShipping?.(ctx, first.variantExternalId, first.qty, "US");
+      if (!quote?.carrier) throw new AppError(422, "NO_SHIPPING_TO_US", "CJdropshipping returned no shipping method to the United States for this item");
       const data = await call<{ orderId?: string; orderStatus?: string }>(ctx, "POST", "/shopping/order/createOrderV2", {
-        orderNumber: input.orderRef, shippingCountryCode: "GH", shippingCountry: "Ghana", shippingProvince: input.ship.region, shippingCity: input.ship.city,
-        shippingCustomerName: input.ship.name, shippingAddress: input.ship.line1, shippingPhone: input.ship.phone, logisticName: quote.carrier,
+        orderNumber: input.orderRef, shippingCountryCode: "US", shippingCountry: "United States", shippingProvince: stateName(input.ship.region), shippingCity: input.ship.city, shippingZip: input.ship.postalCode ?? "",
+        shippingCustomerName: input.ship.name, shippingAddress: [input.ship.line1, input.ship.line2].filter(Boolean).join(", "), shippingPhone: input.ship.phone, logisticName: quote.carrier,
         fromCountryCode: String(ctx.supplier.settings["fromCountry"] ?? "CN"), payType: 3, products: input.lines.map((l) => ({ vid: l.variantExternalId, quantity: l.qty })),
       });
       if (!data?.orderId) throw new AppError(502, "SUPPLIER_BAD_RESPONSE", "CJdropshipping did not return an order id");

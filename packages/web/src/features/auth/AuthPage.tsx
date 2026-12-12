@@ -193,11 +193,11 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
               type="tel"
               inputMode="tel"
               autoComplete="tel"
-              placeholder="0241234567 or +233241234567"
+              placeholder="(555) 234-5678"
               value={form.phone}
               onChange={(e) => update("phone")(e.target.value)}
               error={errors.phone}
-              hint="Start with + or 0. You can sign in with it."
+              hint="A US number, area code first. You can sign in with it."
             />
             <TextField
               label="Email (optional)"

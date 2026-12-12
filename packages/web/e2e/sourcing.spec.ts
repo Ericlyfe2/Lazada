@@ -95,11 +95,11 @@ test("suppliers: connection details are shown, credentials save but are never sh
   await expect(card).toBeVisible();
   await expect(card.getByText("Verified")).toBeVisible();
   await card.getByRole("button", { name: "Details and controls" }).click();
-  // the new Ghanaian wholesaler is registered unverified and the controls say so
-  const kumasi = page.getByRole("listitem").filter({ hasText: `${tag} Kumasi Wholesale` });
-  await expect(kumasi.getByText("Unverified")).toBeVisible();
-  await kumasi.getByRole("button", { name: "Details and controls" }).click();
-  await expect(kumasi.getByRole("checkbox", { name: "Publish new products automatically" })).toBeDisabled();
+  // the new US wholesaler is registered unverified and the controls say so
+  const austin = page.getByRole("listitem").filter({ hasText: `${tag} Austin Wholesale` });
+  await expect(austin.getByText("Unverified")).toBeVisible();
+  await austin.getByRole("button", { name: "Details and controls" }).click();
+  await expect(austin.getByRole("checkbox", { name: "Publish new products automatically" })).toBeDisabled();
   await expect(page.getByLabel("Api key")).toHaveCount(0); // a manual supplier has no API credential
 });
 
@@ -108,7 +108,7 @@ test("registering a supplier works and it starts unverified", async ({ page }) =
   await page.goto("/admin/sourcing/suppliers");
   await page.getByRole("button", { name: "Register a supplier" }).click();
   await page.getByLabel("Supplier name").fill(`${tag} Brand New`);
-  await page.getByLabel("Country").fill("GH");
+  await page.getByLabel("Country").fill("US");
   await page.getByLabel("How do we get their products?").selectOption("CJ_DROPSHIPPING");
   await page.getByRole("button", { name: "Register supplier" }).click();
   await expect(page.getByText(/registered\. It is unverified/)).toBeVisible();
@@ -140,7 +140,7 @@ test("catalogue: filter, open a product, see cost, shop price and price history;
   const live = page.getByRole("row").filter({ hasText: `${tag} Live Lantern` }).first();
   await live.getByRole("button", { name: "Open" }).click();
   await expect(page.getByText("Price history")).toBeVisible();
-  await expect(page.getByText(/Delivery to Ghana is not confirmed/)).toBeVisible();
+  await expect(page.getByText(/Delivery to the US is not confirmed/)).toBeVisible();
   // a held price change is visible and can be approved
   await page.goto("/admin/sourcing/catalogue?status=PRICE_REVIEW");
   await expect(page.getByRole("row").filter({ hasText: `${tag} Frostline Steel Flask` })).toBeVisible();
@@ -165,7 +165,7 @@ test("mapping and duplicates: an unmapped category is matched; a barcode duplica
   await expect(page.getByText("Matched Mystery > Odd things.")).toBeVisible();
   await page.getByRole("tab", { name: "Duplicate review" }).click();
   await expect(page.getByText("Certain match").first()).toBeVisible();
-  await expect(page.getByText(`${tag} Live Lantern (Kumasi)`)).toBeVisible();
+  await expect(page.getByText(`${tag} Live Lantern (Austin)`)).toBeVisible();
   await page.getByRole("button", { name: "Merge as another supplier" }).first().click();
   await expect(page.getByText(/Merged: it is now another supply option/)).toBeVisible();
 });
@@ -175,11 +175,11 @@ test("pricing: the simulator matches the worked example and a missing rate is ex
   await page.goto("/admin/sourcing/pricing");
   await expect(page.getByRole("table", { name: "Supplier currency exchange rates" })).toBeVisible();
   await page.getByLabel("Supplier cost").fill("100");
-  await page.getByLabel("Shipping in GH₵ (optional)").fill("20");
+  await page.getByLabel("Shipping in USD (optional)").fill("20");
   await page.getByRole("button", { name: "Calculate" }).click();
   await expect(page.getByText("Landed cost:")).toBeVisible();
-  await expect(page.getByText("GH₵120.00").first()).toBeVisible();
-  await page.getByLabel("New USD rate").fill("0.5");
+  await expect(page.getByText("$120.00").first()).toBeVisible();
+  await page.getByLabel("New EUR rate").fill("0.2");
   await page.getByRole("button", { name: "Save" }).first().click();
   await expect(page.getByText(/That rate looks wrong/)).toBeVisible();
 });

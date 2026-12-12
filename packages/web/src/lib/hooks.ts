@@ -53,8 +53,8 @@ export function useInfiniteSentinel(onVisible: () => void, enabled: boolean) {
   return ref;
 }
 
-/** Splits cedi input like "45.50" into pesewas as a digit string, without floats. Returns undefined if invalid. */
-export function cedisToPesewas(input: string): string | undefined {
+/** Splits dollar input like "45.50" into cents as a digit string, without floats. Returns undefined if invalid. */
+export function dollarsToCents(input: string): string | undefined {
   const m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(input.trim());
   if (!m) return undefined;
   return String(BigInt(m[1] ?? "0") * 100n + BigInt((m[2] ?? "").padEnd(2, "0") || "0"));
