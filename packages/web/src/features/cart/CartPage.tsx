@@ -60,7 +60,7 @@ export function CartPage() {
 
   return (
     <div className="pb-32 lg:mx-auto lg:max-w-4xl">
-      <header className="sticky top-0 z-30 flex items-center justify-between overflow-hidden px-3 py-3 md:top-14" style={{ background: "var(--brand-pink-grad)" }}>
+      <header className="sticky top-[var(--page-top)] z-30 flex items-center justify-between overflow-hidden px-3 py-3" style={{ background: "var(--brand-pink-grad)" }}>
         <HeroFx />
         <h1 className="t-display relative">Cart {d ? `(${d.itemCount})` : ""}</h1>
       </header>

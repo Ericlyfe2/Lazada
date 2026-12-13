@@ -1,6 +1,7 @@
-import { NavLink, Outlet, ScrollRestoration, useLocation } from "react-router";
+import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from "react-router";
 import { ScrollReveal } from "../components/ui/ScrollReveal";
 import { Icon, type IconName } from "../components/ui/Icon";
+import { PageNav, SiteFooter, ToTop } from "../components/ui/PageNav";
 import { useCart } from "../lib/hooks";
 
 const TABS: { to: string; label: string; icon: IconName }[] = [
@@ -14,15 +15,26 @@ const TABS: { to: string; label: string; icon: IconName }[] = [
 export function AppShell() {
   const cart = useCart();
   const count = cart.data?.itemCount ?? 0;
+  const { pathname } = useLocation();
   // the staff screens are wide tables, so on a laptop they get more room than the shop pages
-  const staff = useLocation().pathname.startsWith("/admin");
+  const staff = pathname.startsWith("/admin");
+  // Home has its own header; the staff screens have their own navigation (AdminLayout)
+  const pageNav = !staff && pathname !== "/";
+  const signingIn = /^\/(login|register|forgot-password|reset-password|verify-email|auth\/)/.test(pathname);
+  // only where the page has an end: the others keep loading products, so a footer there is never reached
+  const endless = /^\/($|mall|account|cart|orders$|wishlist|search|c\/)/.test(pathname);
+  const footer = !staff && !signingIn && !endless && pathname !== "/checkout";
   return (
-    <div className={`mx-auto flex min-h-screen w-full max-w-[430px] flex-col bg-surface-alt md:max-w-6xl ${staff ? "lg:max-w-[1360px] 2xl:max-w-[1640px]" : "lg:max-w-7xl"}`}>
+    // --page-top is the height already stuck to the top of the window, so a page's own sticky header sits under it
+    <div className={`mx-auto flex min-h-screen w-full max-w-[430px] flex-col bg-surface-alt md:max-w-6xl ${staff ? "lg:max-w-[1360px] 2xl:max-w-[1640px]" : "lg:max-w-7xl"} ${pageNav ? "[--page-top:2.75rem] md:[--page-top:6.25rem]" : "[--page-top:0px] md:[--page-top:3.5rem]"}`}>
       <nav
         aria-label="Main"
-        className="fixed bottom-0 left-1/2 z-40 flex h-14 w-full max-w-[430px] -translate-x-1/2 border-t border-hairline bg-surface md:sticky md:top-0 md:left-auto md:order-first md:max-w-none md:translate-x-0 md:border-b md:border-t-0"
+        className={`${staff ? "max-md:hidden " : ""}fixed bottom-0 left-1/2 z-40 flex h-14 w-full max-w-[430px] -translate-x-1/2 border-t border-hairline bg-surface md:sticky md:top-0 md:left-auto md:order-first md:max-w-none md:translate-x-0 md:border-b md:border-t-0`}
       >
-        <span className="hidden items-center px-4 t-title font-bold text-pink md:flex">Lazaada</span>
+        <Link to="/" aria-label="Lazaada home" className="hidden items-center gap-2 px-4 t-title font-bold text-pink md:flex">
+          <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-lg bg-pink text-white">L</span>
+          Lazaada
+        </Link>
         <ul className="flex flex-1 md:justify-end">
           {TABS.map((t) => (
             <li key={t.to} className="flex-1 md:flex-none">
@@ -49,8 +61,11 @@ export function AppShell() {
           ))}
         </ul>
       </nav>
-      <main className="flex-1 pb-14 md:pb-0">
+      <main className={`flex-1 ${staff ? "md:pb-0" : "pb-14 md:pb-0"}`}>
+        {pageNav ? <PageNav /> : null}
         <Outlet />
+        {footer ? <SiteFooter lift={pathname.startsWith("/p/")} /> : null}
+        {staff ? null : <ToTop />}
       </main>
       <ScrollRestoration />
       <ScrollReveal />

@@ -35,7 +35,7 @@ export function OrdersPage() {
 
   return (
     <div>
-      <header className="sticky top-0 z-30 overflow-hidden md:top-14" style={{ background: "var(--brand-pink-grad)" }}>
+      <header className="sticky top-[var(--page-top)] z-30 overflow-hidden" style={{ background: "var(--brand-pink-grad)" }}>
         <HeroFx />
         <h1 className="t-display relative px-3 py-3">My Orders</h1>
         <div role="tablist" aria-label="Order status" className="no-scrollbar relative flex gap-5 overflow-x-auto px-3">

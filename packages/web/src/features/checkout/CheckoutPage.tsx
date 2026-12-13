@@ -517,7 +517,7 @@ export function CheckoutPage() {
   // ---- checkout form ----------------------------------------------------------
   return (
     <form onSubmit={submit} className="pb-28 lg:mx-auto lg:max-w-3xl" data-testid="checkout-form" noValidate>
-      <header className="sticky top-0 z-30 flex items-center justify-between overflow-hidden px-3 py-3 md:top-14" style={{ background: "var(--brand-pink-grad)" }}>
+      <header className="sticky top-[var(--page-top)] z-30 flex items-center justify-between overflow-hidden px-3 py-3" style={{ background: "var(--brand-pink-grad)" }}>
         <HeroFx />
         <h1 className="t-display relative">Checkout</h1>
       </header>

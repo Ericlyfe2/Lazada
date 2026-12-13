@@ -31,7 +31,7 @@ export function MallPage() {
 
   return (
     <div>
-      <header className="sticky top-0 z-30 overflow-hidden md:top-14" style={{ background: "var(--brand-pink-grad)" }}>
+      <header className="sticky top-[var(--page-top)] z-30 overflow-hidden" style={{ background: "var(--brand-pink-grad)" }}>
         <HeroFx />
         <div className="relative mx-auto flex max-w-5xl items-center gap-2 px-3 py-2 lg:gap-4 lg:py-3">
           <Link to="/mall" className="flex items-center gap-1 font-extrabold text-mall" aria-label="Lazaada Mall home">
@@ -100,7 +100,7 @@ export function MallPage() {
             </div>
           </Section>
 
-          <div role="tablist" aria-label="Mall sections" className="no-scrollbar sticky top-[89px] z-20 flex gap-5 overflow-x-auto bg-surface px-3 md:top-[145px] lg:gap-8 lg:px-4">
+          <div role="tablist" aria-label="Mall sections" className="no-scrollbar sticky top-[calc(var(--page-top)+89px)] z-20 flex gap-5 overflow-x-auto bg-surface px-3 lg:gap-8 lg:px-4">
             {d.tabs.map((t) => (
               <button
                 key={t.key}

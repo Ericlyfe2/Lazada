@@ -1602,3 +1602,9 @@ remain admin-recorded, not provider-triggered, with no separate reason field.
 - **Tests:** new `tests/stripePayments.test.ts` (29: signature helpers, what checkout offers, card flow, replay, forged/stale/unsigned webhooks, amount and currency mismatch, crypto on/off, cancel race, switching pages, Stripe down, key never shown, retry after failed verification, admin view) against a fake Stripe; new `scripts/fake-stripe.mjs` + `e2e/stripeCheckout.spec.ts` (4 browser flows: card, crypto, back-out/resume/cancel/retry, pay later from My orders); Playwright now starts the fake Stripe on :9997 and gives its API `PAYMENTS_LIVE` + test keys. Whole suites: API 553, shared 52, web 5, Playwright 72, tsc and lint clean.
 - **Not verified:** a real Stripe account (no keys were available; only the fake and Stripe's documented API shape), real Apple/Google Pay, a real stablecoin transfer, Stripe's exact event timing for crypto. Do a test-mode order with `sk_test_` keys and `stripe listen`/a real webhook endpoint before going live.
 
+## 2026-12-13 — Navigation buttons on every page (shop and admin)
+
+- Shop pages (all but Home): a sticky bar (`components/ui/PageNav.tsx`) with Back, breadcrumb and shortcuts (Home, Search; Orders, Wishlist, Cart on laptop). `lib/useBack.ts` falls back to a parent page when there is no history inside the app. Page headers stick below it through the `--page-top` CSS variable set in `AppShell`.
+- Footer jump buttons only on pages that end (the product feeds are endless). A floating "Back to top" appears after one screen of scrolling.
+- Admin (`features/admin/AdminLayout.tsx`): Back, "View shop", buttons for the other sections of the same group, previous/next section, icons in the menu, and a bottom bar on phones (replaces the shop tab bar there).
+- Checked at 375px and 1280px in the preview on the scratch DB `lazaada_work`; Playwright 72 passed.

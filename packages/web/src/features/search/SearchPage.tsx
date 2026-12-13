@@ -53,10 +53,9 @@ export function SearchPage() {
 
   return (
     <div>
-      <header className="sticky top-0 z-30 overflow-hidden md:top-14" style={{ background: "var(--brand-pink-grad)" }}>
+      <header className="sticky top-[var(--page-top)] z-30 overflow-hidden" style={{ background: "var(--brand-pink-grad)" }}>
         <HeroFx />
         <form onSubmit={submit} role="search" className="relative flex items-center gap-2 px-3 pb-2 pt-3">
-          <button type="button" aria-label="Back" onClick={() => void navigate(-1)}><Icon name="chevron" className="rotate-180" /></button>
           <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search products" placeholder="Search Lazaada" className="min-w-0 flex-1 rounded-pill border border-hairline bg-surface-alt px-3 py-1.5 outline-none" />
           <button type="submit" className="rounded-pill bg-pink px-3 py-1.5 font-semibold text-white">Search</button>
         </form>

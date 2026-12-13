@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 export type IconName =
   | "home" | "mall" | "chat" | "cart" | "user" | "search" | "camera" | "heart" | "star" | "coin" | "ticket"
   | "wallet" | "box" | "truck" | "review" | "return" | "gear" | "chevron" | "plus" | "minus" | "check" | "close"
-  | "menu" | "pay" | "gift";
+  | "menu" | "pay" | "gift" | "back" | "next" | "up" | "store" | "grid" | "chart" | "activity" | "users" | "tag" | "layers" | "globe" | "link" | "list" | "refresh";
 
 const P: Record<IconName, ReactElement> = {
   home: <path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10" />,
@@ -31,6 +31,20 @@ const P: Record<IconName, ReactElement> = {
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   pay: <path d="M3 6h18v12H3V6zM3 10h18M7 15h4" />,
   gift: <path d="M4 10h16v10H4V10zM3 7h18v3H3V7zM12 7v13M12 7c-3 0-4-4-1-4 2 0 1 4 1 4zm0 0c3 0 4-4 1-4-2 0-1 4-1 4z" />,
+  back: <path d="M20 12H5M11 6l-6 6 6 6" />,
+  next: <path d="M4 12h15M13 6l6 6-6 6" />,
+  up: <path d="M12 20V5M6 11l6-6 6 6" />,
+  store: <path d="M4 9l1-5h14l1 5M4 9a2.6 2.6 0 005.3 0 2.7 2.7 0 005.4 0 2.6 2.6 0 005.3 0M5 11v9h14v-9M10 20v-5h4v5" />,
+  grid: <path d="M4 4h7v7H4V4zM13 4h7v7h-7V4zM4 13h7v7H4v-7zM13 13h7v7h-7v-7z" />,
+  chart: <path d="M4 20h16M7 20v-7M12 20V6M17 20v-11" />,
+  activity: <path d="M3 12h4l3-7 4 14 3-7h4" />,
+  users: <path d="M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM3 20c0-3.6 2.7-5.5 6-5.5s6 1.9 6 5.5M16 4.3a3.5 3.5 0 010 6.4M18 14.8c1.9.7 3 2.4 3 5.2" />,
+  tag: <path d="M3 12V4h8l10 10-8 8L3 12zM7.5 8.5h.01" />,
+  layers: <path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5" />,
+  globe: <path d="M12 21a9 9 0 100-18 9 9 0 000 18zM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z" />,
+  link: <path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1" />,
+  list: <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />,
+  refresh: <path d="M20 11a8 8 0 00-14.5-4L4 9M4 4v5h5M4 13a8 8 0 0014.5 4l1.5-2M20 20v-5h-5" />,
 };
 
 export function Icon({ name, size = 24, filled = false, className }: { name: IconName; size?: number; filled?: boolean; className?: string }) {

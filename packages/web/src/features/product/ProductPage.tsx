@@ -84,7 +84,7 @@ export function ProductPage() {
   return (
     <div className="pb-16">
       <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6 lg:p-6">
-      <div className="relative bg-surface lg:sticky lg:top-20 lg:col-start-1 lg:row-span-8 lg:row-start-1 lg:overflow-hidden lg:rounded-card">
+      <div className="relative bg-surface lg:sticky lg:top-[calc(var(--page-top)+0.5rem)] lg:col-start-1 lg:row-span-8 lg:row-start-1 lg:overflow-hidden lg:rounded-card">
         <div
           onScroll={(e) => setDot(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
           className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto"
@@ -106,9 +106,6 @@ export function ProductPage() {
             ))}
           </div>
         ) : null}
-        <button type="button" aria-label="Back" onClick={() => void navigate(-1)} className="absolute left-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white">
-          <Icon name="chevron" className="rotate-180" size={18} />
-        </button>
       </div>
 
       <Section className="relative space-y-2 overflow-hidden bg-[image:var(--brand-pink-grad)] p-3 lg:order-1 lg:col-start-2 lg:rounded-card lg:p-5 [&>*:not(.fx-layer)]:relative">
