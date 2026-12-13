@@ -506,6 +506,14 @@ the old script that pointed at a missing `tsconfig.build.json` is gone.
 
 ---
 
+## Delivery tracking (added 2026-12-13)
+
+A shipment can have one `Delivery`: our own delivery person (`Courier`, a normal account registered by an admin) or a
+Bolt rider an admin booked in Bolt's app and typed in. Status runs ASSIGNED → PICKED_UP → ON_THE_WAY → ARRIVED →
+DELIVERED (or FAILED / CANCELLED). Picking up marks the shipment SHIPPED and delivering marks it DELIVERED, under the
+same payment gating as sellers' own updates; it never marks an order paid. Screens: `/orders/:id/track` (buyer),
+`/deliveries` (delivery person), `/admin/deliveries` (staff, `orders:view` / `orders:manage`).
+
 # Part 2: Work log
 
 ## 2026-12-06 (from git history and the build sessions)
@@ -1608,3 +1616,28 @@ remain admin-recorded, not provider-triggered, with no separate reason field.
 - Footer jump buttons only on pages that end (the product feeds are endless). A floating "Back to top" appears after one screen of scrolling.
 - Admin (`features/admin/AdminLayout.tsx`): Back, "View shop", buttons for the other sections of the same group, previous/next section, icons in the menu, and a bottom bar on phones (replaces the shop tab bar there).
 - Checked at 375px and 1280px in the preview on the scratch DB `lazaada_work`; Playwright 72 passed.
+
+## 2026-12-13 — Package tracking with delivery people and Bolt riders
+
+**Asked:** add Bolt and a delivery person so buyers can track their package, with the logic; then commit and push all.
+
+**Built:**
+- Migration `20261229000000_delivery_tracking` (new tables `couriers`, `deliveries`, `delivery_events`; additive only).
+- API `modules/delivery`: buyer tracking and drop-off pin; delivery person's jobs, status steps and live position;
+  admin couriers, assignment and status. Rules in `shared/src/delivery.ts`.
+- Web: tracking page with our own OpenStreetMap tile map (no new dependency), timeline, call button, estimate and a
+  4-digit handover code; delivery person's phone page; admin Deliveries page; links from My orders and Account.
+- Privacy page: a section on location sharing. `Permissions-Policy` now allows `geolocation` for our own pages.
+
+**Rules:** the delivery person completes a parcel only with the buyer's code (5 tries, then staff must finish it);
+a buyer cannot deliver their own order; position is stored only while the parcel is out and erased when it ends;
+buyers never see a delivery person's email address.
+
+**Limits:** no Bolt API is connected (an admin books in Bolt's app and enters the rider and trip link). A web page can
+only send its position while open on screen. The arrival time is a straight-line estimate, not routing. The drop-off
+pin comes from the buyer's browser; addresses are not turned into map points. Not tried on a real phone's GPS.
+
+**Checked:** lint and type checks; shared 55, web 5, API 563 and browser 73 tests on the scratch database; preview
+at 375px and 1280px. Run the browser suite before the API suite, or clear the API tests' leftovers first: their
+products with made-up picture addresses fail the clean-console checks in `paymentsBrowser.spec.ts`, and the Stripe
+browser test's paid orders break `finance.test.ts`.

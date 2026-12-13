@@ -140,6 +140,7 @@ model User {
   passwordResetTokens PasswordResetToken[]
   shop               Seller?
   paymentAttempts    PaymentAttempt[]
+  courier            Courier?
 
   @@index([status])
   @@index([deletedAt])
@@ -402,6 +403,7 @@ model Shipment {
   reversalPayoutId String?     @map("reversal_payout_id") // taken back in this later payout
   payout           Payout?     @relation("paid", fields: [payoutId], references: [id])
   reversalPayout   Payout?     @relation("reversed", fields: [reversalPayoutId], references: [id])
+  delivery         Delivery?
 
   @@unique([orderId, sellerId])
   @@index([sellerId, status])
@@ -1093,4 +1095,80 @@ model UsdConversion {
   rowsConverted Json     @default("{}") @map("rows_converted")
 
   @@map("usd_conversion")
+}
+
+// ---- delivery tracking ----
+
+enum DeliveryService {
+  RIDER // one of the shop's own delivery people, with a Lazaada account
+  BOLT // a rider booked in the Bolt app; staff type their details in
+}
+
+enum DeliveryStatus {
+  ASSIGNED
+  PICKED_UP
+  ON_THE_WAY
+  ARRIVED
+  DELIVERED
+  FAILED
+  CANCELLED
+}
+
+/// A delivery person. The account is an ordinary one; this row is what lets it see and update its parcels.
+model Courier {
+  id         String     @id @default(uuid())
+  userId     String     @unique @map("user_id")
+  vehicle    String
+  plate      String?
+  active     Boolean    @default(true)
+  createdAt  DateTime   @default(now()) @map("created_at")
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries Delivery[]
+
+  @@map("couriers")
+}
+
+/// How one shipment reaches the buyer. Reassigning reuses the row, so a shipment has at most one.
+model Delivery {
+  id          String          @id @default(uuid())
+  shipmentId  String          @unique @map("shipment_id")
+  service     DeliveryService
+  status      DeliveryStatus  @default(ASSIGNED)
+  courierId   String?         @map("courier_id")
+  riderName   String?         @map("rider_name")
+  riderPhone  String?         @map("rider_phone")
+  vehicle     String?
+  plate       String?
+  trackingUrl String?         @map("tracking_url")
+  /// four digits the buyer reads out at the door
+  code        String
+  codeTries   Int             @default(0) @map("code_tries")
+  /// the delivery person's last position, kept only while the parcel is out
+  lat         Float?
+  lng         Float?
+  locatedAt   DateTime?       @map("located_at")
+  /// where the buyer pinned their door, if they chose to
+  destLat     Float?          @map("dest_lat")
+  destLng     Float?          @map("dest_lng")
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @default(now()) @updatedAt @map("updated_at")
+  shipment    Shipment        @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  courier     Courier?        @relation(fields: [courierId], references: [id], onDelete: SetNull)
+  events      DeliveryEvent[]
+
+  @@index([courierId, status])
+  @@index([status])
+  @@map("deliveries")
+}
+
+model DeliveryEvent {
+  id         String         @id @default(uuid())
+  deliveryId String         @map("delivery_id")
+  status     DeliveryStatus
+  note       String?
+  at         DateTime       @default(now())
+  delivery   Delivery       @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+
+  @@index([deliveryId, at])
+  @@map("delivery_events")
 }

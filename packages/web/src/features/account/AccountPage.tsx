@@ -2,8 +2,8 @@ import { MoreProducts } from "../../components/ui/MoreProducts";
 import { HeroFx } from "../../components/ui/HeroFx";
 import { useState } from "react";
 import { Link } from "react-router";
-import { useQueries } from "@tanstack/react-query";
-import { formatPhone, type ProductDetail } from "@lazaada/shared";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { formatPhone, type CourierProfile, type ProductDetail } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { useAuth } from "../../providers/AuthProvider";
 import { useCurrency } from "../../providers/CurrencyProvider";
@@ -32,6 +32,7 @@ export function AccountPage() {
   const { user, logout } = useAuth();
   const { currency } = useCurrency();
   const [more, setMore] = useState(false);
+  const courier = useQuery({ queryKey: ["courier", "me", user?.id], queryFn: () => api<{ courier: CourierProfile | null }>("/me/courier"), enabled: Boolean(user) });
   const recent = (JSON.parse(localStorage.getItem("recent") ?? "[]") as string[]).slice(0, 6);
   const recentQ = useQueries({
     queries: recent.map((slug) => ({ queryKey: ["product", currency, slug], queryFn: () => api<ProductDetail>(`/products/${slug}`) })),
@@ -69,6 +70,11 @@ export function AccountPage() {
         <Link to="/sell" className="t-body flex items-center justify-between px-3 pt-3 font-semibold">
           Sell on Lazaada <Icon name="chevron" size={14} />
         </Link>
+        {courier.data?.courier ? (
+          <Link to="/deliveries" className="t-body flex items-center justify-between px-3 pt-3 font-semibold">
+            My deliveries <Icon name="chevron" size={14} />
+          </Link>
+        ) : null}
         {user?.isAdmin ? (
           <Link to="/admin" className="t-body flex items-center justify-between px-3 pt-3 font-semibold">
             Admin <Icon name="chevron" size={14} />

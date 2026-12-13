@@ -11,7 +11,7 @@ type Section = [to: string, label: string, permission: AdminPermission, icon: Ic
 const GROUPS: [title: string, sections: Section[]][] = [
   ["Dashboard", [["overview", "Overview", "overview:view", "grid"], ["activity", "Activity", "activity:view", "activity"]]],
   ["Marketplace", [["sellers", "Sellers", "shops:view", "store"], ["products", "Products", "products:view", "box"], ["categories", "Categories", "products:view", "tag"]]],
-  ["Sales", [["orders", "Orders", "orders:view", "truck"]]],
+  ["Sales", [["orders", "Orders", "orders:view", "box"], ["deliveries", "Deliveries", "orders:view", "truck"]]],
   ["Money", [["payments", "Payments", "payments:view", "pay"], ["finance", "Finance", "finance:view", "chart"], ["payouts", "Payouts", "payouts:view", "wallet"], ["fx", "FX rates", "finance:view", "globe"]]],
   ["People", [["users", "User Management & Security", "customers:view", "users"]]],
   ["Sourcing", [

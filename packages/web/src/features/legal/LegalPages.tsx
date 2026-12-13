@@ -93,6 +93,15 @@ export function PrivacyPage() {
         </p>
       </section>
       <section className="space-y-2">
+        <H>Delivery tracking and location</H>
+        <p>
+          A delivery person can choose to share their phone's position while carrying your parcel; you see it only until
+          the delivery ends, and it is then erased. You can choose to pin your own location as the drop-off point, and
+          remove it again. The tracking map loads its pictures from OpenStreetMap, which therefore sees your network
+          address and the area shown. A delivery person assigned to your parcel sees your name, phone number and address.
+        </p>
+      </section>
+      <section className="space-y-2">
         <H>Your choices</H>
         <p>
           You can edit your profile, sign out of all sessions and request deletion of your account by contacting support.

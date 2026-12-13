@@ -86,6 +86,12 @@ export function OrdersPage() {
             {open.payment?.method === "STRIPE" && open.payment.status === "PENDING" && open.paymentAttempt ? (
               <Link to={`/pay/return?attempt=${open.paymentAttempt.id}&cancelled=1`} className="mt-2 inline-block rounded-pill bg-accent-orange px-4 py-1.5 t-body font-semibold text-white" data-testid="pay-now">Pay now</Link>
             ) : null}
+            {open.status !== "CANCELLED" ? (
+              <Link to={`/orders/${open.id}/track`} className="mt-2 flex items-center justify-center gap-2 rounded-pill bg-pink py-2.5 t-body font-semibold text-white">
+                <Icon name="truck" size={18} />
+                Track package
+              </Link>
+            ) : null}
             <Link to={`/orders/${open.id}/receipt`} className="t-meta mt-1 inline-block underline underline-offset-2">View receipt</Link>
             <ul className="t-meta mt-1 text-ink-600">
               {open.shipments.map((s, i) => <li key={i}>{s.seller}: {s.status.toLowerCase()}</li>)}

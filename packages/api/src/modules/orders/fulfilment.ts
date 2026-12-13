@@ -71,6 +71,16 @@ async function move(tx: Tx, shipment: { id: string; orderId: string; sellerId: s
   if (to === "CANCELLED" || to === "RETURNED") await restock(tx, shipment.orderId, shipment.sellerId);
 }
 
+/**
+ * The same change as part of a larger transaction (a delivery step moves its shipment with it).
+ * The caller holds the order lock, taken with `lockOrder`.
+ */
+export async function advanceShipment(tx: Tx, shipmentId: string, to: OrderStatus): Promise<void> {
+  const shipment = await tx.shipment.findUniqueOrThrow({ where: { id: shipmentId } });
+  await move(tx, shipment, to);
+  await settle(tx, shipment.orderId);
+}
+
 /** `sellerId` limits the change to that seller's own shipment. */
 export async function setShipmentStatus(id: string, to: OrderStatus, sellerId?: string): Promise<string> {
   return prisma.$transaction(async (tx) => {
@@ -140,6 +150,6 @@ export async function releaseUnpaidOrder(orderId: string): Promise<boolean> {
 }
 
 /** Serialises changes to one order, so its status and amount due are computed from settled shipments. */
-async function lockOrder(tx: Tx, orderId: string): Promise<void> {
+export async function lockOrder(tx: Tx, orderId: string): Promise<void> {
   await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`;
 }

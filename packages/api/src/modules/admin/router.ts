@@ -30,9 +30,10 @@ import { dec } from "../catalog/products.js";
 import { paymentsRouter } from "./payments.js";
 import { sourcingRouter } from "../sourcing/router.js";
 import { userManagementRouter } from "./userManagement.js";
+import { deliveryAdminRouter } from "../delivery/admin.js";
 
 export const adminRouter = Router();
-adminRouter.use(operationsRouter, paymentsRouter, sourcingRouter, userManagementRouter);
+adminRouter.use(operationsRouter, paymentsRouter, sourcingRouter, userManagementRouter, deliveryAdminRouter);
 
 /** Maps Prisma "record not found" / FK errors to stable API errors. */
 function notFoundOn(err: unknown, code: string, message: string): never {

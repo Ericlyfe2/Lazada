@@ -19,6 +19,7 @@ const page = (label: string, parent = "/", ...before: Crumb[]): Place => ({ trai
 
 export function placeOf(pathname: string): Place {
   if (/^\/orders\/[^/]+\/receipt/.test(pathname)) return page("Receipt", "/orders", ORDERS);
+  if (/^\/orders\/[^/]+\/track/.test(pathname)) return page("Track", "/orders", ORDERS);
   if (pathname.startsWith("/p/")) return page("Product");
   if (pathname.startsWith("/c/")) return page("Category");
   switch (pathname) {
@@ -31,6 +32,7 @@ export function placeOf(pathname: string): Place {
     case "/orders": return page("My orders", "/account", ACCOUNT);
     case "/wishlist": return page("Wishlist", "/account", ACCOUNT);
     case "/sell": return page("Sell", "/account", ACCOUNT);
+    case "/deliveries": return page("My deliveries", "/account", ACCOUNT);
     case "/pay/return": return page("Payment", "/orders", ORDERS);
     case "/login": return page("Sign in");
     case "/register": return page("Create account");

@@ -5,14 +5,15 @@ import { env } from "../config/env.js";
 /**
  * Browser protections sent on every answer, API and page alike. None of these can change how a correct page behaves:
  * they stop a browser guessing a file's type, stop another site framing the shop (clickjacking), keep full addresses
- * out of the Referer header sent to other sites, and switch off device features the shop never uses.
+ * out of the Referer header sent to other sites, and switch off device features the shop never uses (location is allowed for this site only, for delivery tracking).
  */
 export const securityHeaders: RequestHandler = (_req, res, next) => {
   res.set({
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "strict-origin-when-cross-origin",
-    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    // this site alone may ask for the location: a delivery person sharing where they are, a buyer pinning their door
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(self), payment=(), usb=()",
   });
   next();
 };
