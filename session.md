@@ -1641,3 +1641,7 @@ pin comes from the buyer's browser; addresses are not turned into map points. No
 at 375px and 1280px. Run the browser suite before the API suite, or clear the API tests' leftovers first: their
 products with made-up picture addresses fail the clean-console checks in `paymentsBrowser.spec.ts`, and the Stripe
 browser test's paid orders break `finance.test.ts`.
+
+**CI fix (same day):** GitHub's `ci` run had failed since the US edition on the sourcing price-preview test. The test
+priced a cost in cedis and expected no conversion, which only held because the scratch database had a leftover rate of
+1. It now sets the rate it depends on and removes it afterwards; the expected price is unchanged.

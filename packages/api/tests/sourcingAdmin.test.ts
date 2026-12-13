@@ -92,9 +92,13 @@ describe("admin sourcing API", () => {
     await prisma.supplier.delete({ where: { id: s.id } });
   });
   it("pricing preview and fx validation", async () => {
-    await api("put", "/fx").send({ currency: "USD", rate: "banana", source: "test" }).expect(400);
-    await api("put", "/fx").send({ currency: "USD", rate: "0.5", source: "test" }).expect(400); // GHS per USD that low is a typo
-    const r = await api("post", "/pricing/preview").send({ cost: "100", currency: "GHS", shipping: "20", rule: { minProfitMinor: 0, minMarginBps: 0, roundToMinor: 0, markupBps: 3000 } }).expect(200);
+    await api("put", "/fx").send({ currency: "GHS", rate: "banana", source: "test" }).expect(400);
+    await api("put", "/fx").send({ currency: "GHS", rate: "5", source: "test" }).expect(400); // US dollars per cedi that high is a typo
+    // set the rate this price depends on (the newest wins and the database varies): GHS 1000 is $100, plus $20 shipping, plus 30%
+    const source = `preview-test-${stamp}`;
+    await api("put", "/fx").send({ currency: "GHS", rate: "0.1", source }).expect((res) => expect(res.status).toBeLessThan(300));
+    const r = await api("post", "/pricing/preview").send({ cost: "1000", currency: "GHS", shipping: "20", rule: { minProfitMinor: 0, minMarginBps: 0, roundToMinor: 0, markupBps: 3000 } }).expect(200);
+    await prisma.supplierFxRate.deleteMany({ where: { source } });
     expect(r.body.retail).toBe("156.00");
     await api("post", "/pricing/preview").send({ cost: "abc", currency: "GHS" }).expect(400);
   });
