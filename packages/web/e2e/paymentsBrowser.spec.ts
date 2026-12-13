@@ -59,6 +59,13 @@ async function healthy(page: Page, label: string): Promise<void> {
   expect(state.broken, `${label}: broken images`).toEqual([]);
 }
 
+// Other tests leave products whose pictures sit on reserved example domains, which never load. Only those are stood in
+// for, so a picture missing from anywhere real still fails the audit.
+const BLANK = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+test.beforeEach(async ({ page }) => {
+  await page.route(/^https:\/\/([a-z0-9-]+\.)*(example\.test|example\.com)\//, (route) => route.fulfill({ body: BLANK, contentType: "image/png" }));
+});
+
 /** The Playwright config emulates a phone; each case below sets its own size on top of that. */
 for (const size of SIZES) {
   test(`${size.name}: cart to receipt keeps the amount, the chosen method and a clean console`, async ({ page }) => {

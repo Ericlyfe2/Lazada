@@ -1645,3 +1645,5 @@ browser test's paid orders break `finance.test.ts`.
 **CI fix (same day):** GitHub's `ci` run had failed since the US edition on the sourcing price-preview test. The test
 priced a cost in cedis and expected no conversion, which only held because the scratch database had a leftover rate of
 1. It now sets the rate it depends on and removes it afterwards; the expected price is unchanged.
+With that fixed, CI reached the browser tests for the first time since then: the payment audit failed on pictures at
+reserved test addresses that other tests leave behind. `paymentsBrowser.spec.ts` now stands in for those addresses only.
