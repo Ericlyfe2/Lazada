@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Navigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { formatAddress, type AdminProduct, type CategoryNode, type Earnings, type ShipmentView, type Shop } from "@lazaada/shared";
+import { METHOD_LABELS, formatAddress, isOnlineMethod, type AdminProduct, type CategoryNode, type Earnings, type ShipmentView, type Shop } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { useAuth } from "../../providers/AuthProvider";
 import { EmptyState, ErrorCard } from "../../components/ui/States";
@@ -146,22 +146,18 @@ const ACTIONS: Record<string, [status: string, label: string][]> = {
   DELIVERED: [["RETURNED", "Returned"]],
 };
 
-const PAYMENT_LABEL: Record<string, string> = {
-  MTN_MOMO: "MTN Mobile Money", TELECEL_CASH: "Telecel Cash", FLASH: "Flashcoin", MOMO: "Mobile money on delivery", COD: "Pay on delivery",
-};
-const ONLINE = new Set(["MTN_MOMO", "TELECEL_CASH", "FLASH"]);
 type SellerPayment = NonNullable<ShipmentView["payment"]>;
 
 /** True while an online order has no provider-verified payment, so it must not be sent yet. */
 function awaitingPayment(p: ShipmentView["payment"]): boolean {
-  return p !== null && ONLINE.has(p.method) && !(p.status === "PAID" && p.verified);
+  return p !== null && isOnlineMethod(p.method) && !(p.status === "PAID" && p.verified);
 }
 
 function paymentState(p: SellerPayment): string {
   if (p.status === "PAID") return p.verified ? "Paid (verified by the provider)" : "Marked paid by Lazaada";
   if (p.status === "REFUNDED") return "Refunded";
   if (p.status === "VOID") return "Cancelled";
-  return ONLINE.has(p.method) ? "Waiting for the customer's payment. Do not send yet." : "To be collected on delivery";
+  return isOnlineMethod(p.method) ? "Waiting for the customer's payment. Do not send yet." : "To be collected on delivery";
 }
 
 function MyOrders() {
@@ -186,7 +182,7 @@ function MyOrders() {
             </div>
             {s.payment ? (
               <p className="t-meta mt-1 text-ink-600" data-testid="seller-payment">
-                {PAYMENT_LABEL[s.payment.method] ?? s.payment.method}: {paymentState(s.payment)}
+                {METHOD_LABELS[s.payment.method] ?? s.payment.method}: {paymentState(s.payment)}
               </p>
             ) : null}
             <ul className="t-body mt-1">{s.items.map((i, n) => <li key={n}>{i.qty}× {i.title}</li>)}</ul>

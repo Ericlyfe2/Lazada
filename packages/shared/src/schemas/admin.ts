@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { currencyCodeSchema, phoneSchema } from "./index.js";
 import { ADMIN_ROLES } from "../permissions.js";
+import { PAYMENT_PROVIDERS } from "../payments.js";
 
 const decimal = z.string().regex(/^\d{1,9}(\.\d{1,2})?$/, "Enter an amount like 45.50");
 const positive = decimal.refine((v) => Number(v) > 0, "Enter an amount above zero");
@@ -106,7 +107,7 @@ export type AdminPaymentQuery = z.infer<typeof adminPaymentQuerySchema>;
 export const adminPaymentQuerySchema = z
   .object({
     status: z.enum(["PENDING", "PAID", "REFUNDED", "VOID"]).optional(),
-    method: z.enum(["MOMO", "COD", "MTN_MOMO", "TELECEL_CASH", "FLASH"]).optional(),
+    method: z.enum(["MOMO", "COD", ...PAYMENT_PROVIDERS]).optional(),
     // verified: a provider confirmed it; manual: recorded paid by hand; unverified: everything not confirmed.
     verification: z.enum(["verified", "manual", "unverified"]).optional(),
     q: z.string().trim().min(1).max(120).optional(),

@@ -1,12 +1,15 @@
+import { PAYMENT_PROVIDERS } from "@lazaada/shared";
 import { prisma } from "../db/prisma.js";
 import { releaseUnpaidOrder } from "../modules/orders/fulfilment.js";
-import { expireStaleAttempts, reconcilePending } from "../modules/payments/service.js";
+import { expireStaleAttempts, reconcilePending, recoverMissedPayments } from "../modules/payments/service.js";
 import { buildReconciliationReport } from "../modules/payments/reconciliation.js";
 import { checkNodeHealth, runScan } from "../modules/flashcoin/service.js";
 
 export interface MaintenanceResult {
   reconciled: { checked: number; settled: number; failed: number };
   expired: number;
+  /** Paystack payments found by looking back that no callback had told us about. */
+  recovered: number;
   released: number;
   discrepancies: number;
   counts: Record<string, number>;
@@ -25,7 +28,7 @@ async function releaseStale(): Promise<number> {
   const candidates = await prisma.payment.findMany({
     where: {
       status: "PENDING",
-      method: { in: ["MTN_MOMO", "TELECEL_CASH", "FLASH", "STRIPE"] },
+      method: { in: [...PAYMENT_PROVIDERS] },
       order: { placedAt: { lt: cutoff } },
       // a customer who tried recently may be trying again, so the newest attempt must also be old
       NOT: { order: { paymentAttempts: { some: { updatedAt: { gte: cutoff } } } } },
@@ -42,6 +45,19 @@ async function releaseStale(): Promise<number> {
     }
   }
   return released;
+}
+
+/** The Paystack look back. A failure is logged and never stops the rest of the run. */
+async function recoverMissed(): Promise<number> {
+  try {
+    const r = await recoverMissedPayments();
+    // `unknown`: paid under one of our references with no attempt here, which should be impossible. `complete`: there was more to read.
+    if (r.recovered > 0 || r.unknown > 0 || !r.complete) console.warn(JSON.stringify({ event: "payments.missed_paystack", ...r }));
+    return r.recovered;
+  } catch (err) {
+    console.warn(JSON.stringify({ event: "payments.paystack_lookback_failed", error: err instanceof Error ? err.message : "unknown" }));
+    return 0;
+  }
 }
 
 /**
@@ -71,6 +87,7 @@ async function monitorFlashcoinNode(): Promise<void> {
  */
 export async function runPaymentsMaintenance(): Promise<MaintenanceResult> {
   const reconciled = await reconcilePending(50);
+  const recovered = await recoverMissed();
   const expired = await expireStaleAttempts(100);
   const released = await releaseStale();
   await monitorFlashcoinNode();
@@ -80,6 +97,6 @@ export async function runPaymentsMaintenance(): Promise<MaintenanceResult> {
   if (report.total > 0) {
     console.warn(JSON.stringify({ event: "payments.discrepancies", level: high > 0 ? "high" : "medium", total: report.total, high, counts }));
   }
-  console.info(JSON.stringify({ event: "payments.maintenance", reconciled, expired, released, discrepancies: report.total }));
-  return { reconciled, expired, released, discrepancies: report.total, counts };
+  console.info(JSON.stringify({ event: "payments.maintenance", reconciled, expired, recovered, released, discrepancies: report.total }));
+  return { reconciled, expired, recovered, released, discrepancies: report.total, counts };
 }

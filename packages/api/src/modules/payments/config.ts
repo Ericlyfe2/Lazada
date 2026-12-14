@@ -49,6 +49,29 @@ export interface StripeConfig {
   testMode: boolean;
 }
 
+export interface PayPalConfig {
+  clientId: string;
+  clientSecret: string;
+  /** The id PayPal gave our webhook; PayPal checks each callback against it. */
+  webhookId: string;
+  baseUrl: string;
+  /** Pay with Crypto is offered only when PayPal has approved it for the account and the operator says so. */
+  cryptoEnabled: boolean;
+  /** True for the sandbox: no real money moves. */
+  testMode: boolean;
+}
+
+export interface PaystackConfig {
+  secretKey: string;
+  /** The webhook signing secret, when one exists. Null means callbacks are signed with the secret key. */
+  webhookSecret: string | null;
+  /** What the account charges. A Ghanaian account can only charge GHS. */
+  currency: "GHS" | "USD";
+  baseUrl: string;
+  /** True for sk_test_ keys: no real money moves. */
+  testMode: boolean;
+}
+
 export interface ProviderConfig<T> {
   config: T | null;
   /** Environment variable NAMES that are missing (never values). */
@@ -67,6 +90,8 @@ export interface PaymentConfig {
   telecel: ProviderConfig<TelecelConfig>;
   flash: ProviderConfig<FlashConfig> & { featureFlag: boolean };
   stripe: ProviderConfig<StripeConfig>;
+  paypal: ProviderConfig<PayPalConfig>;
+  paystack: ProviderConfig<PaystackConfig>;
 }
 
 const env = (name: string): string | null => text(process.env[name]);
@@ -108,6 +133,30 @@ export function paymentConfig(): PaymentConfig {
     testMode: /^(sk|rk)_test_/.test(get("STRIPE_SECRET_KEY")),
   }));
 
+  // Anything but exactly "live" is the sandbox, so a typing mistake can never charge real money.
+  const paypalLive = env("PAYPAL_ENV") === "live";
+  const paypal = gather(["PAYPAL_CLIENT_ID", "PAYPAL_CLIENT_SECRET", "PAYPAL_WEBHOOK_ID"], (get) => ({
+    clientId: get("PAYPAL_CLIENT_ID"),
+    clientSecret: get("PAYPAL_CLIENT_SECRET"),
+    webhookId: get("PAYPAL_WEBHOOK_ID"),
+    baseUrl: (env("PAYPAL_API_BASE_URL") ?? (paypalLive ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com")).replace(/\/$/, ""),
+    cryptoEnabled: truthy(process.env["PAYPAL_CRYPTO_ENABLED"]),
+    testMode: !paypalLive,
+  }));
+
+  const paystackCurrency = (env("PAYSTACK_CURRENCY") ?? "GHS").toUpperCase();
+  const paystack = gather<PaystackConfig>(["PAYSTACK_SECRET_KEY"], (get) => ({
+    secretKey: get("PAYSTACK_SECRET_KEY"),
+    webhookSecret: env("PAYSTACK_WEBHOOK_SECRET"),
+    currency: paystackCurrency === "USD" ? "USD" : "GHS",
+    baseUrl: (env("PAYSTACK_API_BASE_URL") ?? "https://api.paystack.co").replace(/\/$/, ""),
+    testMode: get("PAYSTACK_SECRET_KEY").startsWith("sk_test_"),
+  }));
+  // The two mistakes that are easy to make: the public key in the secret's place, and a currency we cannot convert to.
+  if (paystack.config?.secretKey.startsWith("pk_")) paystack.missing.push("PAYSTACK_SECRET_KEY (this is the public key; use the one that starts with sk_)");
+  if (paystack.config && paystackCurrency !== "USD" && paystackCurrency !== "GHS") paystack.missing.push("PAYSTACK_CURRENCY (GHS or USD)");
+  if (paystack.missing.length > 0) paystack.config = null;
+
   const flashFeature = truthy(process.env["FLASHCOIN_PAYMENTS_ENABLED"]);
   const flashBase = gather(
     ["FLASH_API_BASE_URL", "FLASH_ADDRESS", "FLASH_PRICE_SOURCE_URL"],
@@ -131,6 +180,8 @@ export function paymentConfig(): PaymentConfig {
     mtn,
     telecel,
     stripe,
+    paypal,
+    paystack,
     flash: { ...flashBase, featureFlag: flashFeature },
   };
 }

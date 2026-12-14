@@ -79,6 +79,27 @@ const schema = z.object({
   // "true" offers the crypto option. Only turn it on after Stripe has approved Crypto for the account.
   STRIPE_CRYPTO_ENABLED: z.string().optional(),
   STRIPE_API_BASE_URL: z.string().url().default("https://api.stripe.com"),
+  // PayPal: PayPal balance, cards on PayPal's page and, once PayPal approves the account, Pay with Crypto.
+  // The client id, the secret and the webhook id are all required.
+  PAYPAL_CLIENT_ID: z.string().optional(),
+  PAYPAL_CLIENT_SECRET: z.string().optional(),
+  PAYPAL_WEBHOOK_ID: z.string().optional(),
+  // sandbox | live. Anything but exactly "live" is the sandbox, which never touches real money.
+  PAYPAL_ENV: z.string().optional(),
+  // "true" offers Pay with Crypto. Only turn it on after PayPal has approved it for the account.
+  PAYPAL_CRYPTO_ENABLED: z.string().optional(),
+  // Only for tests: where the PayPal API is.
+  PAYPAL_API_BASE_URL: z.string().url().optional(),
+  // Paystack: cards and mobile money on Paystack's page. sk_test_... never touches real money, sk_live_... does.
+  PAYSTACK_SECRET_KEY: z.string().optional(),
+  // The webhook signing secret (whsec_...), if one was made in the dashboard. Without it callbacks are checked with the key.
+  PAYSTACK_WEBHOOK_SECRET: z.string().optional(),
+  // GHS (default) or USD: what the Paystack account can charge. Ghanaian accounts: GHS only.
+  PAYSTACK_CURRENCY: z.string().optional(),
+  // Only for tests: where the Paystack API is.
+  PAYSTACK_API_BASE_URL: z.string().url().optional(),
+  // Extra lines printed under "Lazaada" on invoices (legal name, address, tax id), separated by "|".
+  INVOICE_BUSINESS_DETAILS: z.string().max(500).optional(),
   // Flashcoin (original UTXO network). Never enabled unless the verification gate passes.
   FLASHCOIN_PAYMENTS_ENABLED: z.string().optional(),
   FLASH_API_BASE_URL: z.string().url().optional(),

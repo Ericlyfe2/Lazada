@@ -13,7 +13,7 @@ const SECTIONS: [path: string, label: string, needs: AdminPermission][] = [
   ["overview", "Overview", "overview:view"], ["activity", "Activity", "activity:view"], ["sellers", "Sellers", "shops:view"],
   ["products", "Products", "products:view"], ["categories", "Categories", "products:view"], ["orders", "Orders", "orders:view"],
   ["deliveries", "Deliveries", "orders:view"],
-  ["payments", "Payments", "payments:view"], ["finance", "Finance", "finance:view"], ["payouts", "Payouts", "payouts:view"],
+  ["payments", "Payments", "payments:view"], ["invoices", "Invoices", "payments:view"], ["finance", "Finance", "finance:view"], ["payouts", "Payouts", "payouts:view"],
   ["fx", "FX rates", "finance:view"], ["users", "User Management & Security", "customers:view"],
 ];
 

@@ -38,6 +38,8 @@ enum PaymentMethod {
   TELECEL_CASH
   FLASH
   STRIPE
+  PAYPAL
+  PAYSTACK
 }
 
 enum PaymentProvider {
@@ -45,6 +47,8 @@ enum PaymentProvider {
   TELECEL_CASH
   FLASH
   STRIPE
+  PAYPAL
+  PAYSTACK
 }
 
 // Lifecycle of one attempt to collect money from a provider. Order-level `Payment.status` stays the
@@ -440,6 +444,8 @@ model Payment {
   provider          PaymentProvider? @map("provider")
   providerReference String?          @map("provider_reference")
   verifiedAt        DateTime?        @map("verified_at")
+  // The invoice number. The database hands it out when the payment is created, so every payment has one and none repeats.
+  invoiceNo         Int              @unique @default(autoincrement()) @map("invoice_no")
   order             Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@map("payments")
@@ -546,12 +552,19 @@ model PaymentAttempt {
   providerReference String?                @map("provider_reference")
   idempotencyKey    String                 @unique @map("idempotency_key")
   instructions      String?
-  // Where the customer finishes paying when the provider hosts the payment page (Stripe Checkout).
+  // Where the customer finishes paying when the provider hosts the payment page (Stripe Checkout, PayPal, Paystack).
   redirectUrl       String?                @map("redirect_url")
   failureCode       String?                @map("failure_code")
   failureMessage    String?                @map("failure_message")
   verifiedAt        DateTime?              @map("verified_at")
   expiresAt         DateTime               @map("expires_at")
+  // PayPal: set just before we ask PayPal to take the money. From then on the attempt cannot be cancelled on our side.
+  captureStartedAt  DateTime?              @map("capture_started_at")
+  // What the customer is really asked for when the provider cannot take US dollars (Paystack in Ghana takes cedis), and the
+  // rate it was worked out at (units per US dollar, 1e8). Empty when the charge is simply `amountMinor` in `currency`.
+  chargeMinor       BigInt?                @map("charge_minor")
+  chargeCurrency    String?                @map("charge_currency")
+  chargeRateScaled  BigInt?                @map("charge_rate_scaled")
   metadata          Json?
   createdAt         DateTime               @default(now()) @map("created_at")
   updatedAt         DateTime               @default(now()) @updatedAt @map("updated_at")

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link, Navigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { OrderPayload } from "@lazaada/shared";
-import { METHOD_LABELS } from "@lazaada/shared";
+import { METHOD_LABELS, isHostedProvider, isOnlineMethod } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { useAuth } from "../../providers/AuthProvider";
 import { useCurrency } from "../../providers/CurrencyProvider";
@@ -14,9 +14,8 @@ import { EmptyState, ErrorCard } from "../../components/ui/States";
 const TABS = ["ALL", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED"] as const;
 const PARCEL_STATE = { PENDING: "Being prepared", IN_TRANSIT: "On its way", DELIVERED: "Delivered", EXCEPTION: "Problem with this parcel" } as const;
 const PAID_STATE = { PENDING: "to pay on delivery", PAID: "paid", REFUNDED: "refunded", VOID: "nothing to pay" } as const;
-const ONLINE = new Set(["MTN_MOMO", "TELECEL_CASH", "FLASH", "STRIPE"]);
 /** An online order that is not paid yet is waiting for the wallet, not for the rider. */
-const paidState = (method: string, status: keyof typeof PAID_STATE): string => (status === "PENDING" && ONLINE.has(method) ? "awaiting payment" : PAID_STATE[status]);
+const paidState = (method: string, status: keyof typeof PAID_STATE): string => (status === "PENDING" && isOnlineMethod(method) ? "awaiting payment" : PAID_STATE[status]);
 
 export function OrdersPage() {
   const { user, ready } = useAuth();
@@ -83,7 +82,7 @@ export function OrdersPage() {
             <div className="t-body mt-2 flex justify-between"><span>Shipping</span><span>{open.shipping.formatted}</span></div>
             <div className="t-price mt-1 flex justify-between"><span>Total</span><span className="text-pink">{open.total.formatted}</span></div>
             {open.payment ? <p className="t-body mt-2">{METHOD_LABELS[open.payment.method] ?? open.payment.method} · {paidState(open.payment.method, open.payment.status)}</p> : null}
-            {open.payment?.method === "STRIPE" && open.payment.status === "PENDING" && open.paymentAttempt ? (
+            {open.payment && isHostedProvider(open.payment.method) && open.payment.status === "PENDING" && open.paymentAttempt ? (
               <Link to={`/pay/return?attempt=${open.paymentAttempt.id}&cancelled=1`} className="mt-2 inline-block rounded-pill bg-accent-orange px-4 py-1.5 t-body font-semibold text-white" data-testid="pay-now">Pay now</Link>
             ) : null}
             {open.status !== "CANCELLED" ? (

@@ -5,6 +5,8 @@ import type { ProviderClient } from "./providers/types.js";
 import { createMtnClient } from "./providers/mtn.js";
 import { createTelecelClient } from "./providers/telecel.js";
 import { createStripeClient } from "./providers/stripe.js";
+import { createPayPalClient } from "./providers/paypal.js";
+import { createPaystackClient } from "./providers/paystack.js";
 import { createFlashClient, flashcoinGate } from "./providers/flash.js";
 import { cachedNodeHealth } from "../flashcoin/service.js";
 
@@ -20,6 +22,8 @@ function clientForWith(provider: PaymentProvider, cfg: PaymentConfig): ProviderC
   if (provider === "MTN_MOMO") return cfg.mtn.config ? createMtnClient(cfg.mtn.config, httpFetch) : null;
   if (provider === "TELECEL_CASH") return cfg.telecel.config ? createTelecelClient(cfg.telecel.config, httpFetch) : null;
   if (provider === "STRIPE") return cfg.stripe.config ? createStripeClient(cfg.stripe.config, httpFetch) : null;
+  if (provider === "PAYPAL") return cfg.paypal.config ? createPayPalClient(cfg.paypal.config, httpFetch) : null;
+  if (provider === "PAYSTACK") return cfg.paystack.config ? createPaystackClient(cfg.paystack.config, httpFetch) : null;
   if (provider === "FLASH") {
     const gate = flashcoinGate(cfg.flash.config ?? emptyFlash(cfg), cfg.live, new Date(), cachedNodeHealth());
     return gate.enabled ? createFlashClient() : null;
@@ -70,6 +74,28 @@ function detailFor(provider: PaymentProvider, cfg: PaymentConfig, now: Date): Pr
       configured: true,
       available: true,
       detail: `Stripe is configured in ${mode}. ${cfg.stripe.config.cryptoEnabled ? "Stablecoin (crypto) payments are switched on." : "Stablecoin (crypto) payments are off."}`,
+    };
+  }
+
+  if (provider === "PAYPAL") {
+    if (!cfg.paypal.config) return off(`PayPal is not configured. Missing: ${cfg.paypal.missing.join(", ")}.`);
+    const mode = cfg.paypal.config.testMode ? "sandbox (no real money)" : "live mode";
+    return {
+      ...base,
+      configured: true,
+      available: true,
+      detail: `PayPal is configured in ${mode}. ${cfg.paypal.config.cryptoEnabled ? "Pay with Crypto is switched on." : "Pay with Crypto is off."}`,
+    };
+  }
+
+  if (provider === "PAYSTACK") {
+    const c = cfg.paystack.config;
+    if (!c) return off(`Paystack is not configured. Missing: ${cfg.paystack.missing.join(", ")}.`);
+    return {
+      ...base,
+      configured: true,
+      available: true,
+      detail: `Paystack is configured in ${c.testMode ? "test mode (no real money)" : "live mode"}, charging ${c.currency === "GHS" ? "Ghana cedis (GHS) converted from the dollar price" : "US dollars"}.`,
     };
   }
 

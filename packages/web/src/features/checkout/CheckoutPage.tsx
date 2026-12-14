@@ -4,8 +4,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BASE_CURRENCY,
   US_STATES,
+  convertMinor,
   formatAddress,
+  formatMinor,
   formatPhone,
+  isHostedProvider,
   normalizeState,
   normalizeZip,
   phoneSchema,
@@ -41,8 +44,12 @@ const IN_PROGRESS: PaymentAttemptStatus[] = ["CREATED", "REQUIRES_ACTION", "PEND
 const isTerminal = (s: PaymentAttemptStatus | undefined): boolean => s !== undefined && TERMINAL.includes(s);
 const isInProgress = (s: PaymentAttemptStatus | undefined): boolean => s !== undefined && IN_PROGRESS.includes(s);
 
-/** MTN and Telecel need a wallet number; Stripe and Flashcoin do not. */
+/** MTN and Telecel need a wallet number; Stripe, PayPal, Paystack and Flashcoin do not. */
 const needsWalletNumber = (provider: PaymentMethodOption["provider"] | undefined): boolean => provider === "MTN_MOMO" || provider === "TELECEL_CASH";
+
+/** Which page of a hosted provider a checkout choice opens. */
+const pageChoice = (id: PaymentMethodOption["id"]): Record<string, string> =>
+  id === "card" || id === "crypto" ? { stripeMethod: id } : id === "paypal" ? { paypalMethod: "paypal" } : id === "paypal_crypto" ? { paypalMethod: "crypto" } : {};
 
 /** Sends the shopper to the provider's own payment page. Only ever an http(s) address the API handed back. */
 function openPaymentPage(a: PaymentAttemptView | null | undefined): boolean {
@@ -77,6 +84,16 @@ function ProviderMark({ provider, methodId }: { provider: NonNullable<PaymentMet
         {methodId === "crypto" ? "USDC" : "CARD"}
       </span>
     );
+  }
+  if (provider === "PAYPAL") {
+    return (
+      <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#003087] t-badge font-bold text-white">
+        {methodId === "paypal_crypto" ? "BTC" : "PP"}
+      </span>
+    );
+  }
+  if (provider === "PAYSTACK") {
+    return <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#011b33] t-badge font-bold text-white">PS</span>;
   }
   if (provider === "MTN_MOMO") {
     return <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-yellow t-badge font-bold text-ink-900">MTN</span>;
@@ -216,7 +233,8 @@ export function CheckoutPage() {
     enabled: Boolean(attemptId) && !isTerminal(attemptInitial?.status),
     refetchInterval: (query) => {
       const data = query.state.data as PaymentAttemptView | undefined;
-      return isTerminal(data?.status ?? attemptInitial?.status) ? false : 4000;
+      const now = data ?? attemptInitial;
+      return isTerminal(now?.status) ? false : now?.provider === "PAYSTACK" ? 10_000 : 4000;
     },
     retry: false,
   });
@@ -236,7 +254,7 @@ export function CheckoutPage() {
         body: {
           provider: selected.provider,
           ...(needsWalletNumber(selected.provider) ? { phone } : {}),
-          ...(selected.provider === "STRIPE" ? { stripeMethod: selected.id === "crypto" ? "crypto" : "card" } : {}),
+          ...pageChoice(selected.id),
           idempotencyKey: idem.current,
         },
       });
@@ -247,7 +265,7 @@ export function CheckoutPage() {
       setOrderId(order.id);
       setAttemptInitial(created);
       setAttemptId(created?.id ?? null);
-      // Card and crypto are paid on Stripe's own page: go straight there (the waiting screen has a button if this is blocked).
+      // Card, crypto and PayPal are paid on the provider's own page: go straight there (the waiting screen has a button if this is blocked).
       openPaymentPage(created);
       void qc.invalidateQueries({ queryKey: ["cart"] });
       void qc.invalidateQueries({ queryKey: ["saved-addresses"] });
@@ -263,7 +281,7 @@ export function CheckoutPage() {
         body: {
           provider,
           ...(needsWalletNumber(provider) ? { phone } : {}),
-          ...(provider === "STRIPE" ? { stripeMethod: payment === "crypto" ? "crypto" : "card" } : {}),
+          ...pageChoice(payment),
           idempotencyKey: idem.current,
         },
       });
@@ -295,6 +313,8 @@ export function CheckoutPage() {
   const d = cart.data;
   const opt = d?.shippingOptions.find((o) => o.method === method);
   const total = opt?.total.formatted ?? "";
+  // A Paystack account in Ghana charges cedis. The server does this same sum again and fixes the amount when payment starts.
+  const charged = selected?.chargedIn && opt ? formatMinor(convertMinor(BigInt(opt.charged.baseMinor), BigInt(selected.chargedIn.rateScaled)), selected.chargedIn.currency) : null;
   const blocked = (d?.blockedCount ?? 0) > 0;
   const walletNeeded = Boolean(selected?.online && needsWalletNumber(selected.provider));
 
@@ -434,19 +454,19 @@ export function CheckoutPage() {
     );
   }
 
-  // Stripe: the payment happens on Stripe's page. This screen is what a shopper sees if they come back without paying.
-  if (placed && attempt && attempt.provider === "STRIPE" && isInProgress(attemptStatus)) {
+  // Stripe, PayPal and Paystack: the payment happens on their page. This screen is what a shopper sees if they come back without paying.
+  if (placed && attempt && isHostedProvider(attempt.provider) && isInProgress(attemptStatus)) {
     return (
-      <StatusScreen tone="waiting" title="Finish your payment" body={attempt.instructions ?? "Finish paying on Stripe's secure page."} order={placed}>
+      <StatusScreen tone="waiting" title="Finish your payment" body={attempt.instructions ?? "Finish paying on the secure payment page."} order={placed}>
         <div className="mx-auto mt-4 max-w-[320px] rounded-card border border-hairline bg-surface p-3 text-left">
           <p className="t-meta text-ink-600">Paying</p>
           <p className="t-price">${attempt.amount}</p>
-          <p className="t-meta mt-1 text-ink-600">{attempt.stripeMethod === "crypto" ? "Crypto (USDC stablecoin)" : "Credit or debit card"}</p>
+          <p className="t-meta mt-1 text-ink-600">{attempt.provider === "PAYSTACK" ? `Paystack${attempt.charge ? `, ${attempt.charge.currency} ${attempt.charge.amount}` : ""}` : attempt.paypalMethod ? (attempt.paypalMethod === "crypto" ? "Crypto with PayPal" : "PayPal") : attempt.stripeMethod === "crypto" ? "Crypto (USDC stablecoin)" : "Credit or debit card"}</p>
           <p className="t-meta mt-2 text-ink-400">{poll.isFetching || poll.isLoading ? "Checking status…" : "This page updates by itself once you have paid."}</p>
         </div>
         <div className="mt-4 flex flex-col items-center gap-2">
           {attempt.redirectUrl ? (
-            <a href={attempt.redirectUrl} className="rounded-pill bg-accent-orange px-6 py-2.5 font-semibold text-white" data-testid="continue-to-stripe">
+            <a href={attempt.redirectUrl} className="rounded-pill bg-accent-orange px-6 py-2.5 font-semibold text-white" data-testid="continue-to-pay">
               Continue to secure payment
             </a>
           ) : null}
@@ -501,7 +521,7 @@ export function CheckoutPage() {
   }
 
   const shippingText = opt ? (opt.shipping.baseMinor === 0 ? "Free" : opt.shipping.formatted) : "";
-  const settlementText = opt ? (currency === BASE_CURRENCY ? "You will be charged in US dollars." : `Charged as ${opt.charged.formatted} at today's rate.`) : "";
+  const settlementText = charged ? `Paystack will charge you about ${charged} in Ghana cedis.` : opt ? (currency === BASE_CURRENCY ? "You will be charged in US dollars." : `Charged as ${opt.charged.formatted} at today's rate.`) : "";
 
   const totals = d && opt ? (
     <Section className="space-y-1 p-3">
@@ -708,7 +728,7 @@ export function CheckoutPage() {
                             setPayment(m.id);
                             idem.current = crypto.randomUUID();
                           }}
-                          className="sr-only"
+                          className="sr-only scroll-mb-40"
                         />
                         {m.provider ? <ProviderMark provider={m.provider} methodId={m.id} /> : null}
                         <span className="min-w-0 flex-1">
@@ -735,7 +755,7 @@ export function CheckoutPage() {
                         const isSel = payment === m.id;
                         return (
                           <label key={m.id} className={`flex cursor-pointer items-center gap-3 rounded-card border p-3 focus-within:ring-2 focus-within:ring-pink ${isSel ? "border-pink bg-pink-soft" : "border-hairline bg-surface"} ${locked && !isSel ? "cursor-not-allowed opacity-60" : ""}`}>
-                            <input type="radio" name="pay" value={m.id} checked={isSel} disabled={locked && !isSel} onChange={() => setPayment(m.id)} className="sr-only" />
+                            <input type="radio" name="pay" value={m.id} checked={isSel} disabled={locked && !isSel} onChange={() => setPayment(m.id)} className="sr-only scroll-mb-40" />
                             <span className="min-w-0 flex-1">
                               <span className="t-body block font-semibold">{m.label}</span>
                               <span className="t-meta block text-ink-600">{m.description}</span>
@@ -781,6 +801,21 @@ export function CheckoutPage() {
                       {selected.id === "crypto"
                         ? "You will pay in US dollars worth of a stablecoin (such as USDC) from your own crypto wallet, on Stripe's secure page. Only stablecoins are accepted."
                         : "You will be taken to Stripe's secure page to pay. Lazaada never sees or stores your card number."}
+                    </p>
+                  ) : null}
+
+                  {selected.provider === "PAYPAL" ? (
+                    <p className="t-meta mt-2 rounded-badge bg-pink-soft p-2 text-ink-600">
+                      {selected.id === "paypal_crypto"
+                        ? "You will go to PayPal's secure page and pay from your own crypto wallet. You do not need a PayPal account. We send PayPal your name, which it requires for crypto. A crypto transfer cannot be reversed once sent."
+                        : "You will be taken to PayPal's secure page to pay. Lazaada never sees your PayPal password or your card number."}
+                    </p>
+                  ) : null}
+
+                  {selected.provider === "PAYSTACK" ? (
+                    <p className="t-meta mt-2 rounded-badge bg-pink-soft p-2 text-ink-600" data-testid="paystack-note">
+                      You will be taken to Paystack&apos;s secure page to pay. Lazaada never sees your card number or wallet PIN. We send Paystack your email address, which it requires.
+                      {charged ? ` Paystack charges Ghana cedis: about ${charged} for this order at today's rate. Your bank may add its own fee for a foreign payment.` : ""}
                     </p>
                   ) : null}
 
@@ -832,7 +867,9 @@ export function CheckoutPage() {
               </Section>
               {totals}
               <p className="t-meta mx-3 mb-2 text-ink-600" data-testid="exact-amount-note">
-                {selected?.online
+                {charged
+                  ? `You will be asked to pay about ${charged}, which is ${total} in Ghana cedis. The exact amount is shown on Paystack's page before you pay.`
+                  : selected?.online
                   ? `You will be asked to pay exactly ${total}. The amount is set by Lazaada and cannot be changed in the wallet prompt.`
                   : `You pay ${total} when your order arrives.`}
               </p>

@@ -122,7 +122,7 @@ for (const size of SIZES) {
       await expect(page.getByRole("radio", { name: /Flashcoin/ })).toBeDisabled();
       await expect(page.getByText(/not configured|disabled|verification gate|unavailable/i).first()).toBeVisible();
       await healthy(page, `${size.name} payment`);
-      await page.getByRole("radio", { name: /Pay on delivery/ }).check({ force: true });
+      await page.locator("label").filter({ has: page.getByRole("radio", { name: /Pay on delivery/ }) }).click();
       await page.getByRole("button", { name: "Review and confirm" }).click();
 
       // 5 confirm: the exact amount and the chosen method are restated; nothing is placed until the last click

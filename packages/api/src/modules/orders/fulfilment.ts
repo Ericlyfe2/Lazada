@@ -1,4 +1,5 @@
 import type { OrderStatus, Prisma } from "@prisma/client";
+import { PAYMENT_PROVIDERS } from "@lazaada/shared";
 import { AppError } from "../../lib/errors.js";
 import { prisma } from "../../db/prisma.js";
 
@@ -8,7 +9,7 @@ type Tx = Prisma.TransactionClient;
 export const TX_BUDGET = { maxWait: 10_000, timeout: 20_000 } as const;
 
 /** Methods collected online by a provider, as opposed to by the rider on delivery. */
-const ONLINE_METHODS = new Set<string>(["MTN_MOMO", "TELECEL_CASH", "FLASH", "STRIPE"]);
+const ONLINE_METHODS = new Set<string>(PAYMENT_PROVIDERS);
 
 const NEXT: Partial<Record<OrderStatus, OrderStatus[]>> = {
   PROCESSING: ["SHIPPED", "CANCELLED"],

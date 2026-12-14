@@ -1647,3 +1647,69 @@ priced a cost in cedis and expected no conversion, which only held because the s
 1. It now sets the rate it depends on and removes it afterwards; the expected price is unchanged.
 With that fixed, CI reached the browser tests for the first time since then: the payment audit failed on pictures at
 reserved test addresses that other tests leave behind. `paymentsBrowser.spec.ts` now stands in for those addresses only.
+
+## 2026-12-14 — PayPal (wallet, card, crypto) and an invoice for every payment (not committed)
+
+**Asked:** add PayPal, include its crypto side, and give the admin side an invoice for all payments.
+
+**PayPal** (`payments/providers/paypal.ts`, Orders v2 over REST, no SDK; same attempt, ledger and webhook rules as Stripe):
+- Checkout offers "PayPal" (balance, or Visa and other cards on PayPal's page) and, with `PAYPAL_CRYPTO_ENABLED=true`,
+  "Crypto with PayPal" (Pay with Crypto: US merchants, USD prices). Neither is listed until it is configured.
+- Wallet/card: approving takes nothing; our server captures. `claimCapture` checks under a lock that the attempt is open,
+  the order is unpaid, uncancelled and still costs the same, and that no other payment covers it. The capture request id is
+  fixed per order, so a lost answer is safely repeated. `payment_attempts.capture_started_at` marks one in progress.
+- Crypto: PayPal collects by itself and has no call to close its page. Coins that arrive after we gave up go to UNDER_REVIEW.
+- Webhook `/api/v1/payments/webhooks/paypal`: PayPal is asked whether it sent the exact body; the order is then read back.
+  Forged ones store nothing; genuine ones store ids only, not the payer's details.
+- Env: `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID`, `PAYPAL_ENV` (only exactly `live` is live),
+  `PAYPAL_CRYPTO_ENABLED`. Steps in `.env.example`.
+
+**Invoices:** `payments.invoice_no` is numbered by the database, so every payment of every method has one (existing ones
+numbered oldest first). Admin > Invoices (`payments:view`): search, filters, CSV (masked emails, audited), printable page.
+`INVOICE_BUSINESS_DETAILS` adds the legal name, address and tax id. No sales tax is charged, so none is shown.
+
+**Migration:** `20261230000000_paypal_and_invoices` (additive). Pushing to main runs it on live.
+
+**Fixed on the way:** an unpaid Stripe order read "To be collected on delivery" on the shop's page; admin filters had no
+Stripe; an order could have open pages at two providers at once; a customer's page refresh could turn an UNDER_REVIEW
+payment into PAID (now only an admin's reconcile can); reconciliation now lists payments that need review. The online
+method lists come from `PAYMENT_PROVIDERS` instead of being repeated.
+
+**Checked:** API 600 tests on a fresh database built from zero (since dropped), browser 76, shared 55, web 5, lint, types,
+build; four money guards broken on purpose and each was caught; list, invoice and printed PDF looked at on phone and laptop.
+On the old `lazaada_work` data, 3 API files fail only because its exchange rate is stale and browser runs left paid orders.
+
+**Not verified:** a real PayPal account (only a local fake built from PayPal's documentation), a real crypto payment, card
+payment without a PayPal account (PayPal decides when to offer it). Refunds are still made in PayPal and recorded by hand.
+
+## 2026-12-14 — Paystack (cards and mobile money) (not committed)
+
+**Asked:** wire Paystack in, from its documentation (API basics, authentication, rate limits).
+
+**The catch:** Paystack takes US dollars only for Kenyan and Nigerian accounts; a Ghanaian one charges cedis only. The shop
+stays in dollars, so with `PAYSTACK_CURRENCY=GHS` (default) the total is converted at the newest stored GHS rate.
+
+- `payments/paystackCharge.ts`: the rate must be at most 36 hours old and between 3.33 and 50 cedis per dollar, or Paystack is
+  not offered (the admin Payments page says why). The cedi amount and rate are stored on the attempt (`charge_minor`,
+  `charge_currency`, `charge_rate_scaled`) and never change, and what Paystack collected must match exactly (its own fee on
+  top, when the account passes that on, is recognised). Order, ledger, commission and payouts stay in dollars.
+- `payments/providers/paystack.ts`: initialize and verify. Paystack collects by itself and cannot close a page, so money that
+  arrives after a cancel or time-out goes to UNDER_REVIEW. A 429 pauses that endpoint for as long as `x-ratelimit-reset`
+  says and is never read as "unpaid". Pages ask every 10 seconds instead of 4.
+- Webhook `/api/v1/payments/webhooks/paystack`: signed with the secret key (`x-paystack-signature`), or, once
+  `PAYSTACK_WEBHOOK_SECRET` is set, only with the newer timed `Paystack-Signature`. The event is only a lookup key.
+- Daily look back (`recoverMissedPayments`, in the payments maintenance job): lists what Paystack says was paid in the last
+  3 days and verifies anything we had closed or not heard about, so a lost callback after a cancel is still found.
+- Follows Paystack's Transactions reference: amount and metadata are sent as text, 64-bit transaction ids are kept as text.
+  Not used: charge authorization (saved cards), partial debit, totals, timeline, export.
+- Not for accounts with only a phone number (Paystack needs an email address). Minimums: $2.00 or GHS 0.10.
+- Checkout, order note, receipt, return page and invoice state the cedi amount. Privacy page: the email goes to Paystack.
+- Migration `20261231000000_paystack` (additive). Steps in `.env.example`.
+
+**Checked:** API 628 on a database rebuilt from zero (since dropped), browser 77, shared 55, web 5, lint, types, build; four
+guards broken on purpose and each was caught.
+
+**Not verified:** a real Paystack account. paystack.com refuses automated reading, so the API shapes come from Paystack's
+own specification and sample code on GitHub plus the pasted pages (basics, keys, rate limits, transactions). `metadata.cancel_action` (the Cancel link's target) is from
+general knowledge. Whether the live shop has a fresh GHS rate is unknown: its public page does not show it, and the example
+rate provider in `.env.example` may need a key. Refunds are made in Paystack, in cedis, and recorded by hand in dollars.

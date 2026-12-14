@@ -79,6 +79,15 @@ export function PrivacyPage() {
         </p>
       </section>
       <section className="space-y-2">
+        <H>Payments</H>
+        <p>
+          Online payments are taken on the payment company's own page (Stripe, PayPal or Paystack), so we never see your card
+          number, PayPal password or crypto wallet. We send them the order number and the amount, and for crypto with
+          PayPal also your name, and for Paystack your email address. We keep the payment reference they give us, and an invoice for each payment that our
+          finance staff can open.
+        </p>
+      </section>
+      <section className="space-y-2">
         <H>Authentication</H>
         <p>
           Sign-in is handled by Neon Auth. Passwords are hashed by the identity provider and never stored by Lazaada.

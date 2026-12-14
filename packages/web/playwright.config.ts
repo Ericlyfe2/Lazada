@@ -13,7 +13,21 @@ const stripeEnv = {
   STRIPE_API_BASE_URL: "http://localhost:9997",
   STRIPE_CRYPTO_ENABLED: "true",
 };
-const apiEnv = { ...env, ...stripeEnv, RATE_LIMIT_OFF: "1", FLASH_P2P_PROBE: "off", SUPPLIER_CREDENTIAL_KEY: "browser-test-credential-key-0123" };
+// PayPal is a local fake too (scripts/fake-paypal.mjs).
+const paypalEnv = {
+  PAYPAL_CLIENT_ID: "e2e-paypal-client",
+  PAYPAL_CLIENT_SECRET: "e2e-paypal-secret",
+  PAYPAL_WEBHOOK_ID: "WH-E2E",
+  PAYPAL_API_BASE_URL: "http://localhost:9996",
+  PAYPAL_CRYPTO_ENABLED: "true",
+};
+// Paystack is a local fake as well (scripts/fake-paystack.mjs), as a Ghanaian account: it charges cedis.
+const paystackEnv = {
+  PAYSTACK_SECRET_KEY: "sk_test_e2e_paystack",
+  PAYSTACK_API_BASE_URL: "http://localhost:9995",
+  PAYSTACK_CURRENCY: "GHS",
+};
+const apiEnv = { ...env, ...stripeEnv, ...paypalEnv, ...paystackEnv, RATE_LIMIT_OFF: "1", FLASH_P2P_PROBE: "off", SUPPLIER_CREDENTIAL_KEY: "browser-test-credential-key-0123" };
 
 export default defineConfig({
   testDir: "./e2e",
@@ -25,6 +39,8 @@ export default defineConfig({
   webServer: [
     { command: "node ../../scripts/fake-neon-auth.mjs", url: `${env.NEON_AUTH_BASE_URL}/.well-known/jwks.json`, reuseExistingServer: true },
     { command: "node ../../scripts/fake-stripe.mjs", url: "http://localhost:9997/health", reuseExistingServer: true, timeout: 30_000 },
+    { command: "node ../../scripts/fake-paypal.mjs", url: "http://localhost:9996/health", reuseExistingServer: true, timeout: 30_000 },
+    { command: "node ../../scripts/fake-paystack.mjs", url: "http://localhost:9995/health", reuseExistingServer: true, timeout: 30_000 },
     { command: "pnpm --filter @lazaada/api dev", env: apiEnv, url: "http://localhost:4000/health", reuseExistingServer: true, timeout: 60_000 },
     { command: "pnpm --filter @lazaada/web dev", env, url: "http://localhost:5173", reuseExistingServer: true, timeout: 60_000 },
   ],

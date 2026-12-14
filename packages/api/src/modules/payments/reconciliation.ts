@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import {
+  PAYMENT_PROVIDERS,
   PROVIDER_LABELS,
   RECONCILIATION_KINDS,
   type PaymentsSummary,
@@ -46,6 +47,8 @@ const money = (v: unknown): string | null => {
   return b === null ? null : dec(b);
 };
 const cap = Prisma.raw(String(PER_KIND_CAP));
+/** Every method a provider collects online. */
+const ONLINE = Prisma.join([...PAYMENT_PROVIDERS]);
 
 /**
  * Compares the payment, attempt, webhook, ledger and refund records with each other and lists every place they
@@ -67,7 +70,7 @@ export async function buildReconciliationReport(w: Window = {}): Promise<Reconci
 
   const [
     succeededNotApplied, paidWithoutSuccess, amountMismatch, duplicateSuccess, duplicateReference, stalePending,
-    unprocessedWebhook, orphanWebhook, ledgerMissing, ledgerMismatch, refundMismatch, manualOnline,
+    unprocessedWebhook, orphanWebhook, ledgerMissing, ledgerMismatch, refundMismatch, manualOnline, needsReview,
   ] = await Promise.all([
     prisma.$queryRaw<Row[]>(Prisma.sql`
       SELECT a.id, a.order_id, a.amount_minor, p.status::text AS pay_status, a.verified_at AS at
@@ -79,7 +82,7 @@ export async function buildReconciliationReport(w: Window = {}): Promise<Reconci
     prisma.$queryRaw<Row[]>(Prisma.sql`
       SELECT p.order_id, p.amount_minor, p.paid_at AS at
       FROM payments p
-      WHERE p.method IN ('MTN_MOMO','TELECEL_CASH','FLASH','STRIPE') AND p.status = 'PAID' AND p.verified = true
+      WHERE p.method::text IN (${ONLINE}) AND p.status = 'PAID' AND p.verified = true
         AND NOT EXISTS (SELECT 1 FROM payment_attempts a WHERE a.order_id = p.order_id AND a.status = 'SUCCEEDED')
         ${within(Prisma.sql`p.updated_at`, w)}
       ORDER BY p.updated_at DESC LIMIT ${cap}`),
@@ -122,7 +125,7 @@ export async function buildReconciliationReport(w: Window = {}): Promise<Reconci
     prisma.$queryRaw<Row[]>(Prisma.sql`
       SELECT p.order_id, p.amount_minor, p.verified_at AS at
       FROM payments p
-      WHERE p.method IN ('MTN_MOMO','TELECEL_CASH','FLASH','STRIPE') AND p.status IN ('PAID','REFUNDED') AND p.verified = true
+      WHERE p.method::text IN (${ONLINE}) AND p.status IN ('PAID','REFUNDED') AND p.verified = true
         AND NOT EXISTS (SELECT 1 FROM financial_ledger_entries l WHERE l.order_id = p.order_id AND l.type = 'COLLECTION')
         ${within(Prisma.sql`p.updated_at`, w)}
       ORDER BY p.updated_at DESC LIMIT ${cap}`),
@@ -143,9 +146,14 @@ export async function buildReconciliationReport(w: Window = {}): Promise<Reconci
     prisma.$queryRaw<Row[]>(Prisma.sql`
       SELECT p.order_id, p.amount_minor, p.paid_at AS at
       FROM payments p
-      WHERE p.method IN ('MTN_MOMO','TELECEL_CASH','FLASH','STRIPE') AND p.status = 'PAID' AND p.verified = false
+      WHERE p.method::text IN (${ONLINE}) AND p.status = 'PAID' AND p.verified = false
         ${within(Prisma.sql`p.updated_at`, w)}
       ORDER BY p.updated_at DESC LIMIT ${cap}`),
+    prisma.$queryRaw<Row[]>(Prisma.sql`
+      SELECT a.id, a.order_id, a.amount_minor, a.provider::text AS provider, a.updated_at AS at
+      FROM payment_attempts a
+      WHERE a.status = 'UNDER_REVIEW' ${within(Prisma.sql`a.created_at`, w)}
+      ORDER BY a.updated_at DESC LIMIT ${cap}`),
   ]);
 
   add("SUCCEEDED_NOT_APPLIED", "high", succeededNotApplied, (r) => ({
@@ -159,6 +167,10 @@ export async function buildReconciliationReport(w: Window = {}): Promise<Reconci
   add("AMOUNT_MISMATCH", "high", amountMismatch, (r) => ({
     orderId: str(r["order_id"]), attemptId: str(r["id"]), amount: money(r["amount_minor"]), at: iso(r["at"]),
     detail: `The provider collected ${money(r["amount_minor"])} but the order was due ${money(r["due"])}.`,
+  }));
+  add("NEEDS_REVIEW", "high", needsReview, (r) => ({
+    orderId: str(r["order_id"]), attemptId: str(r["id"]), amount: money(r["amount_minor"]), at: iso(r["at"]),
+    detail: `${str(r["provider"]) ?? "The provider"} took money that was not applied to the order (it came late, or the amount was different). Check it with the provider, then reconcile the attempt or refund the customer.`,
   }));
   add("DUPLICATE_SUCCESS", "high", duplicateSuccess, (r) => ({
     orderId: str(r["order_id"]), attemptId: null, amount: money(r["total"]), at: iso(r["at"]),
@@ -245,7 +257,7 @@ export async function buildPaymentsSummary(w: Window = {}): Promise<PaymentsSumm
   ]);
 
   const m = money_[0] ?? {};
-  const byProvider = (["MTN_MOMO", "TELECEL_CASH", "FLASH", "STRIPE"] as const).map((provider) => {
+  const byProvider = PAYMENT_PROVIDERS.map((provider) => {
     const r = providers.find((p) => p["provider"] === provider) ?? {};
     return {
       provider,

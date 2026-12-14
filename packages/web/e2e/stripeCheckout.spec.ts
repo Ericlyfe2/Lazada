@@ -98,7 +98,7 @@ test("backing out of Stripe's page keeps the order, and the shopper can resume, 
   await expect(page.getByRole("heading", { name: "You have not paid yet" })).toBeVisible();
 
   // resume: the very same payment page comes back, not a second one
-  await page.getByTestId("continue-to-stripe").click();
+  await page.getByTestId("continue-to-pay").click();
   await page.waitForURL(STRIPE_PAGE);
   expect(page.url()).toBe(firstPage);
 
@@ -133,7 +133,7 @@ test("an unpaid card order can be paid later from My orders", async ({ page }) =
   await expect(page.getByText(/awaiting payment/).first()).toBeVisible();
   await page.getByTestId("pay-now").first().click();
   await expect(page.getByRole("heading", { name: "You have not paid yet" })).toBeVisible();
-  await page.getByTestId("continue-to-stripe").click();
+  await page.getByTestId("continue-to-pay").click();
   await page.waitForURL(STRIPE_PAGE);
   await page.locator("#pay").click();
   await expect(page.getByTestId("payment-return")).toHaveAttribute("data-status", "SUCCEEDED", { timeout: 20_000 });

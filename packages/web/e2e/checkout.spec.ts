@@ -64,7 +64,7 @@ test("guest adds to cart, registers, and checks out in US dollars with a US addr
   await expect(page.getByText(/Flashcoin.*disabled|disabled.*Flashcoin|verification gate/i).first()).toBeVisible();
 
   // Pay on delivery stays available, so the order can still be placed without a provider.
-  await page.getByRole("radio", { name: /Pay on delivery/ }).check({ force: true });
+  await page.locator("label").filter({ has: page.getByRole("radio", { name: /Pay on delivery/ }) }).click();
   await page.getByRole("button", { name: "Review and confirm" }).click();
   await expect(page.getByTestId("confirm-summary")).toContainText("Ama Mensah");
   await expect(page.getByTestId("exact-amount-note")).toContainText("when your order arrives");

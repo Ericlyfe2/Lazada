@@ -12,7 +12,7 @@ const GROUPS: [title: string, sections: Section[]][] = [
   ["Dashboard", [["overview", "Overview", "overview:view", "grid"], ["activity", "Activity", "activity:view", "activity"]]],
   ["Marketplace", [["sellers", "Sellers", "shops:view", "store"], ["products", "Products", "products:view", "box"], ["categories", "Categories", "products:view", "tag"]]],
   ["Sales", [["orders", "Orders", "orders:view", "box"], ["deliveries", "Deliveries", "orders:view", "truck"]]],
-  ["Money", [["payments", "Payments", "payments:view", "pay"], ["finance", "Finance", "finance:view", "chart"], ["payouts", "Payouts", "payouts:view", "wallet"], ["fx", "FX rates", "finance:view", "globe"]]],
+  ["Money", [["payments", "Payments", "payments:view", "pay"], ["invoices", "Invoices", "payments:view", "list"], ["finance", "Finance", "finance:view", "chart"], ["payouts", "Payouts", "payouts:view", "wallet"], ["fx", "FX rates", "finance:view", "globe"]]],
   ["People", [["users", "User Management & Security", "customers:view", "users"]]],
   ["Sourcing", [
     ["sourcing", "Sourcing overview", "sourcing:view", "layers"], ["sourcing/suppliers", "Suppliers", "sourcing:view", "store"], ["sourcing/catalogue", "Catalogue and imports", "sourcing:view", "list"],
@@ -52,9 +52,9 @@ export function AdminLayout() {
   const { user, ready } = useAuth();
   const { pathname } = useLocation();
   const drawer = useRef<HTMLDialogElement>(null);
-  // a shop's own page goes back to the list of shops; every other page goes back to the overview
-  const detail = /^\/admin\/sellers\/./.test(pathname);
-  const back = useBack(detail ? "/admin/sellers" : "/admin/overview");
+  // a shop's or an invoice's own page goes back to its list; every other page goes back to the overview
+  const detail = /^\/admin\/(sellers|invoices)\/./.exec(pathname)?.[1];
+  const back = useBack(detail ? `/admin/${detail}` : "/admin/overview");
   const close = () => drawer.current?.close();
   // an open modal would keep blocking the page after the window grows past the drawer
   useEffect(() => {
@@ -76,7 +76,7 @@ export function AdminLayout() {
 
   const path = pathname.replace(/^\/admin\/?/, "");
   const section = path.split("/")[0] ?? "";
-  // sourcing pages have two parts ("sourcing/stock"); a shop's page belongs to "sellers"
+  // sourcing pages have two parts ("sourcing/stock"); a shop's page belongs to "sellers", an invoice's to "invoices"
   const current = SECTIONS.find(([to]) => to === path) ?? SECTIONS.find(([to]) => to === section);
   // The API refuses these too; this only avoids showing an empty screen and a failed request.
   // The message sits inside the admin shell, so the menu is still there to pick somewhere else.
@@ -108,7 +108,7 @@ export function AdminLayout() {
             </button>
             <h1 className="t-display">Admin</h1>
             <p className="admin-crumb t-meta min-w-0 truncate text-ink-600">
-              {detail ? "Sellers · Shop details" : current?.[1]}
+              {detail === "sellers" ? "Sellers · Shop details" : detail ? "Invoices · Invoice" : current?.[1]}
               {/* the phone has no room for both, and the page name matters more there */}
               <span className={current ? "max-sm:hidden" : ""}>{current ? " · " : ""}{user.adminRole ? ROLE_LABELS[user.adminRole] : "No staff role"}</span>
             </p>

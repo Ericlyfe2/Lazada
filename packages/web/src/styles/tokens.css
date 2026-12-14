@@ -281,3 +281,10 @@ tr:hover .admin-avatar { transform: rotate(-6deg) scale(1.08); }
   .admin-ui .admin-table tbody td { padding: 12px 10px; }
   .admin-stat-n { font-size: 34px; line-height: 38px; }
 }
+
+/* Printing an invoice prints the invoice: everything that does not contain it, or sit inside it, is left off the paper. */
+@media print {
+  body:has(.invoice-sheet) *:not(:has(.invoice-sheet)):not(.invoice-sheet):not(.invoice-sheet *) { display: none !important; }
+  body:has(.invoice-sheet) :has(.invoice-sheet) { position: static !important; max-width: none !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; background: none !important; transform: none !important; animation: none !important; }
+  .invoice-sheet { padding: 12mm !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
+}

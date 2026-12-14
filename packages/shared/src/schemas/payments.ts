@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PAYMENT_ATTEMPT_STATUSES, PAYMENT_PROVIDERS, STRIPE_METHODS } from "../payments.js";
+import { PAYMENT_ATTEMPT_STATUSES, PAYMENT_PROVIDERS, PAYPAL_METHODS, STRIPE_METHODS } from "../payments.js";
 
 /** Starts an online payment attempt. The amount is never supplied by the client. */
 export const paymentInitiateSchema = z.object({
@@ -8,6 +8,8 @@ export const paymentInitiateSchema = z.object({
   phone: z.string().trim().min(7).max(32).optional(),
   // Only for Stripe: pay by card, or by stablecoin. Defaults to card.
   stripeMethod: z.enum(STRIPE_METHODS).optional(),
+  // Only for PayPal: a PayPal balance or card, or crypto. Defaults to paypal.
+  paypalMethod: z.enum(PAYPAL_METHODS).optional(),
   // Stable per checkout click. A retry after a timeout reuses it and cannot create a second attempt.
   idempotencyKey: z.string().trim().min(8).max(120),
 });

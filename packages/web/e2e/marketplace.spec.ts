@@ -93,7 +93,7 @@ test("a shop is applied for, approved, sells an item and fulfils the order", asy
   await buyer.getByRole("button", { name: "Continue", exact: true }).click();
   await buyer.getByRole("button", { name: "Continue to payment" }).click();
   // this journey is about paying the courier on arrival
-  await buyer.getByRole("radio", { name: /Pay on delivery/ }).check({ force: true });
+  await buyer.locator("label").filter({ has: buyer.getByRole("radio", { name: /Pay on delivery/ }) }).click();
   await buyer.getByRole("button", { name: "Review and confirm" }).click();
   await buyer.getByRole("button", { name: "Place order" }).click();
   await expect(buyer.getByText("Order placed!")).toBeVisible();

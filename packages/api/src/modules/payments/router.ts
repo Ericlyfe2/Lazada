@@ -5,12 +5,12 @@ import { rateLimit } from "../../middleware/rateLimit.js";
 import { cancelAttempt, getAttempt, initiatePayment, listMethods, refreshAttempt } from "./service.js";
 import { env } from "../../config/env.js";
 import { originOf } from "../../lib/seo.js";
-import { handleMtnCallback, handleStripeWebhook, handleTelecelCallback } from "./webhooks.js";
+import { handleMtnCallback, handlePayPalWebhook, handlePaystackWebhook, handleStripeWebhook, handleTelecelCallback } from "./webhooks.js";
 
 export const paymentsRouter = Router();
 
 /**
- * Where Stripe sends the shopper back to. The configured site address wins; failing that, the page the request came from
+ * Where a hosted payment page sends the shopper back to. The configured site address wins; failing that, the page the request came from
  * if it is one of the allowed origins (the dev server proxies the API, so the API's own address is the wrong one); failing
  * that, the address this request reached. A shopper cannot point it at another site.
  */
@@ -23,8 +23,8 @@ function returnOrigin(req: Request): string {
 }
 
 /** Public: what the checkout screen may offer right now, with an exact reason when it cannot. */
-paymentsRouter.get("/payments/methods", rateLimit(120, 60_000), (_req, res) => {
-  res.json(listMethods());
+paymentsRouter.get("/payments/methods", rateLimit(120, 60_000), async (_req, res) => {
+  res.json(await listMethods());
 });
 
 /** Starts an online collection against an order the caller owns. The amount comes from the order. */
@@ -69,6 +69,22 @@ paymentsRouter.post("/payments/webhooks/telecel", rateLimit(300, 60_000), async 
 /** Stripe signs the exact bytes it sends, so the raw body is what gets checked. 400 = bad signature, 500 = please retry. */
 paymentsRouter.post("/payments/webhooks/stripe", rateLimit(300, 60_000), async (req, res) => {
   const result = await handleStripeWebhook(raw(req), req.header("stripe-signature") ?? null);
+  if (!result.ok) return void res.status(400).json({ received: false });
+  if (result.retry) return void res.status(500).json({ received: false, retry: true });
+  res.status(200).json({ received: true, duplicate: result.duplicate ?? false });
+});
+
+/** PayPal is asked whether it sent these exact bytes. 400 = it did not, 500 = please deliver again. */
+paymentsRouter.post("/payments/webhooks/paypal", rateLimit(300, 60_000), async (req, res) => {
+  const result = await handlePayPalWebhook(raw(req), (name) => req.header(name) ?? null);
+  if (!result.ok) return void res.status(400).json({ received: false });
+  if (result.retry) return void res.status(500).json({ received: false, retry: true });
+  res.status(200).json({ received: true, duplicate: result.duplicate ?? false });
+});
+
+/** Paystack signs the exact bytes it sends. 400 = bad signature, 500 = please deliver again. */
+paymentsRouter.post("/payments/webhooks/paystack", rateLimit(300, 60_000), async (req, res) => {
+  const result = await handlePaystackWebhook(raw(req), (name) => req.header(name) ?? null);
   if (!result.ok) return void res.status(400).json({ received: false });
   if (result.retry) return void res.status(500).json({ received: false, retry: true });
   res.status(200).json({ received: true, duplicate: result.duplicate ?? false });

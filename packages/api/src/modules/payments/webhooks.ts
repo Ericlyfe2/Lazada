@@ -4,7 +4,10 @@ import type { PaymentProvider } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { paymentConfig } from "./config.js";
 import { clientFor, healthFor } from "./registry.js";
-import { applyProviderResult, attemptForCallback } from "./service.js";
+import { applyProviderResult, attemptForCallback, syncAttempt } from "./service.js";
+import { verifyPayPalWebhook } from "./providers/paypal.js";
+import { httpFetch } from "./providers/types.js";
+import { parsePaystack, verifyPaystackSignature } from "./providers/paystack.js";
 import { verifyStripeSignature } from "./providers/stripe.js";
 
 export type WebhookOutcome = { ok: boolean; duplicate?: boolean; applied?: boolean; reason?: string };
@@ -141,6 +144,117 @@ export async function handleStripeWebhook(rawBody: string, signature: string | n
   }
 }
 
+/** The PayPal events that can change whether money was collected. Every other type is acknowledged and ignored. */
+const PAYPAL_EVENTS = new Set([
+  "CHECKOUT.ORDER.APPROVED",
+  "CHECKOUT.ORDER.COMPLETED",
+  "CHECKOUT.ORDER.DECLINED",
+  "PAYMENT.CAPTURE.COMPLETED",
+  "PAYMENT.CAPTURE.PENDING",
+  "PAYMENT.CAPTURE.DENIED",
+  "PAYMENT.CAPTURE.DECLINED",
+]);
+
+/** The PayPal order an event is about: the event's own subject, or the order a capture belongs to. */
+function paypalOrderId(type: string, resource: Record<string, unknown>): string | null {
+  if (type.startsWith("CHECKOUT.ORDER.")) return typeof resource["id"] === "string" ? resource["id"] : null;
+  const related = (resource["supplementary_data"] as { related_ids?: { order_id?: unknown } } | undefined)?.related_ids?.order_id;
+  if (typeof related === "string" && related.length > 0) return related;
+  const links = Array.isArray(resource["links"]) ? (resource["links"] as { rel?: unknown; href?: unknown }[]) : [];
+  const up = links.find((l) => l?.rel === "up" && typeof l.href === "string")?.href as string | undefined;
+  return /\/v2\/checkout\/orders\/([A-Z0-9]+)/.exec(up ?? "")?.[1] ?? null;
+}
+
+/**
+ * PayPal webhook. PayPal itself is asked whether it sent this exact body; only then is anything stored or looked up. The
+ * body is a lookup key: the order is read back from PayPal, and an approved one is collected here, which also covers a
+ * customer who approved and then closed the browser.
+ */
+export async function handlePayPalWebhook(rawBody: string, header: (name: string) => string | null): Promise<WebhookOutcome & { retry?: boolean }> {
+  const cfg = paymentConfig().paypal.config;
+  if (!cfg) return { ok: false, reason: "not configured" };
+  let genuine: boolean;
+  try {
+    genuine = await verifyPayPalWebhook(cfg, httpFetch, rawBody, header);
+  } catch {
+    return { ok: true, retry: true, reason: "could not verify with provider" };
+  }
+  if (!genuine) return { ok: false, reason: "invalid signature" };
+
+  const event = (safeJson(rawBody) ?? {}) as { id?: unknown; event_type?: unknown; resource?: unknown };
+  const eventId = typeof event.id === "string" && event.id.length > 0 ? event.id : createHash("sha256").update(rawBody).digest("hex");
+  const type = typeof event.event_type === "string" ? event.event_type : "";
+  const resource = (typeof event.resource === "object" && event.resource !== null ? event.resource : {}) as Record<string, unknown>;
+  const orderId = paypalOrderId(type, resource);
+  const reference = typeof resource["invoice_id"] === "string" ? resource["invoice_id"] : null;
+
+  // PayPal puts the payer's name, email and address in the event. Only what identifies the payment is kept.
+  const kept = { id: eventId, event_type: type, order_id: orderId, resource_id: typeof resource["id"] === "string" ? resource["id"] : null, status: typeof resource["status"] === "string" ? resource["status"] : null };
+  const fresh = await recordWebhook("PAYPAL", eventId, true, kept);
+  if (!fresh) {
+    const seen = await prisma.paymentWebhookEvent.findUnique({ where: { provider_eventId: { provider: "PAYPAL", eventId } } });
+    if (seen?.processedAt && seen.outcome !== "STATUS_FAILED" && seen.outcome !== "BUSY") return { ok: true, duplicate: true };
+  }
+  if (!PAYPAL_EVENTS.has(type)) {
+    await finish(eventId, "PAYPAL", "IGNORED");
+    return { ok: true, reason: "event type not used" };
+  }
+  const attempt = await attemptForCallback("PAYPAL", orderId, reference);
+  if (!attempt || !attempt.providerReference) {
+    await finish(eventId, "PAYPAL", "NO_ATTEMPT");
+    return { ok: true, reason: "no matching attempt" };
+  }
+  try {
+    const { status, busy } = await syncAttempt({ id: attempt.id, provider: attempt.provider, providerReference: attempt.providerReference });
+    // The customer's own return to the shop is collecting it right now. Ask PayPal to call again in case that one stops halfway.
+    await finish(eventId, "PAYPAL", busy ? "BUSY" : status);
+    return busy ? { ok: true, retry: true, reason: "already being collected" } : { ok: true, applied: true };
+  } catch {
+    await finish(eventId, "PAYPAL", "STATUS_FAILED");
+    return { ok: true, retry: true, reason: "could not verify with provider" };
+  }
+}
+
+/**
+ * Paystack webhook. The signature must verify or nothing is read or stored. Even then the event is only a lookup key: the
+ * transaction is verified with Paystack, and that answer settles the order.
+ */
+export async function handlePaystackWebhook(rawBody: string, header: (name: string) => string | null): Promise<WebhookOutcome & { retry?: boolean }> {
+  const cfg = paymentConfig().paystack.config;
+  if (!cfg) return { ok: false, reason: "not configured" };
+  if (!verifyPaystackSignature(cfg, rawBody, header)) return { ok: false, reason: "invalid signature" };
+
+  const event = (safeJson(rawBody, parsePaystack) ?? {}) as { event?: unknown; data?: { id?: unknown; reference?: unknown; status?: unknown } };
+  const type = typeof event.event === "string" ? event.event : "";
+  const reference = typeof event.data?.reference === "string" ? event.data.reference : null;
+  // Paystack events carry no id of their own; the body is the same every time one is delivered again.
+  const eventId = createHash("sha256").update(rawBody).digest("hex");
+  // The event holds the customer's email, card digits and network address. Only what identifies the payment is kept.
+  const kept = { event: type, reference, transaction_id: typeof event.data?.id === "number" || typeof event.data?.id === "string" ? String(event.data.id) : null, status: typeof event.data?.status === "string" ? event.data.status : null };
+  const fresh = await recordWebhook("PAYSTACK", eventId, true, kept);
+  if (!fresh) {
+    const seen = await prisma.paymentWebhookEvent.findUnique({ where: { provider_eventId: { provider: "PAYSTACK", eventId } } });
+    if (seen?.processedAt && seen.outcome !== "STATUS_FAILED" && seen.outcome !== "BUSY") return { ok: true, duplicate: true };
+  }
+  if (type !== "charge.success") {
+    await finish(eventId, "PAYSTACK", "IGNORED");
+    return { ok: true, reason: "event type not used" };
+  }
+  const attempt = await attemptForCallback("PAYSTACK", reference, reference);
+  if (!attempt) {
+    await finish(eventId, "PAYSTACK", "NO_ATTEMPT");
+    return { ok: true, reason: "no matching attempt" };
+  }
+  try {
+    const { status, busy } = await syncAttempt({ id: attempt.id, provider: attempt.provider, providerReference: attempt.providerReference ?? attempt.internalReference });
+    await finish(eventId, "PAYSTACK", busy ? "BUSY" : status);
+    return busy ? { ok: true, retry: true, reason: "asked to slow down" } : { ok: true, applied: true };
+  } catch {
+    await finish(eventId, "PAYSTACK", "STATUS_FAILED");
+    return { ok: true, retry: true, reason: "could not verify with provider" };
+  }
+}
+
 /** Telecel aggregator callback: HMAC-signed over the raw body. */
 export async function handleTelecelCallback(rawBody: string, signature: string | null): Promise<WebhookOutcome> {
   const cfg = paymentConfig();
@@ -192,9 +306,9 @@ function safeEqual(a: string, b: string): boolean {
   return ba.length === bb.length && timingSafeEqual(ba, bb);
 }
 
-function safeJson(text: string): unknown {
+function safeJson(text: string, parse: (text: string) => unknown = JSON.parse): unknown {
   try {
-    return JSON.parse(text) as unknown;
+    return parse(text);
   } catch {
     return null;
   }

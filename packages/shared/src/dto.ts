@@ -180,7 +180,7 @@ export interface OrderPayload {
   canCancel: boolean;
 }
 
-export type PaymentMethod = "MOMO" | "COD" | "MTN_MOMO" | "TELECEL_CASH" | "FLASH" | "STRIPE";
+export type PaymentMethod = "MOMO" | "COD" | "MTN_MOMO" | "TELECEL_CASH" | "FLASH" | "STRIPE" | "PAYPAL" | "PAYSTACK";
 export type PaymentStatus = "PENDING" | "PAID" | "REFUNDED" | "VOID";
 export type SellerStatus = "PENDING" | "APPROVED" | "SUSPENDED" | "REJECTED";
 
@@ -329,6 +329,46 @@ export interface AdminPaymentEvent {
   at: string;
 }
 export interface AdminPaymentDetail { payment: AdminPayment; events: AdminPaymentEvent[] }
+/** One invoice in the admin list. Every payment has exactly one, whatever its method or state. */
+export interface AdminInvoice {
+  /** Never reused and never changed, for example INV-000042. */
+  number: string;
+  orderId: string;
+  issuedAt: string;
+  customer: string;
+  method: PaymentMethod;
+  methodLabel: string;
+  status: PaymentStatus;
+  /** US-dollar decimal strings. */
+  total: string;
+  refunded: string;
+  paidAt: string | null;
+}
+export interface AdminInvoiceList { items: AdminInvoice[]; total: number; page: number; take: number }
+/** The printable document. All amounts are US-dollar decimal strings. */
+export interface AdminInvoiceDetail extends AdminInvoice {
+  /** Who is invoicing: the business name, then any address and tax lines the operator configured. */
+  from: string[];
+  billTo: { name: string; email: string; address: string | null };
+  lines: { title: string; shop: string; qty: number; unitPrice: string; lineTotal: string }[];
+  subtotal: string;
+  shipping: string;
+  /** What came off the order because a shop cancelled or the customer returned part of it before paying. "0.00" when nothing did. */
+  removed: string;
+  paid: string;
+  balanceDue: string;
+  /** provider: confirmed by the payment provider; manual: recorded by staff; none: no money taken. */
+  confirmation: "provider" | "manual" | "none";
+  provider: string | null;
+  providerReference: string | null;
+  /** The provider's id for the charge itself (what to search for in Stripe or PayPal), when it is known. */
+  transactionId: string | null;
+  /** What the customer was charged, when that was not US dollars. A refund goes back in this currency. */
+  charge: import("./payments.js").PaymentCharge | null;
+  /** The reference staff typed when they recorded a payment by hand. */
+  reference: string | null;
+  refunds: { amount: string; reference: string; at: string }[];
+}
 export type UserAccountStatus = "ACTIVE" | "SUSPENDED" | "DISABLED";
 
 export interface AdminUser {
@@ -439,6 +479,7 @@ export const RECONCILIATION_KINDS = [
   "SUCCEEDED_NOT_APPLIED",
   "PAID_WITHOUT_SUCCESS",
   "AMOUNT_MISMATCH",
+  "NEEDS_REVIEW",
   "DUPLICATE_SUCCESS",
   "DUPLICATE_REFERENCE",
   "STALE_PENDING",

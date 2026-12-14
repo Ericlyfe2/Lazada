@@ -10,13 +10,15 @@ const TERMINAL: PaymentAttemptStatus[] = ["SUCCEEDED", "FAILED", "CANCELLED", "E
 const isTerminal = (s: PaymentAttemptStatus | undefined): boolean => s !== undefined && TERMINAL.includes(s);
 
 /**
- * Where Stripe sends the shopper back to (success and "back" links both land here). It never trusts the address it was
- * opened with: it asks the API, which asks Stripe, and shows what Stripe says.
+ * Where Stripe, PayPal or Paystack sends the shopper back to (success and "back" links both land here). It never trusts the address
+ * it was opened with: it asks the API, which asks the provider (and, for an approved PayPal payment, collects it), and
+ * shows what the provider says.
  */
 export function PaymentReturnPage() {
   useDocumentTitle("Your payment");
   const [params] = useSearchParams();
-  const attemptId = params.get("attempt") ?? "";
+  // a provider may add its own text after ours, so take only the id
+  const attemptId = /^[0-9a-f-]{36}/i.exec(params.get("attempt") ?? "")?.[0] ?? "";
   const cameBack = params.get("cancelled") === "1";
   const qc = useQueryClient();
 
@@ -24,7 +26,11 @@ export function PaymentReturnPage() {
     queryKey: ["payment-attempt", "return", attemptId],
     queryFn: () => api<PaymentAttemptView>(`/payments/attempts/${attemptId}/refresh`, { method: "POST" }),
     enabled: attemptId.length > 0,
-    refetchInterval: (q) => (isTerminal((q.state.data as PaymentAttemptView | undefined)?.status) ? false : 4000),
+    refetchInterval: (q) => {
+      const now = q.state.data as PaymentAttemptView | undefined;
+      // Paystack limits how often it may be asked, and tells us by itself when the payment arrives
+      return isTerminal(now?.status) ? false : now?.provider === "PAYSTACK" ? 10_000 : 4000;
+    },
     retry: false,
   });
   const attempt = check.data;
@@ -46,7 +52,12 @@ export function PaymentReturnPage() {
       if (!attempt) throw new Error("No payment to repeat");
       return api<PaymentAttemptView>(`/orders/${attempt.orderId}/payments`, {
         method: "POST",
-        body: { provider: "STRIPE", stripeMethod: attempt.stripeMethod ?? "card", idempotencyKey: crypto.randomUUID() },
+        body: {
+          provider: attempt.provider,
+          ...(attempt.stripeMethod ? { stripeMethod: attempt.stripeMethod } : {}),
+          ...(attempt.paypalMethod ? { paypalMethod: attempt.paypalMethod } : {}),
+          idempotencyKey: crypto.randomUUID(),
+        },
       });
     },
     onSuccess: (row) => {
@@ -58,12 +69,14 @@ export function PaymentReturnPage() {
   if (check.isError) return <ErrorCard onRetry={() => void check.refetch()} />;
   if (!attempt) return <div className="mx-auto max-w-[430px] px-4 py-10"><div className="skeleton h-40 rounded-card" aria-hidden="true" /></div>;
 
-  const crypto_ = attempt.stripeMethod === "crypto";
+  const who = attempt.provider === "PAYPAL" ? "PayPal" : attempt.provider === "PAYSTACK" ? "Paystack" : "Stripe";
+  const crypto_ = attempt.stripeMethod === "crypto" || attempt.paypalMethod === "crypto";
   const Shell = ({ title, body, tone, children }: { title: string; body: string; tone: "ok" | "bad" | "wait"; children?: React.ReactNode }) => (
     <div className="mx-auto max-w-[430px] px-4 py-10 text-center" role="status" aria-live="polite" data-testid="payment-return" data-status={attempt.status}>
       <h1 className={`t-display ${tone === "ok" ? "text-accent-green" : tone === "bad" ? "text-mall" : "text-ink-900"}`}>{title}</h1>
       <p className="t-body mt-2 text-ink-600">{body}</p>
       <p className="t-price mt-3">${attempt.amount}</p>
+      {attempt.charge ? <p className="t-meta text-ink-600">Charged as {attempt.charge.currency} {attempt.charge.amount}</p> : null}
       <div className="mt-4 flex flex-col items-center gap-2">{children}</div>
     </div>
   );
@@ -79,7 +92,7 @@ export function PaymentReturnPage() {
 
   if (attempt.status === "UNDER_REVIEW") {
     return (
-      <Shell tone="wait" title="We are checking your payment" body="The amount Stripe received did not match your order, so a person is reviewing it. You will not be charged twice.">
+      <Shell tone="wait" title="We are checking your payment" body={`${who} received a payment that came late or did not match your order, so a person is checking it. Please do not pay again; your order updates when it is settled.`}>
         <Link to="/orders" className="rounded-pill bg-pink px-6 py-2.5 font-semibold text-white">My orders</Link>
       </Shell>
     );
@@ -103,7 +116,7 @@ export function PaymentReturnPage() {
     return (
       <Shell tone="wait" title="You have not paid yet" body="Your order is saved. Continue to the secure payment page, or cancel this payment.">
         {attempt.redirectUrl ? (
-          <a href={attempt.redirectUrl} className="rounded-pill bg-accent-orange px-6 py-2.5 font-semibold text-white" data-testid="continue-to-stripe">Continue to secure payment</a>
+          <a href={attempt.redirectUrl} className="rounded-pill bg-accent-orange px-6 py-2.5 font-semibold text-white" data-testid="continue-to-pay">Continue to secure payment</a>
         ) : null}
         <button type="button" onClick={() => cancel.mutate()} disabled={cancel.isPending} className="t-body text-ink-600 underline underline-offset-2">Cancel payment</button>
         {cancel.isError ? <p role="alert" className="t-meta text-mall">{cancel.error.message}</p> : null}
@@ -115,9 +128,9 @@ export function PaymentReturnPage() {
     <Shell
       tone="wait"
       title="Confirming your payment"
-      body={crypto_ ? "Stablecoin payments can take a few minutes to confirm on the network. You can leave this page; your order updates by itself." : "Stripe is confirming your payment. This page updates by itself."}
+      body={crypto_ ? "Crypto payments can take a few minutes to confirm on the network. You can leave this page; your order updates by itself." : `${who} is confirming your payment. This page updates by itself.`}
     >
-      <p className="t-meta text-ink-400">{check.isFetching ? "Checking…" : "Waiting for Stripe."}</p>
+      <p className="t-meta text-ink-400">{check.isFetching ? "Checking…" : `Waiting for ${who}.`}</p>
       {attempt.redirectUrl ? <a href={attempt.redirectUrl} className="t-body text-ink-600 underline underline-offset-2">Not paid yet? Continue to secure payment</a> : null}
       <Link to="/orders" className="t-meta text-ink-600 underline underline-offset-2">My orders</Link>
     </Shell>

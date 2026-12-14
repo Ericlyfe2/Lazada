@@ -5,7 +5,7 @@
  * is trusted: the API re-reads the order total and the provider result.
  */
 
-export const PAYMENT_PROVIDERS = ["MTN_MOMO", "TELECEL_CASH", "FLASH", "STRIPE"] as const;
+export const PAYMENT_PROVIDERS = ["MTN_MOMO", "TELECEL_CASH", "FLASH", "STRIPE", "PAYPAL", "PAYSTACK"] as const;
 export type PaymentProvider = (typeof PAYMENT_PROVIDERS)[number];
 
 export const PAYMENT_ATTEMPT_STATUSES = [
@@ -49,13 +49,22 @@ export function isTerminalAttempt(status: PaymentAttemptStatus): boolean {
 }
 
 /** Online providers settle through a verified attempt; COD and legacy MoMo are recorded by staff. */
-export const ONLINE_PROVIDERS: readonly PaymentProvider[] = ["MTN_MOMO", "TELECEL_CASH", "FLASH", "STRIPE"];
+export const ONLINE_PROVIDERS: readonly PaymentProvider[] = PAYMENT_PROVIDERS;
+
+/** True for a stored payment method that a provider collects online, so nothing may be sent until it is verified. */
+export const isOnlineMethod = (method: string): boolean => (PAYMENT_PROVIDERS as readonly string[]).includes(method);
+
+/** Providers that take the payment on their own web page, so an attempt has an address to send the customer to. */
+export const HOSTED_PROVIDERS: readonly PaymentProvider[] = ["STRIPE", "PAYPAL", "PAYSTACK"];
+export const isHostedProvider = (provider: string): boolean => (HOSTED_PROVIDERS as readonly string[]).includes(provider);
 
 export const PROVIDER_LABELS: Record<PaymentProvider, string> = {
   MTN_MOMO: "MTN Mobile Money",
   TELECEL_CASH: "Telecel Cash",
   FLASH: "Flashcoin (FLASH)",
   STRIPE: "Card or crypto (Stripe)",
+  PAYPAL: "PayPal, card or crypto (PayPal)",
+  PAYSTACK: "Card or mobile money (Paystack)",
 };
 
 export const METHOD_LABELS: Record<string, string> = {
@@ -65,15 +74,29 @@ export const METHOD_LABELS: Record<string, string> = {
   TELECEL_CASH: "Telecel Cash",
   FLASH: "Flashcoin (FLASH)",
   STRIPE: "Card or crypto (Stripe)",
+  PAYPAL: "PayPal, card or crypto (PayPal)",
+  PAYSTACK: "Card or mobile money (Paystack)",
 };
 
 /** Maps the checkout choice (web-friendly) to the stored method / provider. */
-export const CHECKOUT_METHODS = ["cod", "mtn", "telecel", "flash", "card", "crypto"] as const;
+export const CHECKOUT_METHODS = ["cod", "mtn", "telecel", "flash", "card", "crypto", "paypal", "paypal_crypto", "paystack"] as const;
 export type CheckoutMethod = (typeof CHECKOUT_METHODS)[number];
 
 /** What a Stripe payment page offers. "card" is cards and wallets such as Apple Pay; "crypto" is Stripe's stablecoin option. */
 export const STRIPE_METHODS = ["card", "crypto"] as const;
 export type StripeMethod = (typeof STRIPE_METHODS)[number];
+
+/** What a PayPal page offers. "paypal" is a PayPal balance or a card; "crypto" is PayPal's Pay with Crypto. */
+export const PAYPAL_METHODS = ["paypal", "crypto"] as const;
+export type PayPalMethod = (typeof PAYPAL_METHODS)[number];
+
+/** What the customer was really charged, when that was not US dollars. */
+export interface PaymentCharge {
+  currency: string;
+  amount: string;
+  /** Units of that currency per US dollar. */
+  rate: string;
+}
 
 export interface PaymentMethodOption {
   /** What checkout submits. */
@@ -86,6 +109,8 @@ export interface PaymentMethodOption {
   available: boolean;
   /** Why it cannot be chosen. Never null when `available` is false. */
   disabledReason: string | null;
+  /** Set when paying this way is charged in another currency. `rateScaled` is units per US dollar, scaled by 1e8. */
+  chargedIn?: { currency: "GHS"; rateScaled: string };
 }
 
 export interface PaymentMethodsPayload {
@@ -125,10 +150,14 @@ export interface PaymentAttemptView {
   verifiedAt: string | null;
   failure: { code: string; message: string } | null;
   flash: FlashPaymentView | null;
-  /** Where to send the customer to finish paying on the provider's own page (Stripe). Null for wallet prompts. */
+  /** Where to send the customer to finish paying on the provider's own page (Stripe, PayPal). Null for wallet prompts. */
   redirectUrl: string | null;
   /** Which Stripe payment page was asked for: a card, or a stablecoin transfer. Null for every other provider. */
   stripeMethod: StripeMethod | null;
+  /** Which PayPal page was asked for. Null for every other provider. */
+  paypalMethod: PayPalMethod | null;
+  /** The amount on the provider's page, when it is not in US dollars. */
+  charge: PaymentCharge | null;
 }
 
 export interface ProviderHealth {

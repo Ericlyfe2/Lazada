@@ -1,5 +1,6 @@
 import { paymentConfig } from "../payments/config.js";
 import { healthFor } from "../payments/registry.js";
+import { chargeView, paystackQuote } from "../payments/paystackCharge.js";
 import { addressFields } from "../../lib/address.js";
 import { Router } from "express";
 import {
@@ -47,7 +48,18 @@ const METHOD_MAP = {
   flash: { method: "FLASH", provider: "FLASH" },
   card: { method: "STRIPE", provider: "STRIPE" },
   crypto: { method: "STRIPE", provider: "STRIPE" },
+  paypal: { method: "PAYPAL", provider: "PAYPAL" },
+  paypal_crypto: { method: "PAYPAL", provider: "PAYPAL" },
+  paystack: { method: "PAYSTACK", provider: "PAYSTACK" },
 } as const;
+
+/** Set when this order's money is taken in another currency: the exact charge once a payment has started, else only that it will be. */
+function foreignCharge(o: OrderRow): string | null {
+  if (o.payment?.method !== "PAYSTACK") return null;
+  const charge = o.paymentAttempts[0]?.provider === "PAYSTACK" ? chargeView(o.paymentAttempts[0]) : null;
+  if (charge) return `${charge.currency} ${charge.amount} by Paystack`;
+  return !o.paymentAttempts[0] && paymentConfig().paystack.config?.currency === "GHS" ? "Ghana cedis by Paystack" : null;
+}
 
 /** Renders an order at its FROZEN rate, never today's. */
 function toOrderPayload(o: OrderRow): OrderPayload {
@@ -76,7 +88,9 @@ function toOrderPayload(o: OrderRow): OrderPayload {
     shipping: toMoneyWith(o.shippingMinor, disp(itemBase.length), ctx),
     total: toMoneyWith(o.totalMinor, totalDisplay, ctx),
     charged: charged,
-    settlementNote: ghs
+    settlementNote: foreignCharge(o)
+      ? `Total ${charged.formatted}, charged in ${foreignCharge(o)}.`
+      : ghs
       ? `Total ${charged.formatted}, charged in US dollars.`
       : `${toMoneyWith(o.totalMinor, totalDisplay, ctx).formatted} shown. Charged as ${charged.formatted} at the rate when you ordered.`,
     payment: o.payment ? { method: o.payment.method, status: o.payment.status, amount: toMoney(o.payment.amountMinor, ctx) } : null,
@@ -152,6 +166,20 @@ ordersRouter.post("/orders", rateLimit(30, 60_000), async (req, res) => {
     if (!healthFor("STRIPE").available || (body.paymentMethod === "crypto" && !stripe?.cryptoEnabled)) {
       throw new AppError(400, "PAYMENT_METHOD_UNAVAILABLE", "That payment method is not available. Choose another way to pay.");
     }
+  }
+
+  // The same for PayPal and PayPal's Pay with Crypto.
+  if (body.paymentMethod === "paypal" || body.paymentMethod === "paypal_crypto") {
+    if (!healthFor("PAYPAL").available || (body.paymentMethod === "paypal_crypto" && !paymentConfig().paypal.config?.cryptoEnabled)) {
+      throw new AppError(400, "PAYMENT_METHOD_UNAVAILABLE", "That payment method is not available. Choose another way to pay.");
+    }
+  }
+
+  // Paystack also needs an exchange rate, an email address and a minimum amount. Say so before an order exists.
+  if (body.paymentMethod === "paystack") {
+    const { email } = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } });
+    const quote = await paystackQuote(subtotal + shipping, email);
+    if ("problem" in quote) throw new AppError(400, "PAYMENT_METHOD_UNAVAILABLE", quote.problem);
   }
 
   // A remote Postgres adds latency per statement; the default 5s transaction
@@ -265,7 +293,7 @@ ordersRouter.get("/orders/:id/receipt", async (req, res) => {
     include: { ...orderInclude, address: true, shipments: { include: { seller: { select: { id: true, name: true } } } }, paymentAttempts: { where: { status: "SUCCEEDED" }, orderBy: { verifiedAt: "desc" }, take: 1 } },
   });
   if (!row || !row.payment) throw new AppError(404, "ORDER_NOT_FOUND", "Order not found");
-  const payload = toOrderPayload({ ...row, paymentAttempts: [] });
+  const payload = toOrderPayload(row); // only a successful attempt is loaded above, so the note states what was really charged
   const shopOf = new Map(row.shipments.map((s) => [s.seller.id, s.seller.name]));
   const won = row.paymentAttempts[0];
   const confirmation: ReceiptPayload["payment"]["confirmation"] = row.payment.verified ? "provider" : row.payment.status === "PAID" ? "manual" : "none";

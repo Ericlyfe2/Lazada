@@ -24,6 +24,7 @@ import { dec } from "../catalog/products.js";
 import { PROVIDER_LABELS } from "@lazaada/shared";
 import { maskPhone } from "@lazaada/shared";
 import { providerStatusReport, flashcoinReport } from "../payments/registry.js";
+import { paystackRate } from "../payments/paystackCharge.js";
 import { checkNodeHealth, latestNodeHealth } from "../flashcoin/service.js";
 import { flashNodeConfig } from "../flashcoin/config.js";
 import { reconcileAttempt } from "../payments/service.js";
@@ -76,7 +77,7 @@ paymentsRouter.get("/payments", requirePermission("payments:view"), async (req, 
   res.json({ items: rows.map(toPayment), total, page: q.page, take: q.take });
 });
 
-const paymentWhere = (q: AdminPaymentQuery): Prisma.PaymentWhereInput => {
+export const paymentWhere = (q: AdminPaymentQuery): Prisma.PaymentWhereInput => {
   const where: Prisma.PaymentWhereInput = {};
   if (q.status) where.status = q.status;
   if (q.method) where.method = q.method;
@@ -199,8 +200,14 @@ paymentsRouter.get("/payments/attempts", requirePermission("payments:view"), asy
 });
 
 /** Health of every payment provider: configured, available and exactly why not. */
-paymentsRouter.get("/payments/providers", requirePermission("payments:view"), (_req, res) => {
+paymentsRouter.get("/payments/providers", requirePermission("payments:view"), async (_req, res) => {
   const body: ProviderStatusReport = providerStatusReport();
+  // Paystack can be configured and still not be offered, because it has no exchange rate to charge at.
+  const paystack = body.providers.find((p) => p.provider === "PAYSTACK");
+  if (paystack?.available) {
+    const found = await paystackRate();
+    if ("problem" in found) Object.assign(paystack, { available: false, detail: found.problem });
+  }
   res.json(body);
 });
 

@@ -2,6 +2,8 @@ import { Fragment, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   METHOD_LABELS,
+  PAYMENT_PROVIDERS,
+  PROVIDER_LABELS,
   can,
   type AdminPayment,
   type AdminPaymentAttempt,
@@ -15,7 +17,8 @@ import {
   type ReconciliationKind,
   type ReconciliationReport,
 } from "@lazaada/shared";
-import { api, apiBlob } from "../../lib/api";
+import { api } from "../../lib/api";
+import { downloadFile } from "../../lib/download";
 import { useAuth } from "../../providers/AuthProvider";
 import { ErrorCard } from "../../components/ui/States";
 import { Table, inputCls } from "./cells";
@@ -36,6 +39,7 @@ const KIND_LABELS: Record<ReconciliationKind, string> = {
   SUCCEEDED_NOT_APPLIED: "Provider paid, order not updated",
   PAID_WITHOUT_SUCCESS: "Marked paid, no provider payment",
   AMOUNT_MISMATCH: "Amount collected differs from amount due",
+  NEEDS_REVIEW: "Late or wrong payment waiting for a decision",
   DUPLICATE_SUCCESS: "More than one successful payment",
   DUPLICATE_REFERENCE: "Reference used by more than one attempt",
   STALE_PENDING: "Attempt still open after its time ran out",
@@ -403,9 +407,7 @@ function Attempts({ canManage, range }: { canManage: boolean; range: Range }) {
         />
         <select aria-label="Attempt provider" value={provider} onChange={(e) => change(setProvider)(e.target.value)} className={`${inputCls} bg-surface`}>
           <option value="">Any provider</option>
-          <option value="MTN_MOMO">MTN Mobile Money</option>
-          <option value="TELECEL_CASH">Telecel Cash</option>
-          <option value="FLASH">Flashcoin</option>
+          {PAYMENT_PROVIDERS.map((p) => <option key={p} value={p}>{PROVIDER_LABELS[p]}</option>)}
         </select>
         <select aria-label="Attempt status" value={status} onChange={(e) => change(setStatus)(e.target.value)} className={`${inputCls} bg-surface`}>
           <option value="">Any status</option>
@@ -472,7 +474,6 @@ function Records({ range }: { range: Range }) {
 
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
-  // The file is fetched with the admin's sign-in, then handed to the browser as a download.
   const download = async () => {
     setExporting(true);
     setExportError(null);
@@ -481,15 +482,7 @@ function Records({ range }: { range: Range }) {
       const filters = new URLSearchParams(params);
       filters.delete("page");
       filters.delete("take");
-      const blob = await apiBlob(`/admin/payments/export.csv?${filters.toString()}`);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `lazaada-payments-${new Date().toISOString().slice(0, 10)}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      await downloadFile(`/admin/payments/export.csv?${filters.toString()}`, `lazaada-payments-${new Date().toISOString().slice(0, 10)}.csv`);
     } catch (e) {
       setExportError(e instanceof Error ? e.message : "The export failed.");
     } finally {
@@ -545,11 +538,7 @@ function Records({ range }: { range: Range }) {
         </select>
         <select aria-label="Payment method" value={method} onChange={(e) => change(setMethod)(e.target.value)} className={`${inputCls} bg-surface`}>
           <option value="">Any method</option>
-          <option value="MOMO">Mobile Money (on delivery)</option>
-          <option value="COD">Pay on delivery</option>
-          <option value="MTN_MOMO">MTN Mobile Money</option>
-          <option value="TELECEL_CASH">Telecel Cash</option>
-          <option value="FLASH">Flashcoin</option>
+          {Object.entries(METHOD_LABELS).map(([m, label]) => <option key={m} value={m}>{label}</option>)}
         </select>
         <select aria-label="Verification" value={verification} onChange={(e) => change(setVerification)(e.target.value)} className={`${inputCls} bg-surface`}>
           <option value="">Any verification</option>

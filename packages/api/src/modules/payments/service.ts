@@ -7,12 +7,14 @@ import {
   maskPhone,
   BASE_CURRENCY,
   minorToDecimalString,
+  isHostedProvider,
   phoneForProvider,
   type PaymentAttemptStatus,
   type PaymentAttemptView,
   type PaymentMethodsPayload,
   type PaymentMethodOption,
   type PaymentProvider,
+  type PayPalMethod,
   type StripeMethod,
 } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
@@ -21,8 +23,9 @@ import { dec } from "../catalog/products.js";
 import { TX_BUDGET } from "../orders/fulfilment.js";
 import { paymentConfig } from "./config.js";
 import { notifyPaymentConfirmed } from "./notify.js";
+import { chargeView, paystackQuote, paystackRate } from "./paystackCharge.js";
 import { healthFor, providerHealth, clientFor } from "./registry.js";
-import { ProviderError, type ProviderResult } from "./providers/types.js";
+import { ProviderError, type ProviderClient, type ProviderResult } from "./providers/types.js";
 import type { PaymentInitiateInput } from "@lazaada/shared";
 
 export type AttemptSource = "CUSTOMER" | "PROVIDER" | "SYSTEM" | "ADMIN";
@@ -53,6 +56,8 @@ export function toAttemptView(a: AttemptRow): PaymentAttemptView {
     // The payment page address is only useful while the attempt can still be paid.
     redirectUrl: ACTIVE.includes(a.status) ? a.redirectUrl : null,
     stripeMethod: a.provider === "STRIPE" ? stripeMethodOf(a.metadata) : null,
+    paypalMethod: a.provider === "PAYPAL" ? paypalMethodOf(a.metadata) : null,
+    charge: chargeView(a),
     flash: a.flash
       ? {
           network: a.flash.network,
@@ -74,13 +79,23 @@ function stripeMethodOf(metadata: unknown): StripeMethod {
   return m === "crypto" ? "crypto" : "card";
 }
 
+function paypalMethodOf(metadata: unknown): PayPalMethod {
+  const m = typeof metadata === "object" && metadata !== null ? (metadata as Record<string, unknown>)["paypalMethod"] : null;
+  return m === "crypto" ? "crypto" : "paypal";
+}
+
+/** Signing in to PayPal, or sending coins from a wallet, takes longer than tapping a phone prompt. Paystack gets the same. */
+const PAGE_ATTEMPT_MIN_MINUTES = 60;
+/** How long one request has to finish collecting an approved PayPal payment before another may try. */
+const CAPTURE_LEASE_MS = 30_000;
+
 /** Stripe refuses a payment page shorter than 30 minutes, so a Stripe attempt always lives at least that long (plus a margin). */
 const STRIPE_ATTEMPT_MIN_MINUTES = 35;
 /** The Stripe page closes this long before our attempt does, so a payment can never land after we gave up on it. */
 const STRIPE_CLOSE_EARLY_MS = 3 * 60_000;
 
 /** What the checkout screen shows for each way to pay. Order: the three online methods, then pay on delivery. */
-export function listMethods(): PaymentMethodsPayload {
+export async function listMethods(): Promise<PaymentMethodsPayload> {
   const health = providerHealth();
   const byProvider = new Map(health.map((h) => [h.provider, h]));
   const cedis = paymentConfig().ghsWallets;
@@ -93,6 +108,8 @@ export function listMethods(): PaymentMethodsPayload {
     methods: [
       // Ghana cedi wallets are only offered by a shop that settles in cedis (ALLOW_GHS_WALLETS); this one charges US dollars.
       ...stripeOptions(byProvider.get("STRIPE")!.available),
+      ...paypalOptions(byProvider.get("PAYPAL")!.available),
+      ...(await paystackOptions()),
       ...(cedis ? [online("MTN_MOMO", "mtn", "Approve a prompt on your MTN MoMo phone."), online("TELECEL_CASH", "telecel", "Approve a prompt on your Telecel Cash phone.")] : []),
       online("FLASH", "flash", "Pay from a Flashcoin wallet (available only once the network is verified)."),
       { id: "cod", provider: null, label: "Pay on delivery", description: "Pay the courier when your order arrives.", online: false, available: true, disabledReason: null },
@@ -110,6 +127,37 @@ function stripeOptions(stripeAvailable: boolean): PaymentMethodOption[] {
   ];
   if (cfg?.cryptoEnabled) {
     options.push({ id: "crypto", provider: "STRIPE", label: "Crypto (USDC stablecoin)", description: "Pay with a stablecoin such as USDC from your crypto wallet. Priced in US dollars.", online: true, available: true, disabledReason: null });
+  }
+  return options;
+}
+
+/** Paystack also needs a usable exchange rate when it charges cedis: no rate, no option. */
+async function paystackOptions(): Promise<PaymentMethodOption[]> {
+  const found = await paystackRate();
+  if ("problem" in found) return [];
+  const cedis = found.rate.currency === "GHS";
+  return [
+    {
+      id: "paystack",
+      provider: "PAYSTACK",
+      label: "Paystack",
+      description: `Pay with Visa, Mastercard or mobile money on Paystack's payment page.${cedis ? " Charged in Ghana cedis." : ""}`,
+      online: true,
+      available: true,
+      disabledReason: null,
+      ...(cedis ? { chargedIn: { currency: "GHS" as const, rateScaled: found.rate.rateScaled.toString() } } : {}),
+    },
+  ];
+}
+
+/** The same rule for PayPal: listed only when it really works. */
+function paypalOptions(available: boolean): PaymentMethodOption[] {
+  if (!available) return [];
+  const options: PaymentMethodOption[] = [
+    { id: "paypal", provider: "PAYPAL", label: "PayPal", description: "Pay with your PayPal balance, or with Visa and other cards, on PayPal's payment page.", online: true, available: true, disabledReason: null },
+  ];
+  if (paymentConfig().paypal.config?.cryptoEnabled) {
+    options.push({ id: "paypal_crypto", provider: "PAYPAL", label: "Crypto with PayPal", description: "Pay from your crypto wallet with Bitcoin, Ethereum, USDC and more. Priced in US dollars.", online: true, available: true, disabledReason: null });
   }
   return options;
 }
@@ -135,12 +183,12 @@ export async function initiatePayment(
   userId: string,
   orderId: string,
   input: PaymentInitiateInput,
-  /** The public address of this site, used for the Stripe return links. */
+  /** The public address of this site, used for the return links of hosted payment pages. */
   origin = "",
 ): Promise<PaymentAttemptView> {
   const order = await prisma.order.findFirst({
     where: { id: orderId, userId },
-    include: { payment: true },
+    include: { payment: true, address: { select: { name: true } }, user: { select: { firstName: true, lastName: true, email: true } } },
   });
   if (!order || !order.payment) throw new AppError(404, "ORDER_NOT_FOUND", "Order not found");
   const payment = order.payment;
@@ -161,29 +209,51 @@ export async function initiatePayment(
     return toAttemptView(replay);
   }
 
-  // Do not start a second charge while one is still live for this order and provider.
-  const active = await prisma.paymentAttempt.findFirst({
-    where: { orderId, provider: input.provider, status: { in: ACTIVE } },
-    orderBy: { createdAt: "desc" },
-    include: attemptInclude,
-  });
-  const stripeMethod: StripeMethod = input.stripeMethod ?? "card";
-  if (active && active.provider === "STRIPE" && active.status !== "UNDER_REVIEW" && active.expiresAt.getTime() >= Date.now()) {
-    // Back to checkout with a payment page still open: hand the same page back rather than make a second one.
-    if (active.redirectUrl && stripeMethodOf(active.metadata) === stripeMethod) return toAttemptView(active);
-    // They switched between card and crypto. Close the old page so only one can ever be paid.
-    if (await closeStripePage(active.id)) throw new AppError(409, "ATTEMPT_IN_PROGRESS", "That payment just changed. Check your order, then try again if it is not paid.", { attemptId: active.id });
-  } else if (active && active.status !== "UNDER_REVIEW" && active.expiresAt.getTime() < Date.now()) {
-    await expireAttempt(active.id);
-  } else if (active) {
-    throw new AppError(409, "ATTEMPT_IN_PROGRESS", "A payment for this order is already in progress", { attemptId: active.id });
-  }
-
   const health = healthFor(input.provider);
   if (!health.available) throw new AppError(409, "PROVIDER_UNAVAILABLE", health.detail, { provider: input.provider });
 
+  const stripeMethod: StripeMethod = input.stripeMethod ?? "card";
+  const paypalMethod: PayPalMethod = input.paypalMethod ?? "paypal";
   if (input.provider === "STRIPE" && stripeMethod === "crypto" && !paymentConfig().stripe.config?.cryptoEnabled) {
     throw new AppError(409, "PROVIDER_UNAVAILABLE", "Crypto payments are not available right now. Pay by card instead.", { provider: input.provider });
+  }
+  if (input.provider === "PAYPAL" && paypalMethod === "crypto" && !paymentConfig().paypal.config?.cryptoEnabled) {
+    throw new AppError(409, "PROVIDER_UNAVAILABLE", "Crypto payments are not available right now. Pay with PayPal instead.", { provider: input.provider });
+  }
+
+  // Worked out once, here: the attempt keeps this amount and rate whatever the rate does afterwards.
+  const quote = input.provider === "PAYSTACK" ? await paystackQuote(amountMinor, order.user.email) : null;
+  if (quote && "problem" in quote) throw new AppError(409, "PROVIDER_UNAVAILABLE", quote.problem, { provider: input.provider });
+
+  // Do not start a second charge while one is still live for this order, and never leave two payment pages open at once.
+  const hosted = isHostedProvider(input.provider);
+  const open = await prisma.paymentAttempt.findMany({ where: { orderId, status: { in: ACTIVE } }, orderBy: { createdAt: "desc" }, include: attemptInclude });
+  for (const a of open) {
+    const same = a.provider === input.provider;
+    const inTime = a.expiresAt.getTime() >= Date.now();
+    const busy = (): AppError => new AppError(409, "ATTEMPT_IN_PROGRESS", "A payment for this order is already in progress", { attemptId: a.id });
+    if (isHostedProvider(a.provider)) {
+      if (a.status === "UNDER_REVIEW") throw busy();
+      const samePage = a.provider === "STRIPE" ? stripeMethodOf(a.metadata) === stripeMethod : a.provider === "PAYPAL" ? paypalMethodOf(a.metadata) === paypalMethod : true;
+      // Back to checkout with a payment page still open: hand the same page back rather than make a second one.
+      if (same && samePage && inTime && a.redirectUrl && !a.captureStartedAt) return toAttemptView(a);
+      // A Stripe page closes before our attempt does, so one that ran out of time can no longer be paid.
+      if (a.provider === "STRIPE" && !inTime) {
+        await expireAttempt(a.id);
+        continue;
+      }
+      // They chose another way to pay. Close the old page first so only one can ever be paid.
+      if (await closeHostedPage(a)) {
+        const now = await prisma.paymentAttempt.findUniqueOrThrow({ where: { id: a.id }, select: { status: true } });
+        if (now.status === "SUCCEEDED" || ACTIVE.includes(now.status)) {
+          throw new AppError(409, "ATTEMPT_IN_PROGRESS", "That payment just changed. Check your order, then try again if it is not paid.", { attemptId: a.id });
+        }
+      }
+      continue;
+    }
+    if (!same && !hosted) continue;
+    if (a.status === "UNDER_REVIEW" || inTime) throw busy();
+    await expireAttempt(a.id);
   }
 
   let phone: string | null = null;
@@ -196,7 +266,8 @@ export async function initiatePayment(
   }
 
   const now = new Date();
-  const ttlMinutes = input.provider === "STRIPE" ? Math.max(paymentConfig().attemptTtlMinutes, STRIPE_ATTEMPT_MIN_MINUTES) : paymentConfig().attemptTtlMinutes;
+  const minMinutes = input.provider === "STRIPE" ? STRIPE_ATTEMPT_MIN_MINUTES : hosted ? PAGE_ATTEMPT_MIN_MINUTES : 0;
+  const ttlMinutes = Math.max(paymentConfig().attemptTtlMinutes, minMinutes);
   const expiresAt = new Date(now.getTime() + ttlMinutes * 60_000);
   const internalReference = `PAY-${randomUUID()}`;
 
@@ -213,6 +284,8 @@ export async function initiatePayment(
         idempotencyKey: input.idempotencyKey,
         expiresAt,
         ...(input.provider === "STRIPE" ? { metadata: { stripeMethod } } : {}),
+        ...(input.provider === "PAYPAL" ? { metadata: { paypalMethod } } : {}),
+        ...(quote ? { chargeMinor: quote.chargeMinor, chargeCurrency: quote.rate.currency, chargeRateScaled: quote.rate.rateScaled } : {}),
       },
       include: attemptInclude,
     });
@@ -239,10 +312,13 @@ export async function initiatePayment(
       amountMinor,
       phone: phone ?? "",
       description: `Lazaada order ${orderId.slice(0, 8)}`,
-      ...(input.provider === "STRIPE"
+      ...(quote ? { charge: { amountMinor: quote.chargeMinor, currency: quote.rate.currency } } : {}),
+      ...(hosted
         ? {
             hosted: {
-              method: stripeMethod,
+              method: input.provider === "PAYPAL" ? paypalMethod : stripeMethod,
+              customer: customerName(order.user, order.address?.name),
+              email: order.user.email,
               attemptId: attempt.id,
               orderId,
               expiresAt: new Date(expiresAt.getTime() - STRIPE_CLOSE_EARLY_MS),
@@ -255,7 +331,7 @@ export async function initiatePayment(
     await acceptInitiation(attempt.id, result);
   } catch (e) {
     const pe = e instanceof ProviderError ? e : new ProviderError("PROVIDER_ERROR", e instanceof Error ? e.message : "The provider could not start the payment");
-    if (pe.unconfirmed && input.provider !== "STRIPE") {
+    if (pe.unconfirmed && !hosted) {
       // No answer is not a refusal: the prompt may already be on the customer's phone. Keep the attempt open under the
       // reference we sent so a status check settles it, and never let the customer start a second charge meanwhile.
       await acceptInitiation(attempt.id, {
@@ -272,6 +348,17 @@ export async function initiatePayment(
   }
 
   return view(attempt.id);
+}
+
+/** A given name and a surname, which PayPal needs for crypto. The account's name if it has both, else the delivery name. */
+function customerName(user: { firstName: string | null; lastName: string | null }, recipient: string | undefined): { givenName: string; surname: string } {
+  const cut = (v: string): string => v.slice(0, 140);
+  const first = user.firstName?.trim();
+  const last = user.lastName?.trim();
+  if (first && last) return { givenName: cut(first), surname: cut(last) };
+  const words = (recipient?.trim() || first || last || "Customer").split(/\s+/);
+  // Someone with one name: PayPal refuses an empty surname, so the one name fills both.
+  return { givenName: cut(words[0] ?? "Customer"), surname: cut(words.slice(1).join(" ") || (words[0] ?? "Customer")) };
 }
 
 /** Records the provider's acceptance and moves the payment record onto the online provider. */
@@ -335,6 +422,107 @@ async function closeStripePage(attemptId: string): Promise<boolean> {
   return false;
 }
 
+/**
+ * Gives up on a PayPal or Paystack payment that has not been paid. Same answer as `closeStripePage`: true when the attempt
+ * ended in some other state than cancelled.
+ *
+ * Neither has a call to close its page. For a PayPal wallet or card payment that does not matter: approving it takes
+ * nothing until we capture, and we never capture a cancelled attempt. PayPal crypto and Paystack collect by themselves, so
+ * the provider must be asked first, and money that still arrives afterwards goes to review.
+ */
+async function giveUpPage(attemptId: string): Promise<boolean> {
+  const row = await prisma.paymentAttempt.findUniqueOrThrow({ where: { id: attemptId }, include: attemptInclude });
+  const inFlight = (): AppError => new AppError(409, "PAYMENT_IN_FLIGHT", "This payment is being taken right now. Wait a moment and check it again.");
+  if (row.providerReference) {
+    let now: ProviderResult | null = null;
+    try {
+      now = (await clientFor(row.provider)?.status(row.providerReference)) ?? null;
+    } catch {
+      now = null;
+    }
+    if (!now && (row.provider !== "PAYPAL" || paypalMethodOf(row.metadata) === "crypto")) {
+      throw new AppError(503, "PROVIDER_UNAVAILABLE", "We could not check whether this payment was made. Try again shortly.");
+    }
+    if (now && (now.status !== "PENDING" || now.inFlight)) {
+      await applyProviderResult(attemptId, now, "PROVIDER");
+      if (now.status === "PENDING") throw inFlight();
+      return true;
+    }
+  }
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM payment_attempts WHERE id = ${attemptId} FOR UPDATE`;
+    const fresh = await tx.paymentAttempt.findUniqueOrThrow({ where: { id: attemptId } });
+    if (!ACTIVE.includes(fresh.status) || fresh.status === "UNDER_REVIEW") return true;
+    if (fresh.captureStartedAt) throw inFlight();
+    await moveAttempt(tx, fresh, "CANCELLED", "CUSTOMER", { cancelledBy: "customer" });
+    return false;
+  }, TX_BUDGET);
+}
+
+const closeHostedPage = (a: { id: string; provider: PaymentProvider }): Promise<boolean> =>
+  a.provider === "STRIPE" ? closeStripePage(a.id) : giveUpPage(a.id);
+
+/**
+ * Decides, under a lock, whether an approved payment may really be collected, and marks it as being collected.
+ * Nothing is taken for an attempt that was closed, an order that changed or was cancelled, or an order another payment
+ * has already covered.
+ */
+async function claimCapture(attemptId: string): Promise<"mine" | "busy" | "refused"> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM payment_attempts WHERE id = ${attemptId} FOR UPDATE`;
+    const a = await tx.paymentAttempt.findUniqueOrThrow({ where: { id: attemptId } });
+    if (!ACTIVE.includes(a.status) || a.status === "UNDER_REVIEW") return "refused";
+    if (a.captureStartedAt && Date.now() - a.captureStartedAt.getTime() < CAPTURE_LEASE_MS) return "busy";
+    await tx.$queryRaw`SELECT order_id FROM payments WHERE order_id = ${a.orderId} FOR UPDATE`;
+    const order = await tx.order.findUniqueOrThrow({ where: { id: a.orderId }, include: { payment: true } });
+    const elsewhere = await tx.paymentAttempt.count({
+      where: { orderId: a.orderId, id: { not: a.id }, OR: [{ status: { in: ["SUCCEEDED", "UNDER_REVIEW"] } }, { status: { in: ACTIVE }, captureStartedAt: { not: null } }] },
+    });
+    if (order.status === "CANCELLED" || order.payment?.status !== "PENDING" || order.payment.amountMinor !== a.amountMinor || elsewhere > 0) {
+      await moveAttempt(tx, a, "CANCELLED", "SYSTEM", { notCaptured: true, due: order.payment?.amountMinor.toString() ?? null, paymentStatus: order.payment?.status ?? null, elsewhere }, {
+        code: "ORDER_CHANGED",
+        message: "Your order changed before this payment was taken, so you were not charged. Check your order, then pay again if it is still unpaid.",
+      });
+      return "refused";
+    }
+    await tx.paymentAttempt.update({ where: { id: attemptId }, data: { captureStartedAt: new Date() } });
+    return "mine";
+  }, TX_BUDGET);
+}
+
+/**
+ * Asks the provider about an attempt and, when the customer has approved but the provider is waiting for us, collects
+ * the money. `busy` means the answer is not known yet: another
+ * request is collecting it at this moment, or the provider asked us to slow down.
+ */
+async function askProvider(client: ProviderClient, attemptId: string, reference: string): Promise<{ result: ProviderResult; busy: boolean }> {
+  const result = await client.status(reference);
+  if (!result.readyToCapture || !client.capture) return { result, busy: result.unsure ?? false };
+  const claim = await claimCapture(attemptId);
+  if (claim === "busy") return { result: { ...result, inFlight: true }, busy: true };
+  if (claim === "refused") return { result, busy: false };
+  const release = (): Promise<unknown> => prisma.paymentAttempt.updateMany({ where: { id: attemptId }, data: { captureStartedAt: null } });
+  try {
+    const taken = await client.capture(reference);
+    if (taken.status === "PENDING" && !taken.inFlight) await release();
+    return { result: taken, busy: false };
+  } catch (e) {
+    // A plain refusal took nothing. No answer, or a server error, leaves it unknown: keep the mark, and the next check
+    // repeats the same request, which PayPal answers without charging twice.
+    if (e instanceof ProviderError && e.status !== null && e.status < 500) await release();
+    throw e;
+  }
+}
+
+/** For a verified callback: ask the provider, apply what it says. The callback's own content is never used. */
+export async function syncAttempt(attempt: { id: string; provider: PaymentProvider; providerReference: string }): Promise<{ status: ProviderResult["status"]; busy: boolean }> {
+  const client = clientFor(attempt.provider);
+  if (!client) throw new ProviderError("PROVIDER_UNAVAILABLE", "The provider is not configured", true);
+  const { result, busy } = await askProvider(client, attempt.id, attempt.providerReference);
+  await applyProviderResult(attempt.id, result, "PROVIDER");
+  return { status: result.status, busy };
+}
+
 /** Re-reads the provider (never trusts a callback body) and applies the result atomically. */
 export async function refreshAttempt(userId: string, attemptId: string): Promise<PaymentAttemptView> {
   const row = await prisma.paymentAttempt.findFirst({ where: { id: attemptId, userId }, include: attemptInclude });
@@ -360,7 +548,7 @@ async function requeryAndApply(row: AttemptRow, source: AttemptSource, force = f
   if (!client) throw new AppError(503, "PROVIDER_UNAVAILABLE", healthFor(row.provider).detail);
   let result: ProviderResult;
   try {
-    result = await client.status(row.providerReference);
+    ({ result } = await askProvider(client, row.id, row.providerReference));
   } catch (e) {
     // Only a real 4xx answer is a refusal; an unreadable 2xx body or a 5xx is the provider's fault, so it is a gateway error.
     if (e instanceof ProviderError) throw new AppError(e.status && e.status >= 400 && e.status < 500 ? 409 : 502, "PROVIDER_ERROR", e.message);
@@ -373,15 +561,17 @@ async function requeryAndApply(row: AttemptRow, source: AttemptSource, force = f
 export async function cancelAttempt(userId: string, attemptId: string): Promise<PaymentAttemptView> {
   const row = await prisma.paymentAttempt.findFirst({ where: { id: attemptId, userId }, include: attemptInclude });
   if (!row) throw new AppError(404, "ATTEMPT_NOT_FOUND", "Payment attempt not found");
-  if (row.status === "PENDING" && row.provider !== "STRIPE") {
+  if (row.status === "PENDING" && !isHostedProvider(row.provider)) {
     throw new AppError(409, "PAYMENT_IN_FLIGHT", "A prompt is already with your provider; wait for it to finish");
   }
   if (!ACTIVE.includes(row.status)) return toAttemptView(row);
-  // A Stripe page can be closed from our side, but only if it has not been paid. Ask Stripe first; if it was paid in the
+  // The provider may already hold this money. Only a person can decide what happens to it.
+  if (row.status === "UNDER_REVIEW") return toAttemptView(row);
+  // A hosted page can be given up on, but only if it has not been paid. Ask the provider first; if it was paid in the
   // meantime, that wins and the attempt settles instead of being cancelled.
-  if (row.provider === "STRIPE" && row.providerReference) {
-    const settled = await closeStripePage(row.id);
-    if (settled) return view(attemptId);
+  if (isHostedProvider(row.provider)) {
+    await closeHostedPage(row);
+    return view(attemptId);
   }
   await prisma.$transaction(async (tx) => {
     const a = await tx.paymentAttempt.findUniqueOrThrow({ where: { id: attemptId } });
@@ -409,12 +599,14 @@ export async function applyProviderResult(attemptId: string, result: ProviderRes
     if (result.status === "SUCCEEDED") {
       // What the provider says it collected must be exactly what we asked for. Anything else is a person's decision.
       if (result.collected && a.status !== "SUCCEEDED" && a.status !== "UNDER_REVIEW") {
-        const sameAmount = result.collected.amountMinor === a.amountMinor;
-        const sameCurrency = result.collected.currency.toUpperCase() === a.currency.toUpperCase();
+        // A charge in another currency is compared with the amount that was really asked for, not the dollar price.
+        const asked = { amountMinor: a.chargeMinor ?? a.amountMinor, currency: a.chargeCurrency ?? a.currency };
+        const sameAmount = result.collected.amountMinor === asked.amountMinor;
+        const sameCurrency = result.collected.currency.toUpperCase() === asked.currency.toUpperCase();
         if (!sameAmount || !sameCurrency) {
           await moveAttempt(tx, a, "UNDER_REVIEW", source, {
             amountMismatch: true,
-            expected: { amountMinor: a.amountMinor.toString(), currency: a.currency },
+            expected: { amountMinor: asked.amountMinor.toString(), currency: asked.currency },
             collected: { amountMinor: result.collected.amountMinor.toString(), currency: result.collected.currency },
           });
           return;
@@ -430,6 +622,9 @@ export async function applyProviderResult(attemptId: string, result: ProviderRes
         await moveAttempt(tx, a, "UNDER_REVIEW", source, { lateSuccess: true, providerReference: result.providerReference });
         return;
       }
+      // Money that came late, or in the wrong amount, waits for a person: a page refresh or another callback must not
+      // accept it. An admin does that with "reconcile".
+      if (a.status === "UNDER_REVIEW" && source !== "ADMIN") return;
       const moved = await tx.paymentAttempt.updateMany({
         where: { id: attemptId, status: a.status },
         data: {
@@ -454,15 +649,16 @@ export async function applyProviderResult(attemptId: string, result: ProviderRes
     }
 
     // PENDING: expire a prompt that has run out of time, otherwise leave it alone.
-    if (!TERMINAL.includes(a.status) && a.expiresAt.getTime() < now.getTime()) {
+    // Unless the provider already has the money: then the time limit no longer matters, only its final answer does.
+    if (!TERMINAL.includes(a.status) && a.status !== "UNDER_REVIEW" && !result.inFlight && a.expiresAt.getTime() < now.getTime()) {
       await moveAttempt(tx, a, "EXPIRED", source, { expired: true, ...(result.detail ?? {}) });
       return;
     }
     if ((a.status === "CREATED" || a.status === "REQUIRES_ACTION") && result.instructions) {
       await tx.paymentAttempt.updateMany({ where: { id: attemptId }, data: { status: "PENDING", instructions: result.instructions } });
     }
-    // Stripe: the customer has paid on Stripe's page and a delayed method (a stablecoin transfer) is still confirming.
-    if (a.provider === "STRIPE" && a.status === "PENDING" && result.instructions && result.instructions !== a.instructions) {
+    // The customer has paid on the provider's page and a delayed method (a crypto transfer) is still confirming.
+    if (isHostedProvider(a.provider) && a.status === "PENDING" && result.instructions && result.instructions !== a.instructions) {
       await tx.paymentAttempt.updateMany({ where: { id: attemptId, status: "PENDING" }, data: { instructions: result.instructions } });
     }
   }, TX_BUDGET);
@@ -597,6 +793,33 @@ export async function reconcilePending(limit = 50): Promise<{ checked: number; s
     }
   }
   return { checked: rows.length, settled, failed };
+}
+
+/** Every attempt of ours starts with this, so payments made elsewhere on the same Paystack account are left alone. */
+const OUR_REFERENCE = /^PAY-/;
+
+/**
+ * Looks back over what Paystack says was paid and applies anything we missed: a callback that never arrived for a payment
+ * the customer had cancelled or that had run out of time. Those attempts are closed here, so nothing else would ever ask
+ * about them again. Each one is verified in the usual way, so late money goes to review rather than straight to paid.
+ */
+export async function recoverMissedPayments(days = 3): Promise<{ checked: number; recovered: number; unknown: number; complete: boolean }> {
+  const client = clientFor("PAYSTACK");
+  if (!client?.listPaid) return { checked: 0, recovered: 0, unknown: 0, complete: true };
+  const { references, complete } = await client.listPaid(new Date(Date.now() - days * 24 * 60 * 60_000));
+  const ours = [...new Set(references.filter((r) => OUR_REFERENCE.test(r)))];
+  const rows = await prisma.paymentAttempt.findMany({ where: { provider: "PAYSTACK", internalReference: { in: ours } }, select: { id: true, provider: true, internalReference: true, status: true } });
+  let recovered = 0;
+  for (const row of rows) {
+    if (row.status === "SUCCEEDED" || row.status === "UNDER_REVIEW") continue;
+    try {
+      const { status } = await syncAttempt({ id: row.id, provider: row.provider, providerReference: row.internalReference });
+      if (status === "SUCCEEDED") recovered += 1;
+    } catch {
+      // Paystack could not confirm this one now; tomorrow's run looks at it again
+    }
+  }
+  return { checked: ours.length, recovered, unknown: ours.length - rows.length, complete };
 }
 
 /** Finds an attempt from a provider callback. The body is only ever used as a lookup key. */

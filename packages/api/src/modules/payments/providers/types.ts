@@ -1,4 +1,4 @@
-import type { PaymentProvider, StripeMethod } from "@lazaada/shared";
+import type { PaymentProvider, PayPalMethod, StripeMethod } from "@lazaada/shared";
 
 export type ProviderStatus = "PENDING" | "SUCCEEDED" | "FAILED";
 
@@ -19,6 +19,12 @@ export interface ProviderResult {
    * attempt exactly; any difference goes to review instead of marking the order paid.
    */
   collected?: { amountMinor: bigint; currency: string };
+  /** The customer has approved, but nothing is collected until we call `capture`. */
+  readyToCapture?: boolean;
+  /** The provider holds the money or may be taking it right now, so running out of time must not close the attempt. */
+  inFlight?: boolean;
+  /** The provider would not tell us right now (it asked us to slow down), so whoever asked should ask again. */
+  unsure?: boolean;
 }
 
 export interface RequestToPay {
@@ -29,9 +35,15 @@ export interface RequestToPay {
   amountMinor: bigint;
   phone: string;
   description: string;
-  /** Hosted-page providers only (Stripe). */
+  /** The amount to put on the provider's page when it is not `amountMinor` in US dollars (Paystack). */
+  charge?: { amountMinor: bigint; currency: string };
+  /** Hosted-page providers only (Stripe, PayPal, Paystack). */
   hosted?: {
-    method: StripeMethod;
+    method: StripeMethod | PayPalMethod;
+    /** The customer's name. PayPal requires it for crypto; it is not sent for anything else. */
+    customer?: { givenName: string; surname: string };
+    /** The customer's email. Only Paystack asks for it. */
+    email?: string;
     successUrl: string;
     cancelUrl: string;
     expiresAt: Date;
@@ -46,6 +58,10 @@ export interface ProviderClient {
   status(providerReference: string): Promise<ProviderResult>;
   /** Closes an open hosted payment so it can no longer be paid. Providers with no such thing leave it out. */
   cancel?(providerReference: string): Promise<void>;
+  /** Takes the money for an approved payment. Safe to repeat: the provider collects once per reference. */
+  capture?(providerReference: string): Promise<ProviderResult>;
+  /** Our references of everything paid since a moment. `complete` is false when there was more than could be read. */
+  listPaid?(since: Date): Promise<{ references: string[]; complete: boolean }>;
 }
 
 export class ProviderError extends Error {
