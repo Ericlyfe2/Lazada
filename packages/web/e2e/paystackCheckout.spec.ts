@@ -71,7 +71,8 @@ test("Paystack: told the cedi amount, pays exactly that, gets a confirmed dollar
 
   await page.goto("/admin/invoices");
   await page.getByLabel("Search invoices").fill(email);
-  await page.getByRole("link", { name: /Open invoice INV-/ }).click();
+  // this shopper's own row: until the search answers, the list still shows everybody's
+  await page.getByRole("row").filter({ hasText: email }).getByRole("link", { name: /Open invoice INV-/ }).click();
   await expect(page.getByTestId("invoice-total")).toHaveText(`$${dollars.toFixed(2)}`);
   await expect(page.getByTestId("invoice-charge")).toHaveText(`Charged GHS ${cedis} at 12.5 per $1`);
 });
