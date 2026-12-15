@@ -9,6 +9,9 @@ export const BRAND = "Lazaada";
 /** The tagline under the brand in the footer. */
 export const TAGLINE = "A marketplace for shoppers in the United States. All prices in US dollars.";
 
+/** Short brand slogan, typed out under the logo on the loading splash. Keep it short so it types quickly. */
+export const SLOGAN = "Find it. Love it. Get it.";
+
 /** TODO: replace with real support contact details. The `.example` address makes the placeholder obvious. */
 export const CONTACT = {
   email: "support@lazaada.example",
