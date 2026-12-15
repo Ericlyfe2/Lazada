@@ -257,6 +257,28 @@ export function AdminUsers() {
                 </div>
 
                 <div className="rounded-card border border-hairline p-3">
+                  <h4 className="font-semibold text-ink-900">Recent sign-ins</h4>
+                  <p className="mt-0.5 text-xs text-ink-500">Where and on what device this account last signed in. For security review.</p>
+                  {d.recentLogins.length === 0 ? <p className="mt-2 text-sm text-ink-600">No sign-ins recorded since login history was enabled.</p> : (
+                    <div className="mt-2 overflow-x-auto">
+                      <table className="min-w-full text-sm">
+                        <thead><tr className="text-left text-ink-500"><th className="py-1 pr-3">When</th><th className="py-1 pr-3">IP address</th><th className="py-1 pr-3">Location</th><th className="py-1 pr-3">Device</th></tr></thead>
+                        <tbody>
+                          {d.recentLogins.map((l, i) => (
+                            <tr key={`${l.at}-${i}`} className="border-t border-hairline align-top">
+                              <td className="py-1 pr-3 whitespace-nowrap">{fmt(l.at)}</td>
+                              <td className="py-1 pr-3 font-mono text-xs">{l.ip ?? "—"}</td>
+                              <td className="py-1 pr-3">{l.location ?? "—"}</td>
+                              <td className="py-1 pr-3">{l.device}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-card border border-hairline p-3">
                   <h4 className="font-semibold text-ink-900">Recent security/admin actions</h4>
                   {d.recentSecurityActions.length === 0 ? <p className="mt-2 text-sm text-ink-600">No recorded admin actions for this user yet.</p> : (
                     <div className="mt-2 overflow-x-auto">

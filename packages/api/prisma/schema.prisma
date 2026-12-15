@@ -142,6 +142,7 @@ model User {
   wishlist           WishlistItem[]
   refreshTokens      RefreshToken[]
   passwordResetTokens PasswordResetToken[]
+  loginEvents        LoginEvent[]
   shop               Seller?
   paymentAttempts    PaymentAttempt[]
   courier            Courier?
@@ -149,6 +150,23 @@ model User {
   @@index([status])
   @@index([deletedAt])
   @@map("users")
+}
+
+// One sign-in, for the admin "where did they log in from" view and fraud monitoring. Written best-effort
+// after a successful sign-in; a failure to record it never blocks the sign-in. country/city are left for
+// optional geo enrichment and stay null unless a lookup fills them. No credential or token is stored here.
+model LoginEvent {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  at        DateTime @default(now())
+  ip        String?
+  userAgent String?  @map("user_agent")
+  country   String?
+  city      String?
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, at])
+  @@map("login_events")
 }
 
 model RefreshToken {

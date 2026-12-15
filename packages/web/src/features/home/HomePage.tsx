@@ -7,6 +7,7 @@ import { takeEarly } from "../../lib/early";
 import { useAuth } from "../../providers/AuthProvider";
 import { useCurrency } from "../../providers/CurrencyProvider";
 import { HeroFx } from "../../components/ui/HeroFx";
+import { FlashSale } from "../../components/ui/FlashSale";
 import { HorizontalRail, RailItem } from "../../components/ui/HorizontalRail";
 import { Storefront } from "./Storefront";
 import { Icon } from "../../components/ui/Icon";
@@ -86,6 +87,8 @@ export function HomePage() {
           </Section>
 
           <Section><PromoBanners /></Section>
+
+          <Section><FlashSale endsAt={d.flashSale.endsAt} serverNow={d.serverNow} items={d.flashSale.items} /></Section>
 
         </>
       ) : !home.isError ? (

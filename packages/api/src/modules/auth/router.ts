@@ -5,6 +5,7 @@ import { isPlaceholderEmail, normalizePhone, preferencesSchema, isCurrencyCode, 
 import { env, facebookConfigured } from "../../config/env.js";
 import { prisma } from "../../db/prisma.js";
 import { AppError, parse, requireUser } from "../../lib/errors.js";
+import { clientIp, userAgentOf } from "../../lib/clientContext.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
 import { mergeGuestCart } from "../cart/service.js";
 import { clearSession, sessionClaim } from "./session.js";
@@ -64,6 +65,13 @@ authRouter.post("/auth/session", rateLimit(30, 60_000), async (req, res) => {
     where: { id },
     data: { displayCurrency: DEFAULT_DISPLAY_CURRENCY, lastLoginAt: new Date() },
   });
+  // Record where this sign-in came from, for the admin security view. Best-effort: a logging failure must
+  // never block the sign-in itself, and no credential or token is stored.
+  try {
+    await prisma.loginEvent.create({ data: { userId: id, ip: clientIp(req), userAgent: userAgentOf(req) } });
+  } catch {
+    // ignore: the session is already established
+  }
   res.json(me(user));
 });
 

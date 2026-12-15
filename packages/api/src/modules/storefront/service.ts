@@ -56,9 +56,9 @@ export async function storefront(ctx: RateContext): Promise<Omit<StorefrontPaylo
   const shelf = (key: string, title: string, to: string, rows: CardRow[]) => {
     if (rows.length >= 2) shelves.push({ key, title, to, items: rows.map((r) => toCard(r, ctx)) });
   };
-  shelf("trending", "Trending this fortnight", "/search?sort=best_selling", trending);
+  shelf("trending", "Top selling items", "/search?sort=best_selling", trending);
   shelf("popular", "Popular right now", "/search?sort=best_selling", popular);
-  shelf("deals", "Deals", "/search?deals=true", deals);
+  shelf("deals", "Deals you don't want to miss", "/search?deals=true", deals);
   shelf("recent", "Recently added", "/search?sort=newest", recent);
   shelf("supplier", "From our suppliers", "/search?seller=lazaada-marketplace&sort=newest", fromSuppliers);
   for (const [key, title, slugs] of [["electronics", "Electronics", ["electronics", "phones-tablets", "computers"]], ["fashion", "Fashion", ["fashion", "shoes", "bags"]], ["home", "Home", ["appliances", "kitchen", "furniture-decor"]], ["beauty", "Beauty", ["beauty"]]] as const) {

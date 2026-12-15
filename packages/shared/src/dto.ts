@@ -411,6 +411,17 @@ export interface AdminUserDetail extends AdminUser {
     activeTokenExpiresAt: string | null;
   };
   recentSecurityActions: AdminActivityEntry[];
+  /** Most recent sign-ins (newest first): when, from where, on what device. For security review only. */
+  recentLogins: LoginSummary[];
+}
+
+/** One recorded sign-in, for the admin "where did they log in from" view. */
+export interface LoginSummary {
+  at: string;
+  ip: string | null;
+  device: string;
+  /** Approximate location when known (e.g. "Accra, GH"); null until geo enrichment fills it. */
+  location: string | null;
 }
 
 export interface AdminUserStats {

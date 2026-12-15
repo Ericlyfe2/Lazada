@@ -15,10 +15,12 @@ import {
   type AdminUserDetail,
   type AdminUserStats,
   type AdminActivityEntry,
+  type LoginSummary,
 } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { env } from "../../config/env.js";
 import { AppError, param, parse, requireUser } from "../../lib/errors.js";
+import { deviceLabel } from "../../lib/clientContext.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
 import { requirePermission } from "../../middleware/admin.js";
 import { sendPasswordResetEmail } from "../../lib/email.js";
@@ -90,10 +92,21 @@ async function securityActivity(userId: string): Promise<AdminActivityEntry[]> {
   }));
 }
 
+/** The account's most recent sign-ins, newest first, for the security view. */
+async function recentLogins(id: string): Promise<LoginSummary[]> {
+  const rows = await prisma.loginEvent.findMany({ where: { userId: id }, orderBy: { at: "desc" }, take: 10 });
+  return rows.map((r) => ({
+    at: r.at.toISOString(),
+    ip: r.ip,
+    device: deviceLabel(r.userAgent),
+    location: r.city && r.country ? `${r.city}, ${r.country}` : r.country ?? null,
+  }));
+}
+
 async function loadDetail(id: string): Promise<AdminUserDetail> {
   const u = await prisma.user.findUnique({ where: { id }, select: userSelect });
   if (!u) throw new AppError(404, "USER_NOT_FOUND", "User not found");
-  const [reset, recent] = await Promise.all([latestReset(id), securityActivity(id)]);
+  const [reset, recent, logins] = await Promise.all([latestReset(id), securityActivity(id), recentLogins(id)]);
   const now = Date.now();
   const active = reset && !reset.usedAt && !reset.invalidatedAt && reset.expiresAt.getTime() > now;
   return {
@@ -120,6 +133,7 @@ async function loadDetail(id: string): Promise<AdminUserDetail> {
       activeTokenExpiresAt: active ? reset!.expiresAt.toISOString() : null,
     },
     recentSecurityActions: recent,
+    recentLogins: logins,
   };
 }
 
