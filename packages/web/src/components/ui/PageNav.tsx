@@ -113,7 +113,7 @@ export function PageNav() {
 const FOOTER: { title: string; links: [to: string, label: string][] }[] = [
   { title: "Shop", links: [["/", "Home"], ["/mall", "Mall"], ["/search", "All products"], ["/cart", "Cart"], ["/wishlist", "Wishlist"]] },
   { title: "My account", links: [["/account", "Account"], ["/orders", "My orders"], ["/messages", "Messages"], ["/sell", "Sell on Lazaada"]] },
-  { title: "Help", links: [["/shipping", "Shipping & delivery"], ["/returns", "Returns & refunds"], ["/messages", "Contact support"]] },
+  { title: "Help", links: [["/about", "About Lazaada"], ["/faq", "FAQ"], ["/shipping", "Shipping & delivery"], ["/returns", "Returns & refunds"], ["/messages", "Contact support"]] },
   { title: "Legal", links: [["/terms", "Terms of Service"], ["/privacy", "Privacy Policy"], ["/cookies", "Cookie Policy"]] },
 ];
 

@@ -19,6 +19,89 @@ const H = ({ children }: { children: ReactNode }) => (
   <h2 className="t-title text-ink-900">{children}</h2>
 );
 
+/** A plain content page (About, FAQ) — the legal article shell without the "Last updated" line. */
+function InfoPage({ title, lead, children }: { title: string; lead?: string; children: ReactNode }) {
+  return (
+    <article className="mx-auto w-full max-w-3xl bg-surface px-4 py-8 sm:px-8 md:my-6 md:rounded-2xl md:border md:border-hairline md:py-10">
+      <p className="t-meta font-semibold uppercase tracking-[0.16em] text-pink">Lazaada</p>
+      <h1 className="mt-1 text-[26px] font-bold leading-8 tracking-tight text-ink-900">{title}</h1>
+      {lead ? <p className="mt-2 t-body leading-6 text-ink-600">{lead}</p> : null}
+      <div className="mt-6 space-y-6 t-body leading-6 text-ink-600">{children}</div>
+      <p className="mt-8 border-t border-hairline pt-5 t-meta text-ink-400">
+        Still need help? <Link to="/messages" className="font-semibold text-pink">Message our support team</Link>.
+      </p>
+    </article>
+  );
+}
+
+export function AboutPage() {
+  return (
+    <InfoPage
+      title="About Lazaada"
+      lead="Lazaada is an online marketplace connecting shoppers across the United States with independent, approved sellers. Every price is in US dollars, and every order is delivered to your door."
+    >
+      <section className="space-y-2">
+        <H>How shopping works</H>
+        <p>
+          Browse or search for what you need, add it to your cart and check out. Pay securely online or choose to pay on
+          delivery, then follow your order from <Link to="/orders" className="font-semibold text-pink">My orders</Link> all
+          the way to your door.
+        </p>
+      </section>
+      <section className="space-y-2">
+        <H>Sellers you can trust</H>
+        <p>
+          Every shop is reviewed and approved before it can sell. Sellers must describe items honestly, keep stock accurate
+          and ship promptly — and we step in when they fall short.
+        </p>
+      </section>
+      <section className="space-y-2">
+        <H>Secure payment</H>
+        <p>
+          Online payments are taken on the payment company&apos;s own secure page (Stripe, PayPal or Paystack), so your card
+          and wallet details never pass through us. USDT and bank transfer are on the way.
+        </p>
+      </section>
+      <section className="space-y-2">
+        <H>Sell on Lazaada</H>
+        <p>
+          Want to reach more customers? <Link to="/sell" className="font-semibold text-pink">Apply to open a shop</Link>, and
+          once you&apos;re approved you can list products, manage stock and get paid out.
+        </p>
+      </section>
+    </InfoPage>
+  );
+}
+
+const FAQS: { q: string; a: ReactNode }[] = [
+  { q: "How do I place an order?", a: <p>Add items to your cart, open the cart and check out. Enter your delivery address, pick a payment method and confirm. You&apos;ll get an order you can follow from <Link to="/orders" className="font-semibold text-pink">My orders</Link>.</p> },
+  { q: "What payment methods can I use?", a: <p>Card, Apple Pay and Google Pay (via Stripe), PayPal, and Paystack, as well as Pay on delivery. USDT (crypto) and bank transfer are coming soon. Available methods appear at checkout once they&apos;re switched on.</p> },
+  { q: "Is my payment secure?", a: <p>Yes. Online payments happen on the payment company&apos;s own page, so Lazaada never sees your card number, PayPal password or crypto wallet. See our <Link to="/privacy" className="font-semibold text-pink">Privacy Policy</Link>.</p> },
+  { q: "How long does delivery take?", a: <p>Usually 3–7 business days, depending on your location and the seller. Larger or made-to-order items can take longer, and that&apos;s noted before you buy. See <Link to="/shipping" className="font-semibold text-pink">Shipping &amp; Delivery</Link>.</p> },
+  { q: "How do I track my order?", a: <p>Open <Link to="/orders" className="font-semibold text-pink">My orders</Link> and choose your order. When a courier is carrying your parcel you can follow them live on the map until it&apos;s delivered.</p> },
+  { q: "Can I return something?", a: <p>Most items can be returned within 30 days if unused and in their original packaging. Refunds go back to your original payment method. See <Link to="/returns" className="font-semibold text-pink">Returns &amp; Refunds</Link>.</p> },
+  { q: "How do I sell on Lazaada?", a: <p><Link to="/sell" className="font-semibold text-pink">Apply to open a shop</Link>. Once your shop is approved you can list products, manage stock and receive payouts.</p> },
+  { q: "How do I contact support?", a: <p><Link to="/messages" className="font-semibold text-pink">Message our support team</Link> with your order number and we&apos;ll help.</p> },
+];
+
+export function FaqPage() {
+  return (
+    <InfoPage title="Frequently asked questions" lead="Quick answers to what shoppers ask most. If yours isn't here, our support team is a message away.">
+      <div className="space-y-2">
+        {FAQS.map((f) => (
+          <details key={f.q} className="group rounded-card border border-hairline bg-surface px-4 py-3">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 t-body font-semibold text-ink-900 marker:content-['']">
+              {f.q}
+              <span aria-hidden="true" className="shrink-0 text-xl leading-none text-ink-400 transition-transform group-open:rotate-45">+</span>
+            </summary>
+            <div className="mt-2 t-body leading-6 text-ink-600">{f.a}</div>
+          </details>
+        ))}
+      </div>
+    </InfoPage>
+  );
+}
+
 export function TermsPage() {
   return (
     <LegalPage title="Terms of Service" updated="December 2026">

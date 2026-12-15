@@ -62,6 +62,8 @@ export const router = createBrowserRouter([
         { index: true, ...lazyPage(() => import("../features/auth/VerifyEmailPage"), "VerifyEmailPage") },
       ] },
       { path: "auth/callback", ...lazyPage(() => import("../features/auth/AuthCallbackPage"), "AuthCallbackPage") },
+      { path: "about", ...lazyPage(() => import("../features/legal/LegalPages"), "AboutPage") },
+      { path: "faq", ...lazyPage(() => import("../features/legal/LegalPages"), "FaqPage") },
       { path: "terms", ...lazyPage(() => import("../features/legal/LegalPages"), "TermsPage") },
       { path: "privacy", ...lazyPage(() => import("../features/legal/LegalPages"), "PrivacyPage") },
       { path: "cookies", ...lazyPage(() => import("../features/legal/LegalPages"), "CookiePolicyPage") },
