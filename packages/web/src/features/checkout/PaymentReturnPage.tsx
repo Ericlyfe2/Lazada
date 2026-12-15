@@ -5,6 +5,7 @@ import type { PaymentAttemptStatus, PaymentAttemptView } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { EmptyState, ErrorCard } from "../../components/ui/States";
+import { PaymentSuccess } from "../../components/ui/PaymentSuccess";
 
 const TERMINAL: PaymentAttemptStatus[] = ["SUCCEEDED", "FAILED", "CANCELLED", "EXPIRED", "REORGED"];
 const isTerminal = (s: PaymentAttemptStatus | undefined): boolean => s !== undefined && TERMINAL.includes(s);
@@ -83,10 +84,17 @@ export function PaymentReturnPage() {
 
   if (attempt.status === "SUCCEEDED") {
     return (
-      <Shell tone="ok" title="Payment received" body="Thank you. Your order is confirmed and the shop has been told to get it ready.">
-        <Link to={`/orders/${attempt.orderId}/receipt`} className="rounded-pill bg-pink px-6 py-2.5 font-semibold text-white">View receipt</Link>
-        <Link to="/orders" className="t-body text-ink-600 underline underline-offset-2">My orders</Link>
-      </Shell>
+      <div className="mx-auto max-w-[430px] px-4 py-10 text-center" role="status" aria-live="polite" data-testid="payment-return" data-status={attempt.status}>
+        <PaymentSuccess decorative size={92} className="mb-1" />
+        <h1 className="t-display text-accent-green">Payment received</h1>
+        <p className="t-body mt-2 text-ink-600">Thank you. Your order is confirmed and the shop has been told to get it ready.</p>
+        <p className="t-price mt-3">${attempt.amount}</p>
+        {attempt.charge ? <p className="t-meta text-ink-600">Charged as {attempt.charge.currency} {attempt.charge.amount}</p> : null}
+        <div className="mt-5 flex flex-col items-center gap-2">
+          <Link to={`/orders/${attempt.orderId}/receipt`} className="rounded-pill bg-pink px-6 py-2.5 font-semibold text-white">View receipt</Link>
+          <Link to="/orders" className="t-body text-ink-600 underline underline-offset-2">My orders</Link>
+        </div>
+      </div>
     );
   }
 
