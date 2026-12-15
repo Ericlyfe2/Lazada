@@ -3,7 +3,7 @@ import { uniquePhone } from "./phone";
 
 test("guest adds to cart, registers, and checks out in US dollars with a US address", async ({ page }) => {
   const email = `e2e-${Date.now()}@lazaada.test`;
-  await page.goto("/");
+  await page.goto("/search");
 
   await page.getByTestId("feed").getByTestId("product-card").first().getByRole("link").first().click();
   await expect(page).toHaveURL(/\/p\//);

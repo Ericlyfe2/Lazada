@@ -26,7 +26,7 @@ async function register(page: Page, next: string): Promise<string> {
 
 /** A new shopper with one item, taken to PayPal's page for the chosen option. Returns their email. */
 async function toPayPal(page: Page, option: RegExp): Promise<string> {
-  await page.goto("/");
+  await page.goto("/search");
   await page.getByTestId("feed").getByTestId("product-card").first().getByRole("link").first().click();
   await page.getByRole("button", { name: "Add to Cart" }).click();
   await expect(page.getByRole("button", { name: "Added ✓" })).toBeVisible();

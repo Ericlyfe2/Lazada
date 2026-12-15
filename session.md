@@ -1725,3 +1725,18 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
   Web Analytics is switched on for the project in the Vercel dashboard (Analytics tab); until then it is a harmless 404.
 - Checked: types, lint, web tests 7, build; the built site served locally under its real CSP loads products and asks for the
   script with no policy errors (404 locally, as expected).
+
+## 2026-12-15 — Analytics pushed; CI repaired after a collaborator's commits
+
+- `main` had 12 new commits by kay-code-529 (USDT TRC-20 and bank-transfer pages shown as "coming soon", flash sale, a
+  finite home page, legal and cookie pages, a cookie notice, a route error boundary, env scripts). The analytics commit was
+  rebased onto them: both web dependencies kept (`qrcode-generator`, `@vercel/analytics`), their lockfile kept with only
+  analytics added, and the new Cookie Policy names Vercel Web Analytics under third parties.
+- CI had failed on all their commits at lint (`URL` not imported in `scripts/with-env.mjs`), so their changes had never been
+  tested. Fixed with one import (`6a533fd`). The browser tests then failed for two deliberate changes of theirs:
+  - the home page no longer has the endless product feed, so journeys that pick "the first product" start at `/search`
+    (where "Shop all" leads) instead of `/`;
+  - the cookie notice covered buttons until closed, so test browsers start with it closed (`playwright.config.ts`
+    `storageState`), and `e2e/cookieNotice.spec.ts` checks the notice itself from a first visit.
+- Live: Vercel serves `/_vercel/insights/script.js` (200), so Web Analytics is switched on for the project.
+- Checked on a database rebuilt from zero (since dropped): API 660, browser 78, lint, types.

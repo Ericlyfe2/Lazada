@@ -11,7 +11,7 @@ const STRIPE_PAGE = /localhost:9997\/c\/pay\//;
 /** Registers a shopper, fills the cart and walks the checkout up to the payment step. */
 async function toPaymentStep(page: Page): Promise<void> {
   const email = `e2e-stripe-${Date.now()}-${Math.floor(Math.random() * 1e6)}@lazaada.test`;
-  await page.goto("/");
+  await page.goto("/search");
   await page.getByTestId("feed").getByTestId("product-card").first().getByRole("link").first().click();
   await page.getByRole("button", { name: "Add to Cart" }).click();
   await expect(page.getByRole("button", { name: "Added ✓" })).toBeVisible();

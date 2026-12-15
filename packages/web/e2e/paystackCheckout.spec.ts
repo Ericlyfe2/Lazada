@@ -11,7 +11,7 @@ const PASSWORD = "Passw0rd!23";
 
 test("Paystack: told the cedi amount, pays exactly that, gets a confirmed dollar order and an invoice", async ({ page }) => {
   const email = `e2e-paystack-${Date.now()}@lazaada.test`;
-  await page.goto("/");
+  await page.goto("/search");
   await page.getByTestId("feed").getByTestId("product-card").first().getByRole("link").first().click();
   await page.getByRole("button", { name: "Add to Cart" }).click();
   await expect(page.getByRole("button", { name: "Added ✓" })).toBeVisible();

@@ -14,18 +14,18 @@ test("every price is in US dollars and every API request carries X-Currency: USD
     else seen.add(h);
   });
 
-  await page.goto("/");
+  await page.goto("/search");
   await expect(firstPrice(page)).toContainText("$");
   // there is nothing to switch
   await expect(page.getByRole("group", { name: "Currency" })).toHaveCount(0);
   expect(missingHeader).toEqual([]);
-  // includes the early fetch in index.html, which runs before the app does
+  // every request the app makes, from the first one on
   expect([...seen]).toEqual(["USD"]);
 });
 
 test("an old link or tab that still asks for cedis or pounds is shown dollars", async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem("currency", "GHS"));
-  await page.goto("/?currency=GBP");
+  await page.goto("/search?currency=GBP");
   await expect(firstPrice(page)).toContainText("$");
   await expect(firstPrice(page)).not.toContainText("GH₵");
   await expect(firstPrice(page)).not.toContainText("£");
@@ -45,7 +45,7 @@ test("signing up with a US number keeps prices in dollars", async ({ page }) => 
   await page.getByRole("button", { name: "Register" }).click();
   await expect(page).not.toHaveURL(/\/register/);
 
-  await page.goto("/");
+  await page.goto("/search");
   await expect(firstPrice(page)).toContainText("$");
 });
 

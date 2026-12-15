@@ -78,7 +78,7 @@ for (const size of SIZES) {
     });
 
     const problems = await watch(page, async () => {
-      await page.goto("/");
+      await page.goto("/search");
       await page.getByTestId("feed").getByTestId("product-card").first().getByRole("link").first().click();
       await page.getByRole("button", { name: "Add to Cart" }).click();
       await expect(page.getByRole("button", { name: "Added ✓" })).toBeVisible();

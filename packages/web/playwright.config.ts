@@ -35,7 +35,13 @@ export default defineConfig({
   reporter: [["list"]],
   timeout: 60_000,
   expect: { timeout: 15_000 },
-  use: { baseURL: "http://localhost:5173", ...devices["Pixel 7"] },
+  use: {
+    baseURL: "http://localhost:5173",
+    ...devices["Pixel 7"],
+    // A returning visitor who has already closed the cookie notice; it would otherwise sit over buttons the tests press.
+    // e2e/cookieNotice.spec.ts starts without this and checks the notice itself.
+    storageState: { cookies: [], origins: [{ origin: "http://localhost:5173", localStorage: [{ name: "laz.cookie-consent", value: "1" }] }] },
+  },
   webServer: [
     { command: "node ../../scripts/fake-neon-auth.mjs", url: `${env.NEON_AUTH_BASE_URL}/.well-known/jwks.json`, reuseExistingServer: true },
     { command: "node ../../scripts/fake-stripe.mjs", url: "http://localhost:9997/health", reuseExistingServer: true, timeout: 30_000 },
