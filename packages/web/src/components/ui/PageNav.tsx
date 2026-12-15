@@ -111,6 +111,14 @@ const FOOTER: { title: string; links: [to: string, label: string][] }[] = [
   { title: "Legal", links: [["/terms", "Terms of Service"], ["/privacy", "Privacy Policy"], ["/cookies", "Cookie Policy"]] },
 ];
 
+/** The reassurance strip across the top of the footer. */
+const TRUST: { icon: IconName; title: string; sub: string }[] = [
+  { icon: "pay", title: "Secure checkout", sub: "Stripe, PayPal & Paystack" },
+  { icon: "truck", title: "Delivery to your door", sub: "Tracked across the US" },
+  { icon: "return", title: "Easy returns", sub: "30 days on most items" },
+  { icon: "store", title: "Approved sellers", sub: "Every shop is vetted" },
+];
+
 /** The site footer: brand and contact, navigation columns, a shop-by-category row and a legal bottom bar. */
 export function SiteFooter({ lift }: { lift: boolean }) {
   // Shared cache key with Search and Seller, so this adds no extra request once categories are loaded once.
@@ -121,67 +129,92 @@ export function SiteFooter({ lift }: { lift: boolean }) {
 
   return (
     // `lift` leaves room for a page's own fixed action bar, which would otherwise cover the last row
-    <footer className={`mt-6 border-t border-hairline bg-surface px-4 pt-8 md:px-6 ${lift ? "pb-28" : "pb-8"}`}>
-      <div className="mx-auto grid max-w-6xl gap-8 sm:grid-cols-2 md:grid-cols-6">
-        <div className="sm:col-span-2">
-          <Link to="/" className="inline-flex items-center gap-2 t-title font-bold text-pink">
-            <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-lg bg-pink text-white">L</span>
-            {BRAND}
-          </Link>
-          <p className="mt-2 max-w-xs t-meta leading-5 text-ink-600">{TAGLINE}</p>
-          <ul className="mt-3 space-y-1 t-meta text-ink-600">
-            <li><a href={`mailto:${CONTACT.email}`} className="hover:text-pink">{CONTACT.email}</a></li>
-            <li><a href={`tel:${CONTACT.phone.replace(/[^+\d]/g, "")}`} className="hover:text-pink">{CONTACT.phone}</a></li>
-            {CONTACT.address ? <li>{CONTACT.address}</li> : null}
-          </ul>
-          {socials.length > 0 ? (
-            <ul className="mt-3 flex flex-wrap gap-2">
-              {socials.map((s) => (
-                <li key={s.label}>
-                  <a href={s.href} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 rounded-pill border border-hairline px-3 py-1 t-meta font-semibold text-ink-600 transition-colors hover:border-pink/50 hover:bg-pink-soft hover:text-pink">
-                    <Icon name="globe" size={13} />
-                    {s.label}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
+    <footer className={`mt-6 bg-surface ${lift ? "pb-28" : "pb-8"}`}>
+      {/* a slim brand accent so the footer reads as a deliberate band, not just where the page runs out */}
+      <div className="h-1 bg-gradient-to-r from-pink via-accent-orange to-accent-yellow" aria-hidden="true" />
 
-        {FOOTER.map((group) => (
-          <nav key={group.title} aria-label={group.title}>
-            <h2 className="t-meta mb-2 font-semibold uppercase tracking-wider text-ink-400">{group.title}</h2>
-            <ul className="space-y-1.5">
-              {group.links.map(([to, label]) => (
-                <li key={to + label}>
-                  <Link to={to} className="t-body text-ink-600 transition-colors hover:text-pink">{label}</Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        ))}
+      {/* reassurance strip */}
+      <div className="border-b border-hairline bg-surface-alt">
+        <ul className="mx-auto grid max-w-6xl grid-cols-2 gap-x-4 gap-y-5 px-4 py-6 md:grid-cols-4 md:px-6">
+          {TRUST.map((t) => (
+            <li key={t.title} className="flex items-center gap-3">
+              <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-pink-soft text-pink">
+                <Icon name={t.icon} size={20} />
+              </span>
+              <span className="min-w-0">
+                <span className="t-body block font-semibold text-ink-900">{t.title}</span>
+                <span className="t-meta block text-ink-600">{t.sub}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
       </div>
 
-      {topCats.length > 0 ? (
-        <div className="mx-auto mt-8 max-w-6xl border-t border-hairline pt-5">
-          <h2 className="t-meta mb-2 font-semibold uppercase tracking-wider text-ink-400">Shop by category</h2>
-          <ul className="flex flex-wrap gap-2">
-            {topCats.map((c) => (
-              <li key={c.id}>
-                <Link to={`/c/${c.slug}`} className="rounded-pill border border-hairline px-3 py-1.5 t-meta font-semibold text-ink-600 transition-colors hover:border-pink/50 hover:bg-pink-soft hover:text-pink">{c.name}</Link>
-              </li>
-            ))}
+      <div className="mx-auto max-w-6xl px-4 pt-10 md:px-6">
+        <div className="grid gap-x-8 gap-y-10 sm:grid-cols-2 md:grid-cols-6">
+          <div className="sm:col-span-2">
+            <Link to="/" className="inline-flex items-center gap-2 text-xl font-bold text-pink">
+              <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-xl bg-pink text-lg text-white">L</span>
+              {BRAND}
+            </Link>
+            <p className="mt-3 max-w-xs t-body leading-5 text-ink-600">{TAGLINE}</p>
+            <ul className="mt-4 space-y-1.5 t-meta text-ink-600">
+              <li><a href={`mailto:${CONTACT.email}`} className="hover:text-pink">{CONTACT.email}</a></li>
+              <li><a href={`tel:${CONTACT.phone.replace(/[^+\d]/g, "")}`} className="hover:text-pink">{CONTACT.phone}</a></li>
+              {CONTACT.address ? <li>{CONTACT.address}</li> : null}
+            </ul>
+            {socials.length > 0 ? (
+              <>
+                <p className="mt-5 t-meta font-semibold uppercase tracking-wider text-ink-400">Follow us</p>
+                <ul className="mt-2 flex flex-wrap gap-2">
+                  {socials.map((s) => (
+                    <li key={s.label}>
+                      <a href={s.href} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-pill border border-hairline px-3 py-1.5 t-meta font-semibold text-ink-600 transition-colors hover:border-pink/50 hover:bg-pink-soft hover:text-pink">
+                        <Icon name="globe" size={13} />
+                        {s.label}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+          </div>
+
+          {FOOTER.map((group) => (
+            <nav key={group.title} aria-label={group.title}>
+              <h2 className="t-meta mb-3 font-semibold uppercase tracking-wider text-ink-900">{group.title}</h2>
+              <ul className="space-y-2.5">
+                {group.links.map(([to, label]) => (
+                  <li key={to + label}>
+                    <Link to={to} className="t-body text-ink-600 transition-colors hover:text-pink">{label}</Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ))}
+        </div>
+
+        {topCats.length > 0 ? (
+          <div className="mt-10 border-t border-hairline pt-6">
+            <h2 className="t-meta mb-3 font-semibold uppercase tracking-wider text-ink-400">Shop by category</h2>
+            <ul className="flex flex-wrap gap-2">
+              {topCats.map((c) => (
+                <li key={c.id}>
+                  <Link to={`/c/${c.slug}`} className="rounded-pill border border-hairline px-3 py-1.5 t-meta font-semibold text-ink-600 transition-colors hover:border-pink/50 hover:bg-pink-soft hover:text-pink">{c.name}</Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        <div className="mt-8 flex flex-col gap-2 border-t border-hairline pt-5 t-meta text-ink-400 sm:flex-row sm:items-center sm:justify-between">
+          <p>© {year} {BRAND} · All prices in US dollars</p>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1">
+            <li><Link to="/terms" className="hover:text-pink">Terms</Link></li>
+            <li><Link to="/privacy" className="hover:text-pink">Privacy</Link></li>
+            <li><Link to="/cookies" className="hover:text-pink">Cookies</Link></li>
           </ul>
         </div>
-      ) : null}
-
-      <div className="mx-auto mt-6 flex max-w-6xl flex-col gap-2 border-t border-hairline pt-4 t-meta text-ink-400 sm:flex-row sm:items-center sm:justify-between">
-        <p>© {year} {BRAND} · All prices in US dollars</p>
-        <ul className="flex flex-wrap gap-x-4 gap-y-1">
-          <li><Link to="/terms" className="hover:text-pink">Terms</Link></li>
-          <li><Link to="/privacy" className="hover:text-pink">Privacy</Link></li>
-          <li><Link to="/cookies" className="hover:text-pink">Cookies</Link></li>
-        </ul>
       </div>
     </footer>
   );
