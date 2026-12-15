@@ -3,7 +3,6 @@ import { Link, useLocation } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import type { CategoryNode } from "@lazaada/shared";
 import { useBack } from "../../lib/useBack";
-import { useCart } from "../../lib/hooks";
 import { api } from "../../lib/api";
 import { BRAND, CONTACT, SOCIALS, TAGLINE } from "../../lib/contact";
 import { Icon, type IconName } from "./Icon";
@@ -49,12 +48,11 @@ export function placeOf(pathname: string): Place {
   }
 }
 
+// Home and Cart already live in the main bar, so they are not repeated here — only shortcuts the main bar lacks.
 const SHORTCUTS: { to: string; label: string; aria: string; icon: IconName }[] = [
-  { to: "/", label: "Home", aria: "Go to the home page", icon: "home" },
   { to: "/search", label: "Search", aria: "Search the shop", icon: "search" },
   { to: "/orders", label: "Orders", aria: "Go to my orders", icon: "box" },
   { to: "/wishlist", label: "Wishlist", aria: "Go to my wishlist", icon: "heart" },
-  { to: "/cart", label: "Cart", aria: "Go to my cart", icon: "cart" },
 ];
 
 /** The bar at the top of every shop page below Home: Back, where you are, and shortcuts. */
@@ -62,7 +60,6 @@ export function PageNav() {
   const { pathname } = useLocation();
   const place = placeOf(pathname);
   const back = useBack(place.parent);
-  const count = useCart().data?.itemCount ?? 0;
   const button = "flex h-8 items-center gap-1.5 rounded-pill border border-hairline bg-surface text-ink-900 transition-colors hover:border-pink/50 hover:bg-pink-soft hover:text-pink";
 
   return (
@@ -94,13 +91,10 @@ export function PageNav() {
       </nav>
       <ul className="flex shrink-0 items-center gap-1">
         {SHORTCUTS.map((s) => (
-          // the phone already has Home and Cart in its bottom bar; Home stays up here for long pages
-          <li key={s.to} className={s.to === "/" || s.to === "/search" ? "" : "hidden md:block"}>
+          // Search stays visible on phones; Orders and Wishlist appear on wider screens.
+          <li key={s.to} className={s.to === "/search" ? "" : "hidden md:block"}>
             <Link to={s.to} aria-label={s.aria} className={`${button} w-8 justify-center md:w-auto md:px-3 ${pathname === s.to ? "border-pink bg-pink-soft text-pink" : ""}`}>
-              <span className="relative">
-                <Icon name={s.icon} size={16} />
-                {s.to === "/cart" && count > 0 ? <span className="absolute -right-1.5 -top-1.5 h-2 w-2 rounded-full bg-pink" /> : null}
-              </span>
+              <Icon name={s.icon} size={16} />
               <span className="hidden t-meta font-semibold md:inline">{s.label}</span>
             </Link>
           </li>
