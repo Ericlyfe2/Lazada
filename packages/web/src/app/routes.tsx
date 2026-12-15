@@ -24,6 +24,7 @@ export const router = createBrowserRouter([
       { path: "p/:slug", ...lazyPage(() => import("../features/product/ProductPage"), "ProductPage") },
       { path: "cart", ...lazyPage(() => import("../features/cart/CartPage"), "CartPage") },
       { path: "checkout", ...lazyPage(() => import("../features/checkout/CheckoutPage"), "CheckoutPage") },
+      { path: "pay/usdt", ...lazyPage(() => import("../features/checkout/UsdtPayPage"), "UsdtPayPage") },
       {
         // Signed-out visitors are sent to sign in and returned here afterwards.
         element: <RequireAuth />,
