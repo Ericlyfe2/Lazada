@@ -1,5 +1,6 @@
 import { Navigate, createBrowserRouter } from "react-router";
 import { AppShell } from "./AppShell";
+import { RouteError } from "./RouteError";
 import { GuestOnly, RequireAuth } from "./guards";
 import { HomePage } from "../features/home/HomePage";
 import { MessagesPage, NotFoundPage } from "../features/misc/Misc";
@@ -12,9 +13,15 @@ const lazyPage = (load: () => Promise<{ [k: string]: unknown }>, name: string) =
 export const router = createBrowserRouter([
   {
     element: <AppShell />,
+    // a crash in the shell itself (an uncaught render error) falls back to a full-page error
+    errorElement: <RouteError />,
     // shown for the moment a lazy page is downloading on first load
     hydrateFallbackElement: <div className="min-h-screen" aria-busy="true" />,
     children: [
+      // a pathless layout so a crash in any page below renders the error inside the shell, keeping the nav
+      {
+        errorElement: <RouteError />,
+        children: [
       { index: true, element: <HomePage /> },
       { path: "mall", ...lazyPage(() => import("../features/mall/MallPage"), "MallPage") },
       { path: "account", ...lazyPage(() => import("../features/account/AccountPage"), "AccountPage") },
@@ -92,6 +99,8 @@ export const router = createBrowserRouter([
         ],
       },
       { path: "*", element: <NotFoundPage /> },
+        ],
+      },
     ],
   },
 ]);
