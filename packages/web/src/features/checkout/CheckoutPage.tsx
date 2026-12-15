@@ -20,6 +20,7 @@ import {
   type ShippingMethod,
 } from "@lazaada/shared";
 import { addressComplete, addressProblems, fromSaved, validPhone, type Address } from "./addressCheck";
+import { clearDraft, loadDraft, saveDraft } from "./checkoutDraft";
 import { api } from "../../lib/api";
 import { useCart } from "../../lib/hooks";
 import { useAuth } from "../../providers/AuthProvider";
@@ -176,15 +177,41 @@ export function CheckoutPage() {
   const [orderId, setOrderId] = useState<string | null>(null);
   const idem = useRef<string>(crypto.randomUUID());
   const pickedDefault = useRef(false);
+  const pickedSaved = useRef(false);
   const prefilled = useRef(false);
+  // The payment choice from a saved draft, kept until the payment methods have loaded and it can be checked.
+  const draftPayment = useRef<string | null>(null);
+  // True once a saved draft (if any) has been put back; nothing is written to storage before that.
+  const [restored, setRestored] = useState(false);
 
-  // Fill the contact details from the account once. The shopper can change them for this order.
+  // Put back what the shopper typed before they left this page (cart, browser Back, reload); otherwise fill the
+  // contact details from the account. Either way the shopper can change them for this order.
   useEffect(() => {
     if (!user || prefilled.current) return;
     prefilled.current = true;
-    const name = [user.firstName, user.lastName].filter(Boolean).join(" ");
-    setContact({ name, phone: user.phone ?? "" });
+    const draft = loadDraft(user.id);
+    if (draft) {
+      // Their own address choice (a saved one, or street/city/ZIP they typed) wins over the newest saved address.
+      pickedSaved.current = draft.savedId !== "new" || Boolean(draft.addr.line1 || draft.addr.city || draft.addr.postalCode);
+      draftPayment.current = draft.payment || null;
+      setContact(draft.contact);
+      setAddr(draft.addr);
+      setSavedId(draft.savedId);
+      if (draft.method === "standard" || draft.method === "express") setMethod(draft.method);
+      setPhone(draft.phone);
+      setStep(draft.step);
+    } else {
+      const name = [user.firstName, user.lastName].filter(Boolean).join(" ");
+      setContact({ name, phone: user.phone ?? "" });
+    }
+    setRestored(true);
   }, [user]);
+
+  // Keep the draft up to date as the shopper types. Never once an order exists: that order is paid for, not edited.
+  useEffect(() => {
+    if (!user || !restored || orderId) return;
+    saveDraft(user.id, { step: step === "confirm" ? "pay" : step, contact, addr, savedId, method, payment, phone });
+  }, [user, restored, orderId, step, contact, addr, savedId, method, payment, phone]);
 
   const savedQuery = useQuery({
     queryKey: ["saved-addresses"],
@@ -195,7 +222,6 @@ export function CheckoutPage() {
   const saved = savedQuery.data?.items ?? [];
 
   // Pick the newest saved address once, unless the shopper has already started typing one.
-  const pickedSaved = useRef(false);
   useEffect(() => {
     if (pickedSaved.current || !savedQuery.data) return;
     pickedSaved.current = true;
@@ -206,6 +232,11 @@ export function CheckoutPage() {
       setAddr(fromSaved(first));
     }
   }, [savedQuery.data]);
+
+  // A restored choice of saved address that has since been deleted falls back to the form, which still holds the typed address.
+  useEffect(() => {
+    if (savedQuery.data && savedId !== "new" && !savedQuery.data.items.some((a) => a.id === savedId)) setSavedId("new");
+  }, [savedQuery.data, savedId]);
 
   const methodsQuery = useQuery({
     queryKey: ["payment-methods"],
@@ -222,7 +253,9 @@ export function CheckoutPage() {
   useEffect(() => {
     if (!methods || pickedDefault.current) return;
     pickedDefault.current = true;
-    const first = methods.methods.find((m) => m.online && m.available);
+    // The method they had picked before leaving, if it can still be used.
+    const back = draftPayment.current ? methods.methods.find((m) => m.id === draftPayment.current && m.available) : undefined;
+    const first = back ?? methods.methods.find((m) => m.online && m.available);
     setPayment(first?.id ?? "cod");
   }, [methods]);
 
@@ -266,6 +299,7 @@ export function CheckoutPage() {
       return { order, attempt: created };
     },
     onSuccess: ({ order, attempt: created }) => {
+      if (user) clearDraft(user.id); // the order exists now; the next checkout starts clean
       setPlaced(order);
       setOrderId(order.id);
       setAttemptInitial(created);

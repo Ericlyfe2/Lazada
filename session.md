@@ -1752,3 +1752,9 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - **`ERR_BLOCKED_BY_CLIENT` for `/_vercel/insights/script.js`:** a browser ad/privacy blocker stopping the analytics script. Not a
   site fault; only that visitor is affected. The package's own console line cannot be silenced.
 - Checked on a fresh database (since dropped): API 660, browser 79, web 10, lint, types.
+
+### 2026-12-15 — Checkout remembers what was typed
+- Asked: when filling in checkout and going back, nothing should be cleared.
+- Cause: the form lived only in the checkout page's memory, so leaving the page (Back to cart, the browser's Back button, a reload) threw it all away. Going back between steps inside checkout already kept it.
+- Fix: new `features/checkout/checkoutDraft.ts` keeps the contact details, delivery address, saved-address choice, delivery speed, payment choice and wallet number in this browser tab's `sessionStorage` (per shopper, never card details, nothing sent to the server). `CheckoutPage.tsx` puts it back on return (and returns to the same step, never straight onto Confirm), keeps it updated as the shopper types, and clears it once an order is placed. A saved address that was deleted meanwhile falls back to the form with the typed address kept; a payment method that is no longer available falls back to the default.
+- Tests: `checkoutDraft.test.ts` (3 unit), `e2e/checkoutDraft.spec.ts` (step back, Back to cart + browser Back, reload; fails on the old code, passes now). Checked on a scratch DB `lazaada_fresh` (dropped after): web unit 13, Playwright 80, typecheck and lint clean.
