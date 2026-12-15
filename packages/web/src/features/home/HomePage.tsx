@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import type { HomePayload } from "@lazaada/shared";
@@ -14,13 +14,23 @@ import { Icon } from "../../components/ui/Icon";
 import { PromoBanners } from "../../components/ui/PromoBanners";
 import { ProductFeed } from "../../components/ui/ProductFeed";
 import { ErrorCard, Section } from "../../components/ui/States";
+import { useToast } from "../../components/ui/Toast";
 
 export function HomePage() {
   const { currency } = useCurrency();
   const { user, ready } = useAuth();
   const navigate = useNavigate();
+  const toast = useToast();
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
   const [scrolled, setScrolled] = useState(false);
+
+  // Visual search is not built yet. Rather than a dead button, the camera opens the photo picker and,
+  // once an image is chosen, says so honestly instead of pretending to search.
+  const onImagePicked = () => {
+    toast("Visual search is coming soon — for now, type what you're looking for.", "info");
+    if (imageInputRef.current) imageInputRef.current.value = "";
+  };
   const home = useQuery({ queryKey: ["home", currency], queryFn: () => (takeEarly<HomePayload>("home", currency)?.catch(() => api<HomePayload>("/home?limit=1")) ?? api<HomePayload>("/home?limit=1")) });
 
   useEffect(() => {
@@ -50,7 +60,8 @@ export function HomePage() {
               aria-label="Search products"
               className="min-w-0 flex-1 bg-transparent py-1.5 outline-none"
             />
-            <button type="button" aria-label="Search by image" className="px-2 text-ink-600"><Icon name="camera" size={20} /></button>
+            <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={onImagePicked} aria-hidden="true" tabIndex={-1} />
+            <button type="button" aria-label="Search by image" onClick={() => imageInputRef.current?.click()} className="px-2 text-ink-600"><Icon name="camera" size={20} /></button>
             <button type="submit" className="rounded-pill bg-pink px-4 py-1.5 t-body font-semibold text-white">Search</button>
           </div>
         </form>
