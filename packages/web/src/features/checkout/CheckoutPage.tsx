@@ -47,6 +47,12 @@ const isInProgress = (s: PaymentAttemptStatus | undefined): boolean => s !== und
 /** MTN and Telecel need a wallet number; Stripe, PayPal, Paystack and Flashcoin do not. */
 const needsWalletNumber = (provider: PaymentMethodOption["provider"] | undefined): boolean => provider === "MTN_MOMO" || provider === "TELECEL_CASH";
 
+/** Payment methods whose buyer pages exist but aren't wired into checkout yet. Shown as inert "coming soon" rows. */
+const COMING_SOON: { label: string; description: string; to: string }[] = [
+  { label: "USDT (crypto · TRC-20)", description: "Pay with USDT on the Tron network; on-chain confirmation is being finished.", to: "/pay/usdt" },
+  { label: "Bank transfer", description: "Transfer to our account from your banking app.", to: "/pay/bank" },
+];
+
 /** Which page of a hosted provider a checkout choice opens. */
 const pageChoice = (id: PaymentMethodOption["id"]): Record<string, string> =>
   id === "card" || id === "crypto" ? { stripeMethod: id } : id === "paypal" ? { paypalMethod: "paypal" } : id === "paypal_crypto" ? { paypalMethod: "crypto" } : {};
@@ -764,6 +770,25 @@ export function CheckoutPage() {
                           </label>
                         );
                       })}
+                    </div>
+                  </>
+                ) : null}
+
+                {methods ? (
+                  <>
+                    <p className="t-meta mt-4 mb-1 font-semibold text-ink-600">Coming soon</p>
+                    <div className="space-y-2">
+                      {COMING_SOON.map((m) => (
+                        <div key={m.to} className="flex items-center gap-3 rounded-card border border-dashed border-hairline bg-surface-alt/60 p-3 opacity-90">
+                          <span className="min-w-0 flex-1">
+                            <span className="t-body block font-semibold text-ink-600">{m.label}</span>
+                            <span className="t-meta block text-ink-400">
+                              {m.description} <Link to={m.to} className="font-semibold text-pink underline underline-offset-2">Preview</Link>
+                            </span>
+                          </span>
+                          <span className="shrink-0 rounded-pill bg-surface px-2.5 py-1 t-badge font-semibold uppercase tracking-wide text-ink-600 ring-1 ring-hairline">Coming soon</span>
+                        </div>
+                      ))}
                     </div>
                   </>
                 ) : null}
