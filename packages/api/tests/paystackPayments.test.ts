@@ -371,7 +371,7 @@ describe("callbacks", () => {
     await paystack.webhook(s.t);
     const rows = await prisma.paymentWebhookEvent.findMany({ where: { provider: "PAYSTACK", receivedAt: { gte: new Date(stamp) } } });
     expect(rows.length).toBeGreaterThan(0);
-    expect(JSON.stringify(rows.map((r) => r.payload))).not.toMatch(/@|last4|4081/);
+    expect(JSON.stringify(rows.map((r) => r.payload))).not.toMatch(/@|last4|"4081"|"customer"|"authorization"/); // the whole value: 4081 can turn up inside a random id
   });
 
   it("asks to be called again when Paystack cannot be reached, then settles", async () => {
