@@ -111,14 +111,6 @@ const FOOTER: { title: string; links: [to: string, label: string][] }[] = [
   { title: "Legal", links: [["/terms", "Terms of Service"], ["/privacy", "Privacy Policy"], ["/cookies", "Cookie Policy"]] },
 ];
 
-/** The reassurance strip across the top of the footer. */
-const TRUST: { icon: IconName; title: string; sub: string }[] = [
-  { icon: "pay", title: "Secure checkout", sub: "Stripe, PayPal & Paystack" },
-  { icon: "truck", title: "Delivery to your door", sub: "Tracked across the US" },
-  { icon: "return", title: "Easy returns", sub: "30 days on most items" },
-  { icon: "store", title: "Approved sellers", sub: "Every shop is vetted" },
-];
-
 /** The site footer: brand and contact, navigation columns, a shop-by-category row and a legal bottom bar. */
 export function SiteFooter({ lift }: { lift: boolean }) {
   // Shared cache key with Search and Seller, so this adds no extra request once categories are loaded once.
@@ -132,23 +124,6 @@ export function SiteFooter({ lift }: { lift: boolean }) {
     <footer className={`mt-6 bg-surface ${lift ? "pb-28" : "pb-8"}`}>
       {/* a slim brand accent so the footer reads as a deliberate band, not just where the page runs out */}
       <div className="h-1 bg-gradient-to-r from-pink via-accent-orange to-accent-yellow" aria-hidden="true" />
-
-      {/* reassurance strip */}
-      <div className="border-b border-hairline bg-surface-alt">
-        <ul className="mx-auto grid max-w-6xl grid-cols-2 gap-x-4 gap-y-5 px-4 py-6 md:grid-cols-4 md:px-6">
-          {TRUST.map((t) => (
-            <li key={t.title} className="flex items-center gap-3">
-              <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-pink-soft text-pink">
-                <Icon name={t.icon} size={20} />
-              </span>
-              <span className="min-w-0">
-                <span className="t-body block font-semibold text-ink-900">{t.title}</span>
-                <span className="t-meta block text-ink-600">{t.sub}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
 
       <div className="mx-auto max-w-6xl px-4 pt-10 md:px-6">
         <div className="grid gap-x-8 gap-y-10 sm:grid-cols-2 md:grid-cols-6">
