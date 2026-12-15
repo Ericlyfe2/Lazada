@@ -12,7 +12,6 @@ import { HorizontalRail, RailItem } from "../../components/ui/HorizontalRail";
 import { Storefront } from "./Storefront";
 import { Icon } from "../../components/ui/Icon";
 import { PromoBanners } from "../../components/ui/PromoBanners";
-import { ProductFeed } from "../../components/ui/ProductFeed";
 import { ErrorCard, Section } from "../../components/ui/States";
 import { useToast } from "../../components/ui/Toast";
 
@@ -109,7 +108,32 @@ export function HomePage() {
       ) : null}
 
       {d ? <Storefront /> : null}
-      <ProductFeed params={{ sort: "sold" }} />
+
+      {d && d.categories.length > 0 ? (
+        <Section className="mt-2">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="t-title font-bold text-ink-900">Shop by category</h2>
+            <Link to="/search" className="t-meta font-semibold text-pink">Shop all →</Link>
+          </div>
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
+            {d.categories.map((c) => (
+              <Link
+                key={c.id}
+                to={`/c/${c.slug}`}
+                className="group flex flex-col items-center gap-2 rounded-card border border-hairline bg-surface p-3 text-center transition-colors hover:border-pink/50 hover:bg-pink-soft"
+              >
+                <span className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-surface-alt transition-transform duration-200 group-hover:scale-105">
+                  {c.iconUrl ? <img src={c.iconUrl} alt="" loading="lazy" className="h-full w-full object-cover" /> : <Icon name="grid" size={22} />}
+                </span>
+                <span className="t-meta line-clamp-2 font-medium text-ink-900">{c.name}</span>
+              </Link>
+            ))}
+          </div>
+          <div className="mt-5 text-center">
+            <Link to="/search" className="inline-block rounded-pill bg-pink px-6 py-2.5 t-body font-semibold text-white">Shop all products</Link>
+          </div>
+        </Section>
+      ) : null}
 
       {ready && !user ? (
         <div className="fixed bottom-14 left-1/2 z-30 flex w-full max-w-[430px] -translate-x-1/2 items-center justify-between bg-ink-900/90 px-3 py-2 text-white md:hidden">

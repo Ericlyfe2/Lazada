@@ -2,6 +2,7 @@ import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from "react-rou
 import { ScrollReveal } from "../components/ui/ScrollReveal";
 import { Icon, type IconName } from "../components/ui/Icon";
 import { PageNav, SiteFooter, ToTop } from "../components/ui/PageNav";
+import { CookieBanner } from "../components/ui/CookieBanner";
 import { useCart } from "../lib/hooks";
 
 const TABS: { to: string; label: string; icon: IconName }[] = [
@@ -21,8 +22,9 @@ export function AppShell() {
   // Home has its own header; the staff screens have their own navigation (AdminLayout)
   const pageNav = !staff && pathname !== "/";
   const signingIn = /^\/(login|register|forgot-password|reset-password|verify-email|auth\/)/.test(pathname);
-  // only where the page has an end: the others keep loading products, so a footer there is never reached
-  const endless = /^\/($|mall|account|cart|orders$|wishlist|search|c\/)/.test(pathname);
+  // only where the page has an end: these keep loading products, so a footer there is never reached. Home is
+  // curated and finite (it ends in a shop-by-category block), so it gets the footer.
+  const endless = /^\/(mall|account|cart|orders$|wishlist|search|c\/)/.test(pathname);
   const footer = !staff && !signingIn && !endless && pathname !== "/checkout";
   return (
     // --page-top is the height already stuck to the top of the window, so a page's own sticky header sits under it
@@ -69,6 +71,7 @@ export function AppShell() {
       </main>
       <ScrollRestoration />
       <ScrollReveal />
+      <CookieBanner />
     </div>
   );
 }

@@ -61,6 +61,126 @@ export function TermsPage() {
   );
 }
 
+export function CookiePolicyPage() {
+  return (
+    <LegalPage title="Cookie Policy" updated="December 2026">
+      <section className="space-y-2">
+        <H>What cookies we use</H>
+        <p>
+          Lazaada keeps the small number of cookies and browser-storage items it needs to work — no more. We do not use
+          advertising cookies and we do not sell your data.
+        </p>
+      </section>
+      <section className="space-y-2">
+        <H>Strictly necessary</H>
+        <p>
+          A signed guest-cart cookie so the items in your basket survive a page reload, and a session cookie once you sign
+          in so you stay signed in. The site will not work properly without these, so they are always on.
+        </p>
+      </section>
+      <section className="space-y-2">
+        <H>Preferences</H>
+        <p>
+          A small flag in your browser&apos;s local storage remembers that you signed in and your chosen display currency,
+          and a note that you have seen the cookie banner so it does not show again. We never store your password or access
+          token in local storage.
+        </p>
+      </section>
+      <section className="space-y-2">
+        <H>Third parties</H>
+        <p>
+          When you pay, the payment company (Stripe, PayPal or Paystack) runs its own page with its own cookies. The
+          delivery-tracking map loads its pictures from OpenStreetMap, which therefore sees your network address. Each of
+          these has its own cookie policy.
+        </p>
+      </section>
+      <section className="space-y-2">
+        <H>Managing cookies</H>
+        <p>
+          You can clear or block cookies in your browser settings. Blocking the strictly necessary ones will stop the cart
+          and sign-in from working. See our <Link to="/privacy" className="font-semibold text-pink">Privacy Policy</Link> for
+          how we handle personal data.
+        </p>
+      </section>
+    </LegalPage>
+  );
+}
+
+export function ReturnsPage() {
+  return (
+    <LegalPage title="Returns &amp; Refunds" updated="December 2026">
+      <section className="space-y-2">
+        <H>Cancelling an order</H>
+        <p>
+          You can cancel an order yourself while it is still pending — before the seller ships it — from{" "}
+          <Link to="/orders" className="font-semibold text-pink">My orders</Link>. Once it ships, it follows the returns
+          steps below.
+        </p>
+      </section>
+      <section className="space-y-2">
+        <H>Returning an item</H>
+        <p>
+          Most items can be returned within 30 days of delivery if they are unused and in their original packaging. Some
+          items — perishables, personal-care goods and custom-made orders — cannot be returned for hygiene and safety
+          reasons. The seller&apos;s own policy, shown on the product page, applies where it is more generous.
+        </p>
+      </section>
+      <section className="space-y-2">
+        <H>Refunds</H>
+        <p>
+          Once a return is received and checked, the refund is sent back to your original payment method. Card, PayPal and
+          Paystack refunds usually take a few business days to appear. A cancelled, unpaid order is simply closed with
+          nothing to refund.
+        </p>
+      </section>
+      <section className="space-y-2">
+        <H>Wrong or damaged items</H>
+        <p>
+          If an order arrives damaged, faulty or not as described,{" "}
+          <Link to="/messages" className="font-semibold text-pink">message our support team</Link> with your order number and
+          a photo. We will arrange a replacement or a full refund at no cost to you.
+        </p>
+      </section>
+    </LegalPage>
+  );
+}
+
+export function ShippingPage() {
+  return (
+    <LegalPage title="Shipping &amp; Delivery" updated="December 2026">
+      <section className="space-y-2">
+        <H>Processing and dispatch</H>
+        <p>
+          Orders are confirmed once payment is received (or Cash on Delivery is accepted). Sellers aim to dispatch within
+          one to two business days; the product page shows each seller&apos;s handling time.
+        </p>
+      </section>
+      <section className="space-y-2">
+        <H>Delivery times</H>
+        <p>
+          Delivery usually takes 3–7 business days depending on your location and the seller. Larger or made-to-order items
+          can take longer, and this is noted before you buy.
+        </p>
+      </section>
+      <section className="space-y-2">
+        <H>Tracking your parcel</H>
+        <p>
+          You can follow an order from <Link to="/orders" className="font-semibold text-pink">My orders</Link>. When a
+          courier is carrying your parcel they may share their live position on the map until the delivery ends; it is then
+          erased. You can pin your own drop-off point and remove it again at any time.
+        </p>
+      </section>
+      <section className="space-y-2">
+        <H>Costs</H>
+        <p>
+          Any delivery fee is shown at checkout, before you pay, in US dollars. Where an order qualifies for free delivery,
+          that is shown on the order summary.
+        </p>
+      </section>
+    </LegalPage>
+  );
+}
+
 export function PrivacyPage() {
   return (
     <LegalPage title="Privacy Policy" updated="December 2026">
