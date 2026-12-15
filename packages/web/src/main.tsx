@@ -7,6 +7,7 @@ import { ToastProvider } from "./components/ui/Toast";
 import { CurrencyProvider } from "./providers/CurrencyProvider";
 import { QueryProvider } from "./providers/QueryProvider";
 import { router } from "./app/routes";
+import { SiteAnalytics } from "./lib/analytics";
 
 // A page left open across a deploy still points at script files the new build no longer has.
 // Reload once to pick up the new build; if it happens again straight away, show the error instead.
@@ -28,6 +29,7 @@ createRoot(root).render(
         <AuthProvider>
           <CurrencyProvider>
             <RouterProvider router={router} />
+            <SiteAnalytics />
           </CurrencyProvider>
         </AuthProvider>
       </ToastProvider>

@@ -1713,3 +1713,15 @@ guards broken on purpose and each was caught.
 own specification and sample code on GitHub plus the pasted pages (basics, keys, rate limits, transactions). `metadata.cancel_action` (the Cancel link's target) is from
 general knowledge. Whether the live shop has a fresh GHS rate is unknown: its public page does not show it, and the example
 rate provider in `.env.example` may need a key. Refunds are made in Paystack, in cedis, and recorded by hand in dollars.
+
+## 2026-12-15 — Vercel Web Analytics (not committed)
+
+- Asked to run `npm i @vercel/analytics`; this is a pnpm workspace, so it was added with `pnpm --filter @lazaada/web add
+  @vercel/analytics` (2.0.1) to keep one lockfile.
+- `web/src/lib/analytics.tsx`: `<SiteAnalytics />` in `main.tsx`, only in the built site (in development the package fetches
+  a debug script from another host). `beforeSend` drops query strings and fragments (reset, sign-in and payment links carry
+  codes there) and turns record ids into `:id`. Test: `analytics.test.ts`. Privacy page mentions it (no cookies).
+- The script is served by this site at `/_vercel/insights/script.js`, which the CSP already allows. It only exists once
+  Web Analytics is switched on for the project in the Vercel dashboard (Analytics tab); until then it is a harmless 404.
+- Checked: types, lint, web tests 7, build; the built site served locally under its real CSP loads products and asks for the
+  script with no policy errors (404 locally, as expected).

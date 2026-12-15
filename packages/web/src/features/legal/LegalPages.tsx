@@ -90,7 +90,8 @@ export function CookiePolicyPage() {
         <H>Third parties</H>
         <p>
           When you pay, the payment company (Stripe, PayPal or Paystack) runs its own page with its own cookies. The
-          delivery-tracking map loads its pictures from OpenStreetMap, which therefore sees your network address. Each of
+          delivery-tracking map loads its pictures from OpenStreetMap, which therefore sees your network address. Page visits
+          are counted with Vercel Web Analytics, which sets no cookies and is never told codes or order numbers. Each of
           these has its own cookie policy.
         </p>
       </section>
@@ -218,7 +219,7 @@ export function PrivacyPage() {
         <H>Cookies and local storage</H>
         <p>
           We keep a signed guest-cart cookie so items survive a page reload, and a small flag in local storage to remember
-          that you signed in. We never store your password or access token in local storage.
+          that you signed in. We never store your password or access token in local storage. We count page visits with Vercel Web Analytics, which sets no cookies and gets the page's address without any codes or order numbers in it, plus the referring site, your country, device and browser.
         </p>
       </section>
       <section className="space-y-2">
