@@ -17,6 +17,20 @@ if ($url -notmatch '^postgres(ql)?://[^@]+@[^/]+/') {
     exit 1
 }
 
+# Make a Neon URL work for a single local dev server and the Prisma CLI: use the DIRECT endpoint (drop the
+# -pooler suffix), require SSL, and drop channel_binding (Prisma's engine does not support it). This edits
+# only the host and query string, never the password.
+if ($url -match 'neon\.tech') {
+    $url = $url -replace '-pooler(\.[^@/]*neon\.tech)', '$1'
+    $base, $query = $url -split '\?', 2
+    $params = [ordered]@{}
+    if ($query) { foreach ($kv in ($query -split '&')) { if ($kv) { $k, $v = $kv -split '=', 2; $params[$k] = $v } } }
+    $params.Remove('channel_binding')
+    $params['sslmode'] = 'require'
+    $qs = ($params.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join '&'
+    $url = if ($qs) { "$base`?$qs" } else { $base }
+}
+
 $lines = Get-Content ".env"
 $found = $false
 $out = foreach ($line in $lines) {

@@ -19,6 +19,22 @@ if (process.env.WITH_ENV_DEBUG) {
   console.error(`[with-env] ${envPath} -> ${err}; ${has}`);
 }
 
+// Migrations need Neon's DIRECT endpoint, not the pooled one (PgBouncer does not support the advisory
+// locks Prisma migrate uses). With WITH_ENV_DEPOOL=1: drop the "-pooler" host suffix, require SSL, give a
+// generous connect timeout (free-tier computes wake slowly), and drop channel_binding (Prisma's engine does
+// not support it). All done inside the process, so the connection string is never printed or exposed.
+if (process.env.WITH_ENV_DEPOOL && process.env.DATABASE_URL) {
+  try {
+    const u = new URL(process.env.DATABASE_URL.replace(/-pooler(\.[^@/]*neon\.tech)/i, "$1"));
+    u.searchParams.delete("channel_binding");
+    u.searchParams.set("sslmode", "require");
+    if (!u.searchParams.has("connect_timeout")) u.searchParams.set("connect_timeout", "30");
+    process.env.DATABASE_URL = u.toString();
+  } catch {
+    process.env.DATABASE_URL = process.env.DATABASE_URL.replace(/-pooler(\.[^@/]*neon\.tech)/i, "$1");
+  }
+}
+
 const cmd = process.argv.slice(2).join(" ");
 if (!cmd) {
   console.error("with-env: no command given");
