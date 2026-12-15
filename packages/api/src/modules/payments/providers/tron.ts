@@ -42,6 +42,8 @@ export interface TronTxInfo {
   contractRet?: string;
   /** Execution result on other responses. */
   ret?: { contractRet?: string }[];
+  /** True when the contract call reverted. Tronscan reports success only when contractRet is SUCCESS and this is false. */
+  revert?: boolean;
   /** Multiple transfers (array) — the common shape. */
   trc20TransferInfo?: Trc20Transfer[];
   /** Single transfer (object) — some endpoints return this instead. */
@@ -99,6 +101,9 @@ export function classifyUsdtPayment(info: TronTxInfo | null | undefined, expect:
   const result = executionResult(info);
   if (result !== null && result !== "SUCCESS") {
     return { status: "FAILED", confirmations, paidUnits: 0n, reason: `The transaction did not succeed on-chain (${result}).` };
+  }
+  if (info.revert === true) {
+    return { status: "FAILED", confirmations, paidUnits: 0n, reason: "The transaction was reverted on-chain." };
   }
 
   // Sum only transfers of the right token to our exact address.

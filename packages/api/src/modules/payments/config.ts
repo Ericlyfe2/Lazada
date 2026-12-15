@@ -39,6 +39,20 @@ export interface FlashConfig {
   reviewed: boolean;
 }
 
+export interface TronConfig {
+  featureFlag: boolean;
+  /** Tronscan API base URL. Defaults to the public host. */
+  baseUrl: string;
+  /** Optional Tronscan API key (TRON-PRO-API-KEY). Null when unauthenticated. Never logged. */
+  apiKey: string | null;
+  /** Our USDT (TRC-20) receiving address (base58, starts with T). Payments are only credited here. */
+  address: string;
+  network: string;
+  requiredConfirmations: number;
+  /** A person completed the written custody/liquidity review (TRON_RISK_REVIEW=completed). */
+  reviewed: boolean;
+}
+
 export interface StripeConfig {
   secretKey: string;
   webhookSecret: string;
@@ -89,6 +103,7 @@ export interface PaymentConfig {
   mtn: ProviderConfig<MtnConfig>;
   telecel: ProviderConfig<TelecelConfig>;
   flash: ProviderConfig<FlashConfig> & { featureFlag: boolean };
+  tron: ProviderConfig<TronConfig> & { featureFlag: boolean };
   stripe: ProviderConfig<StripeConfig>;
   paypal: ProviderConfig<PayPalConfig>;
   paystack: ProviderConfig<PaystackConfig>;
@@ -172,6 +187,22 @@ export function paymentConfig(): PaymentConfig {
     }),
   );
 
+  const tronFeature = truthy(process.env["USDT_PAYMENTS_ENABLED"]);
+  const tronBase = gather(["TRON_RECEIVING_ADDRESS"], (get) => ({
+    featureFlag: tronFeature,
+    baseUrl: (env("TRON_API_BASE_URL") ?? "https://apilist.tronscanapi.com").replace(/\/$/, ""),
+    apiKey: env("TRONSCAN_API_KEY"),
+    address: get("TRON_RECEIVING_ADDRESS"),
+    network: env("TRON_NETWORK") ?? "tron-mainnet",
+    requiredConfirmations: Math.max(1, Number(process.env["TRON_REQUIRED_CONFIRMATIONS"] ?? "19") || 19),
+    reviewed: process.env["TRON_RISK_REVIEW"] === "completed",
+  }));
+  // A USDT address is base58 starting with T; reject a plain mistake (an EVM 0x… address or an empty value) early.
+  if (tronBase.config && !/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(tronBase.config.address)) {
+    tronBase.missing.push("TRON_RECEIVING_ADDRESS (must be a base58 Tron address starting with T)");
+    tronBase.config = null;
+  }
+
   const ttl = Number(process.env["PAYMENT_ATTEMPT_TTL_MINUTES"] ?? "15");
   return {
     live: truthy(process.env["PAYMENTS_LIVE"]),
@@ -183,5 +214,6 @@ export function paymentConfig(): PaymentConfig {
     paypal,
     paystack,
     flash: { ...flashBase, featureFlag: flashFeature },
+    tron: { ...tronBase, featureFlag: tronFeature },
   };
 }
