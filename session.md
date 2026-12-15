@@ -1740,3 +1740,15 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
     `storageState`), and `e2e/cookieNotice.spec.ts` checks the notice itself from a first visit.
 - Live: Vercel serves `/_vercel/insights/script.js` (200), so Web Analytics is switched on for the project.
 - Checked on a database rebuilt from zero (since dropped): API 660, browser 78, lint, types.
+
+## 2026-12-15 — Checkout Continue button stuck; analytics console message (not committed)
+
+- **Continue stuck on the delivery step:** the checkout picked the newest saved address automatically. One from before the US
+  switch (Ghana state, Ghana phone, no ZIP) failed the US checks, so the form stayed hidden and Continue stayed faded with no
+  message. Now: only a usable saved address is auto-picked; unusable ones are listed with "Needs updating: ..." and open in the
+  form, filled in, when chosen; a banner at the top of the step says what is missing; tapping Continue while incomplete turns
+  the empty fields red instead of doing nothing (`aria-disabled`, not `disabled`). Logic in `checkout/addressCheck.ts` (unit
+  tested), `e2e/checkoutAddress.spec.ts` reproduces it with a mocked old address (fails on the old code, passes now).
+- **`ERR_BLOCKED_BY_CLIENT` for `/_vercel/insights/script.js`:** a browser ad/privacy blocker stopping the analytics script. Not a
+  site fault; only that visitor is affected. The package's own console line cannot be silenced.
+- Checked on a fresh database (since dropped): API 660, browser 79, web 10, lint, types.

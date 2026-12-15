@@ -11,7 +11,6 @@ import {
   isHostedProvider,
   normalizeState,
   normalizeZip,
-  phoneSchema,
   type OrderPayload,
   type PaymentAttemptStatus,
   type PaymentAttemptView,
@@ -20,6 +19,7 @@ import {
   type SavedAddress,
   type ShippingMethod,
 } from "@lazaada/shared";
+import { addressComplete, addressProblems, fromSaved, validPhone, type Address } from "./addressCheck";
 import { api } from "../../lib/api";
 import { useCart } from "../../lib/hooks";
 import { useAuth } from "../../providers/AuthProvider";
@@ -64,11 +64,9 @@ function openPaymentPage(a: PaymentAttemptView | null | undefined): boolean {
   return true;
 }
 
-const validPhone = (v: string): boolean => phoneSchema.safeParse(v).success;
 /** Show only the last three digits of a wallet number on the confirmation screen. */
 const maskPhone = (v: string): string => `•••• ${v.replace(/\D/g, "").slice(-3)}`;
 
-type Address = { name: string; phone: string; line1: string; line2: string; city: string; region: string; postalCode: string };
 const emptyAddress: Address = { name: "", phone: "", line1: "", line2: "", city: "", region: "", postalCode: "" };
 const addressFields = [
   ["name", "Recipient name", "name"],
@@ -79,8 +77,6 @@ const addressFields = [
   ["region", "State", "address-level1"],
   ["postalCode", "ZIP code", "postal-code"],
 ] as const;
-const addressComplete = (a: Address): boolean =>
-  a.name.trim().length > 1 && validPhone(a.phone) && a.line1.trim().length > 2 && a.city.trim().length > 0 && normalizeState(a.region) !== null && normalizeZip(a.postalCode) !== null;
 
 /** Small accessible brand mark. Real logos are not shipped with the repo, so this is a word mark. */
 function ProviderMark({ provider, methodId }: { provider: NonNullable<PaymentMethodOption["provider"]>; methodId?: string }) {
@@ -166,6 +162,8 @@ export function CheckoutPage() {
   const qc = useQueryClient();
 
   const [step, setStep] = useState<Step>("customer");
+  // set when Continue is pressed while something is missing, so the empty fields turn red
+  const [touched, setTouched] = useState(false);
   const [method, setMethod] = useState<ShippingMethod>("standard");
   const [payment, setPayment] = useState<PaymentMethodOption["id"]>("cod");
   const [phone, setPhone] = useState("");
@@ -201,10 +199,11 @@ export function CheckoutPage() {
   useEffect(() => {
     if (pickedSaved.current || !savedQuery.data) return;
     pickedSaved.current = true;
-    const first = savedQuery.data.items[0];
+    // Only one that can be used as it is: an old address (no ZIP, a non-US state) would otherwise hide the form and block Continue.
+    const first = savedQuery.data.items.find((a) => addressComplete(fromSaved(a)));
     if (first) {
       setSavedId(first.id);
-      setAddr({ name: first.name, phone: first.phone, line1: first.line1, line2: first.line2 ?? "", city: first.city, region: first.region, postalCode: first.postalCode ?? "" });
+      setAddr(fromSaved(first));
     }
   }, [savedQuery.data]);
 
@@ -344,10 +343,19 @@ export function CheckoutPage() {
     return !walletNeeded || validPhone(phone);
   };
 
+  // Why Continue cannot be used yet, in words.
+  const missing = step === "customer" ? [...(contact.name.trim().length < 2 ? ["Full name"] : []), ...(validPhone(contact.phone) ? [] : ["A US phone number"])] : step === "delivery" ? addressProblems(addr) : [];
+
   const goNext = () => {
     const i = STEP_ORDER.indexOf(step);
     const target = STEP_ORDER[i + 1];
-    if (!canContinue(step) || !target) return;
+    if (!canContinue(step) || !target) {
+      // A tap on a button that cannot go on shows what is missing, and opens the form if it was hidden.
+      setTouched(true);
+      if (step === "delivery" && savedId !== "new" && addressProblems(addr).length > 0) setSavedId("new");
+      return;
+    }
+    setTouched(false);
     // The delivery form starts from the contact details so the shopper does not type them twice.
     if (step === "customer" && savedId === "new" && !addr.name && !addr.phone) {
       setAddr((a) => ({ ...a, name: contact.name, phone: contact.phone }));
@@ -377,8 +385,9 @@ export function CheckoutPage() {
   };
 
   const chooseSaved = (a: SavedAddress) => {
-    setSavedId(a.id);
-    setAddr({ name: a.name, phone: a.phone, line1: a.line1, line2: a.line2 ?? "", city: a.city, region: a.region, postalCode: a.postalCode ?? "" });
+    // An address that cannot be used as it is opens in the form, filled in, so the missing parts can be added.
+    setSavedId(addressComplete(fromSaved(a)) ? a.id : "new");
+    setAddr(fromSaved(a));
   };
   const useNewAddress = () => {
     setSavedId("new");
@@ -554,6 +563,12 @@ export function CheckoutPage() {
 
       {d && d.groups.length > 0 && opt ? (
         <>
+          {missing.length > 0 && (touched || step === "delivery") ? (
+            <p role="status" aria-live="polite" data-testid="step-missing" className="t-body m-3 rounded-card bg-pink-soft p-3 text-ink-900">
+              To continue, add: <span className="font-semibold">{missing.join(", ")}</span>
+            </p>
+          ) : null}
+
           {blocked && step !== "customer" ? (
             <p role="alert" className="t-body m-3 rounded-card bg-pink-soft p-3 text-mall">
               Some items in your cart are out of stock or no longer for sale.{" "}
@@ -588,6 +603,7 @@ export function CheckoutPage() {
                           <span className="block font-semibold">{a.name}</span>
                           <span className="block text-ink-600">{formatAddress(a)}</span>
                           <span className="block text-ink-600">{formatPhone(a.phone)}</span>
+                          {addressProblems(fromSaved(a)).length > 0 ? <span className="t-meta block text-mall">Needs updating: {addressProblems(fromSaved(a)).join(", ")}</span> : null}
                         </span>
                       </label>
                     ))}
@@ -616,6 +632,7 @@ export function CheckoutPage() {
                             required
                             value={normalizeState(addr.region) ?? ""}
                             onChange={(e) => setAddr({ ...addr, region: e.target.value })}
+                            aria-invalid={touched && normalizeState(addr.region) === null}
                             className={field}
                             autoComplete={auto}
                           >
@@ -633,7 +650,7 @@ export function CheckoutPage() {
                             inputMode={k === "phone" ? "tel" : k === "postalCode" ? "numeric" : undefined}
                             placeholder={k === "phone" ? "(555) 234-5678" : k === "postalCode" ? "78701" : undefined}
                             maxLength={k === "postalCode" ? 10 : undefined}
-                            aria-invalid={(k === "phone" && addr.phone !== "" && !validPhone(addr.phone)) || (k === "postalCode" && addr.postalCode !== "" && normalizeZip(addr.postalCode) === null)}
+                            aria-invalid={(k === "phone" && addr.phone !== "" && !validPhone(addr.phone)) || (k === "postalCode" && addr.postalCode !== "" && normalizeZip(addr.postalCode) === null) || (touched && k !== "line2" && k !== "phone" && k !== "postalCode" && addr[k].trim() === "")}
                           />
                         )}
                       </div>
@@ -928,8 +945,8 @@ export function CheckoutPage() {
                 key="next-step"
                 type="button"
                 onClick={goNext}
-                disabled={!canContinue(step)}
-                className="rounded-pill bg-pink px-8 py-2.5 t-body font-semibold text-white disabled:opacity-60"
+                aria-disabled={!canContinue(step)}
+                className={`rounded-pill bg-pink px-8 py-2.5 t-body font-semibold text-white ${canContinue(step) ? "" : "opacity-60"}`}
               >
                 {step === "review" ? "Continue to payment" : step === "pay" ? "Review and confirm" : "Continue"}
               </button>
