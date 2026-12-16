@@ -85,6 +85,9 @@ export function OrdersPage() {
             {open.payment && isHostedProvider(open.payment.method) && open.payment.status === "PENDING" && open.paymentAttempt ? (
               <Link to={`/pay/return?attempt=${open.paymentAttempt.id}&cancelled=1`} className="mt-2 inline-block rounded-pill bg-accent-orange px-4 py-1.5 t-body font-semibold text-white" data-testid="pay-now">Pay now</Link>
             ) : null}
+            {open.payment?.method === "USDT_TRC20" && open.payment.status === "PENDING" && open.paymentAttempt ? (
+              <Link to={`/pay/return?attempt=${open.paymentAttempt.id}`} className="mt-2 inline-block rounded-pill bg-accent-orange px-4 py-1.5 t-body font-semibold text-white" data-testid="usdt-pay">Pay or confirm USDT</Link>
+            ) : null}
             {open.status !== "CANCELLED" ? (
               <Link to={`/orders/${open.id}/track`} className="mt-2 flex items-center justify-center gap-2 rounded-pill bg-pink py-2.5 t-body font-semibold text-white">
                 <Icon name="truck" size={18} />

@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import type { PaymentAttempt as PaymentAttemptModel, Prisma } from "@prisma/client";
 import {
   PAYMENT_PROVIDERS,
@@ -26,10 +26,10 @@ import { paymentConfig } from "./config.js";
 import { notifyPaymentConfirmed } from "./notify.js";
 import { chargeView, paystackQuote, paystackRate } from "./paystackCharge.js";
 import { healthFor, providerHealth, clientFor } from "./registry.js";
-import { ProviderError, type ProviderClient, type ProviderResult } from "./providers/types.js";
+import { ProviderError, type ChainExpectation, type ProviderClient, type ProviderResult } from "./providers/types.js";
 import { tronscanTxUrl, usdtUnitsForUsdMinor } from "./providers/tron.js";
 import { isTronTxHash } from "./providers/tronscan.js";
-import { USDT_NETWORK_LABEL } from "./providers/usdt.js";
+import { USDT_NETWORK_LABEL, usdtAmount } from "./providers/usdt.js";
 import type { PaymentInitiateInput } from "@lazaada/shared";
 
 export type AttemptSource = "CUSTOMER" | "PROVIDER" | "SYSTEM" | "ADMIN";
@@ -83,16 +83,48 @@ export function toAttemptView(a: AttemptRow): PaymentAttemptView {
 function usdtView(a: AttemptRow): UsdtPaymentView | null {
   const cfg = paymentConfig().tron.config;
   if (!cfg) return null;
+  const units = usdtUnitsOf(a.metadata) ?? usdtUnitsForUsdMinor(a.amountMinor);
   return {
     address: cfg.address,
     network: USDT_NETWORK_LABEL,
-    amountUsdt: dec(a.amountMinor),
-    amountUnits: usdtUnitsForUsdMinor(a.amountMinor).toString(),
+    amountUsdt: usdtAmount(units),
+    amountUnits: units.toString(),
     requiredConfirmations: cfg.requiredConfirmations,
     confirmations: null,
     txid: a.providerReference,
     explorerUrl: a.providerReference ? tronscanTxUrl(a.providerReference) : null,
   };
+}
+
+/** The exact USDT units an attempt asked for. */
+function usdtUnitsOf(metadata: unknown): bigint | null {
+  const u = typeof metadata === "object" && metadata !== null ? (metadata as Record<string, unknown>)["usdtUnits"] : null;
+  return typeof u === "string" && /^\d+$/.test(u) ? BigInt(u) : null;
+}
+
+/** How long one order's exact amount is kept from other orders of the same price. */
+const USDT_AMOUNT_HELD_MS = 48 * 60 * 60_000;
+
+/**
+ * Picks the amount that identifies this order on the chain: the price plus 0.0001 to 0.0099 USDT. A second attempt on
+ * the same order keeps the first one's amount, so money already sent still matches. Call it inside the transaction that
+ * creates the attempt, so that two checkouts cannot be handed the same amount.
+ */
+async function reserveUsdtUnits(tx: Prisma.TransactionClient, orderId: string, amountMinor: bigint): Promise<bigint> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('usdt-amount'))`;
+  const rows = await tx.paymentAttempt.findMany({
+    where: { provider: "USDT_TRC20", amountMinor, OR: [{ orderId }, { status: { not: "SUCCEEDED" }, createdAt: { gte: new Date(Date.now() - USDT_AMOUNT_HELD_MS) } }] },
+    select: { orderId: true, metadata: true },
+  });
+  const own = rows.find((r) => r.orderId === orderId);
+  const kept = own ? usdtUnitsOf(own.metadata) : null;
+  if (kept !== null) return kept;
+  const held = new Set(rows.map((r) => usdtUnitsOf(r.metadata)?.toString()));
+  const base = usdtUnitsForUsdMinor(amountMinor);
+  const free = Array.from({ length: 99 }, (_, i) => base + BigInt(i + 1) * 100n).filter((u) => !held.has(u.toString()));
+  const picked = free[randomInt(Math.max(free.length, 1))];
+  if (picked === undefined) throw new AppError(409, "PROVIDER_UNAVAILABLE", "USDT is busy for this amount right now. Choose another way to pay, or try again later.");
+  return picked;
 }
 
 function stripeMethodOf(metadata: unknown): StripeMethod {
@@ -290,14 +322,17 @@ export async function initiatePayment(
   }
 
   const now = new Date();
-  const minMinutes = input.provider === "STRIPE" ? STRIPE_ATTEMPT_MIN_MINUTES : hosted ? PAGE_ATTEMPT_MIN_MINUTES : 0;
+  const minMinutes = input.provider === "STRIPE" ? STRIPE_ATTEMPT_MIN_MINUTES : hosted || input.provider === "USDT_TRC20" ? PAGE_ATTEMPT_MIN_MINUTES : 0;
   const ttlMinutes = Math.max(paymentConfig().attemptTtlMinutes, minMinutes);
   const expiresAt = new Date(now.getTime() + ttlMinutes * 60_000);
   const internalReference = `PAY-${randomUUID()}`;
 
   let attempt: AttemptRow;
+  let usdtUnits: bigint | null = null;
   try {
-    attempt = await prisma.paymentAttempt.create({
+    attempt = await prisma.$transaction(async (tx) => {
+      if (input.provider === "USDT_TRC20") usdtUnits = await reserveUsdtUnits(tx, orderId, amountMinor);
+      return tx.paymentAttempt.create({
       data: {
         orderId,
         userId,
@@ -310,9 +345,11 @@ export async function initiatePayment(
         ...(input.provider === "STRIPE" ? { metadata: { stripeMethod } } : {}),
         ...(input.provider === "PAYPAL" ? { metadata: { paypalMethod } } : {}),
         ...(quote ? { chargeMinor: quote.chargeMinor, chargeCurrency: quote.rate.currency, chargeRateScaled: quote.rate.rateScaled } : {}),
+        ...(usdtUnits !== null ? { metadata: { usdtUnits: String(usdtUnits) } } : {}),
       },
       include: attemptInclude,
-    });
+      });
+    }, TX_BUDGET);
   } catch (e) {
     if (typeof e === "object" && e !== null && "code" in e && e.code === "P2002") {
       const raced = await prisma.paymentAttempt.findUnique({ where: { idempotencyKey: input.idempotencyKey }, include: attemptInclude });
@@ -336,6 +373,7 @@ export async function initiatePayment(
       amountMinor,
       phone: phone ?? "",
       description: `Lazaada order ${orderId.slice(0, 8)}`,
+      ...(usdtUnits !== null ? { usdtUnits } : {}),
       ...(quote ? { charge: { amountMinor: quote.chargeMinor, currency: quote.rate.currency } } : {}),
       ...(hosted
         ? {
@@ -514,13 +552,19 @@ async function claimCapture(attemptId: string): Promise<"mine" | "busy" | "refus
   }, TX_BUDGET);
 }
 
+async function chainExpectation(attemptId: string): Promise<ChainExpectation | undefined> {
+  const a = await prisma.paymentAttempt.findUniqueOrThrow({ where: { id: attemptId }, select: { amountMinor: true, metadata: true, order: { select: { placedAt: true } } } });
+  const units = usdtUnitsOf(a.metadata);
+  return units === null ? undefined : { units, amountMinor: a.amountMinor, notBefore: a.order.placedAt };
+}
+
 /**
  * Asks the provider about an attempt and, when the customer has approved but the provider is waiting for us, collects
  * the money. `busy` means the answer is not known yet: another
  * request is collecting it at this moment, or the provider asked us to slow down.
  */
 async function askProvider(client: ProviderClient, attemptId: string, reference: string): Promise<{ result: ProviderResult; busy: boolean }> {
-  const result = await client.status(reference);
+  const result = await client.status(reference, client.provider === "USDT_TRC20" ? await chainExpectation(attemptId) : undefined);
   if (!result.readyToCapture || !client.capture) return { result, busy: result.unsure ?? false };
   const claim = await claimCapture(attemptId);
   if (claim === "busy") return { result: { ...result, inFlight: true }, busy: true };
@@ -596,6 +640,9 @@ export async function submitUsdtTxid(userId: string, attemptId: string, txid: st
   if (row.status === "SUCCEEDED") return toAttemptView(row);
   if (TERMINAL.includes(row.status)) throw new AppError(409, "ATTEMPT_CLOSED", "This payment can no longer be updated; start a new one from your order.");
 
+  const used = await prisma.paymentAttempt.count({ where: { provider: "USDT_TRC20", providerReference: hash, status: { in: ["SUCCEEDED", "REORGED"] }, id: { not: attemptId } } });
+  if (used > 0) throw new AppError(409, "TXID_USED", "That transaction has already paid for an order. Paste the transaction ID of your payment for this one.");
+
   await prisma.paymentAttempt.update({ where: { id: attemptId }, data: { providerReference: hash } });
   const updated = await prisma.paymentAttempt.findUniqueOrThrow({ where: { id: attemptId }, include: attemptInclude });
   return requeryAndApply(updated, "CUSTOMER");
@@ -640,6 +687,15 @@ export async function applyProviderResult(attemptId: string, result: ProviderRes
     const now = new Date();
 
     if (result.status === "SUCCEEDED") {
+      // One transfer pays for one order, whoever quotes it and however often.
+      const reference = result.providerReference ?? a.providerReference;
+      if (a.provider === "USDT_TRC20" && a.status !== "SUCCEEDED" && reference) {
+        const used = await tx.paymentAttempt.count({ where: { provider: "USDT_TRC20", providerReference: reference, status: { in: ["SUCCEEDED", "REORGED"] }, id: { not: a.id } } });
+        if (used > 0) {
+          await moveAttempt(tx, a, "UNDER_REVIEW", source, { txidAlreadyUsed: true });
+          return;
+        }
+      }
       // What the provider says it collected must be exactly what we asked for. Anything else is a person's decision.
       if (result.collected && a.status !== "SUCCEEDED" && a.status !== "UNDER_REVIEW") {
         // A charge in another currency is compared with the amount that was really asked for, not the dollar price.

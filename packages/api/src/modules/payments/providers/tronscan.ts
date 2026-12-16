@@ -79,6 +79,8 @@ export function parseTronscanTxInfo(raw: unknown): TronTxInfo | null {
   if (typeof r["confirmed"] === "boolean") info.confirmed = r["confirmed"] as boolean;
   const confirmations = num(r["confirmations"]);
   if (confirmations !== undefined) info.confirmations = confirmations;
+  const timestamp = num(r["timestamp"]);
+  if (timestamp !== undefined) info.timestamp = timestamp;
   const contractRet = str(r["contractRet"]);
   if (contractRet !== undefined) info.contractRet = contractRet;
   if (typeof r["revert"] === "boolean") info.revert = r["revert"] as boolean;

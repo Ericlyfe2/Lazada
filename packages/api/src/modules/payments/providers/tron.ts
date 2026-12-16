@@ -43,6 +43,8 @@ export interface TronTxInfo {
   /** Whether the transaction is in a confirmed (not just broadcast) block. */
   confirmed?: boolean;
   confirmations?: number;
+  /** When the block holding it was produced, in milliseconds since 1970. */
+  timestamp?: number;
   /** Top-level execution result on some responses ("SUCCESS", "REVERT", "OUT_OF_ENERGY", …). */
   contractRet?: string;
   /** Execution result on other responses. */

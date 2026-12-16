@@ -50,12 +50,27 @@ export interface RequestToPay {
     attemptId: string;
     orderId: string;
   };
+  /** USDT only: the exact token units the buyer is asked to send. */
+  usdtUnits?: bigint;
+}
+
+/**
+ * What a transfer found on a public chain has to match before it pays for an order. Only USDT needs this: a
+ * transaction there carries no reference of ours, and anyone can read it and quote it.
+ */
+export interface ChainExpectation {
+  /** The exact token units this order asks for. They differ from order to order, which is what ties a transfer to one. */
+  units: bigint;
+  /** The order's price, reported back as collected when the units match. */
+  amountMinor: bigint;
+  /** A transfer made before this cannot be a payment for the order. */
+  notBefore: Date;
 }
 
 export interface ProviderClient {
   readonly provider: PaymentProvider;
   requestToPay(input: RequestToPay): Promise<ProviderResult>;
-  status(providerReference: string): Promise<ProviderResult>;
+  status(providerReference: string, expect?: ChainExpectation): Promise<ProviderResult>;
   /** Closes an open hosted payment so it can no longer be paid. Providers with no such thing leave it out. */
   cancel?(providerReference: string): Promise<void>;
   /** Takes the money for an approved payment. Safe to repeat: the provider collects once per reference. */

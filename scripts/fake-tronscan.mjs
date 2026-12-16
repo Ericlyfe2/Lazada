@@ -16,6 +16,7 @@ export function startFakeTronscan(port = 0) {
     return {
       hash,
       block: 88884806,
+      timestamp: tx.timestamp ?? Date.now(),
       confirmed: tx.confirmed ?? true,
       confirmations: tx.confirmations ?? 25,
       contractRet: tx.contractRet ?? "SUCCESS",
@@ -59,6 +60,7 @@ export function markPaid(state, hash, address, amountUnits, over = {}) {
     confirmations: over.confirmations,
     contractRet: over.contractRet,
     revert: over.revert,
+    timestamp: over.timestamp,
     transfers: [{ to: address, amount_str: amountUnits, ...(over.contract ? { contract: over.contract } : {}) }],
   });
 }

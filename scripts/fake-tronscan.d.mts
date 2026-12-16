@@ -4,7 +4,7 @@ export declare const USDT_TRC20_CONTRACT: string;
 
 export interface FakeTx {
   confirmed?: boolean;
-  confirmations?: number;
+  confirmations?: number; timestamp?: number;
   contractRet?: string;
   revert?: boolean;
   transfers?: { to: string; amount_str: string | number | bigint; contract?: string; from?: string }[];
@@ -25,5 +25,5 @@ export declare function markPaid(
   hash: string,
   address: string,
   amountUnits: string | number | bigint,
-  over?: { confirmed?: boolean; confirmations?: number; contractRet?: string; revert?: boolean; contract?: string },
+  over?: { confirmed?: boolean; confirmations?: number; timestamp?: number; contractRet?: string; revert?: boolean; contract?: string },
 ): void;

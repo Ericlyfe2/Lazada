@@ -100,7 +100,10 @@ describe("USDT (TRC-20) checkout", () => {
     expect(a.provider).toBe("USDT_TRC20");
     expect(a.usdt).toBeTruthy();
     expect(a.usdt.address).toBe(OUR);
-    expect(a.usdt.amountUsdt).toBe(a.amount);
+    // the price plus a fraction of a cent that belongs to this order alone
+    const extra = BigInt(a.usdt.amountUnits) - BigInt(Math.round(Number(a.amount) * 100)) * 10_000n;
+    expect(extra > 0n && extra < 10_000n).toBe(true);
+    expect(Number(a.usdt.amountUsdt)).toBe(Number(a.usdt.amountUnits) / 1_000_000);
     expect(a.usdt.txid).toBeNull();
   });
 
@@ -154,6 +157,52 @@ describe("USDT (TRC-20) checkout", () => {
     const res = (await submit(a.id, hash).expect(200)).body;
     expect(res.status).toBe("FAILED");
     expect((await payment(orderId)).status).toBe("PENDING");
+  });
+
+  it("never lets one transfer pay for two orders", async () => {
+    const first = await startPay(await placeOrder());
+    const hash = hashOf("6");
+    markPaid(tron.state, hash, OUR, first.usdt.amountUnits);
+    expect((await submit(first.id, hash).expect(200)).body.status).toBe("SUCCEEDED");
+    const orderId = await placeOrder();
+    const second = await startPay(orderId);
+    expect(second.usdt.amountUnits).not.toBe(first.usdt.amountUnits);
+    expect((await submit(second.id, hash).expect(409)).body.error.code).toBe("TXID_USED");
+    expect((await payment(orderId)).status).toBe("PENDING");
+  });
+
+  it("does not let a buyer claim somebody else's transfer for the same price", async () => {
+    const victim = await startPay(await placeOrder());
+    const orderId = await placeOrder();
+    const thief = await startPay(orderId);
+    const hash = hashOf("7");
+    markPaid(tron.state, hash, OUR, victim.usdt.amountUnits);
+    expect((await submit(thief.id, hash).expect(200)).body.status).toBe("UNDER_REVIEW");
+    expect((await payment(orderId)).status).toBe("PENDING");
+    // the real buyer is not locked out by the attempt that quoted their transfer first
+    expect((await submit(victim.id, hash).expect(200)).body.status).toBe("SUCCEEDED");
+  });
+
+  it("does not count a transfer made before the order existed", async () => {
+    const orderId = await placeOrder();
+    const a = await startPay(orderId);
+    const hash = hashOf("8");
+    markPaid(tron.state, hash, OUR, a.usdt.amountUnits, { timestamp: Date.now() - 60 * 60_000 });
+    const res = (await submit(a.id, hash).expect(200)).body;
+    expect(res.status).toBe("PENDING");
+    expect(res.instructions).toContain("older than the order");
+    expect((await payment(orderId)).status).toBe("PENDING");
+  });
+
+  it("does not time out an attempt whose transfer is on the chain and still confirming", async () => {
+    const orderId = await placeOrder();
+    const a = await startPay(orderId);
+    const hash = hashOf("9");
+    markPaid(tron.state, hash, OUR, a.usdt.amountUnits, { confirmed: false, confirmations: 2 });
+    await prisma.paymentAttempt.update({ where: { id: a.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    expect((await submit(a.id, hash).expect(200)).body.status).toBe("PENDING");
+    markPaid(tron.state, hash, OUR, a.usdt.amountUnits);
+    expect((await buyer("post", `/payments/attempts/${a.id}/refresh`).expect(200)).body.status).toBe("SUCCEEDED");
   });
 
   it("rejects a malformed transaction id", async () => {

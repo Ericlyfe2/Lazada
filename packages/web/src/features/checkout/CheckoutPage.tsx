@@ -272,7 +272,8 @@ export function CheckoutPage() {
     refetchInterval: (query) => {
       const data = query.state.data as PaymentAttemptView | undefined;
       const now = data ?? attemptInitial;
-      return isTerminal(now?.status) ? false : now?.provider === "PAYSTACK" ? 10_000 : 4000;
+      // Paystack and Tronscan limit how often they may be asked
+      return isTerminal(now?.status) ? false : now?.provider === "PAYSTACK" ? 10_000 : now?.provider === "USDT_TRC20" ? 15_000 : 4000;
     },
     retry: false,
   });

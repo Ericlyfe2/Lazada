@@ -24,14 +24,14 @@ export function UsdtCheckoutPanel({
 }) {
   const u = attempt.usdt;
   const [txid, setTxid] = useState(u?.txid ?? "");
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"address" | "amount" | null>(null);
   if (!u) return null;
 
-  const copy = async () => {
+  const copy = async (what: "address" | "amount") => {
     try {
-      await navigator.clipboard.writeText(u.address);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      await navigator.clipboard.writeText(what === "address" ? u.address : u.amountUsdt);
+      setCopied(what);
+      setTimeout(() => setCopied(null), 2000);
     } catch {
       /* clipboard refused */
     }
@@ -45,7 +45,10 @@ export function UsdtCheckoutPanel({
       <div className="rounded-card border border-hairline bg-surface p-4">
         <div className="flex flex-col items-center gap-2">
           <QrCode value={u.address} size={168} label="USDT TRC-20 receiving address" />
-          <p className="t-price">{u.amountUsdt} USDT</p>
+          <p className="t-price" data-testid="usdt-amount">{u.amountUsdt} USDT</p>
+          <button type="button" onClick={() => void copy("amount")} className="t-meta font-semibold text-pink underline">
+            {copied === "amount" ? "Amount copied" : "Copy amount"}
+          </button>
           <p className="t-meta text-ink-600">{u.network}</p>
         </div>
 
@@ -53,15 +56,15 @@ export function UsdtCheckoutPanel({
           <span className="t-meta text-ink-600">Send to this Tron (TRC-20) address</span>
           <div className="mt-1 flex items-stretch gap-2">
             <code className="min-w-0 flex-1 break-all rounded-md bg-surface-alt px-3 py-2 font-mono text-sm text-ink-900">{u.address}</code>
-            <button type="button" onClick={() => void copy()} className="shrink-0 rounded-md bg-pink px-3 py-2 t-body font-semibold text-white">
-              {copied ? "Copied" : "Copy"}
+            <button type="button" onClick={() => void copy("address")} className="shrink-0 rounded-md bg-pink px-3 py-2 t-body font-semibold text-white">
+              {copied === "address" ? "Copied" : "Copy"}
             </button>
           </div>
         </div>
 
         <ul className="mt-3 space-y-1.5 rounded-md bg-amber-50 p-3 t-meta text-amber-900">
           <li className="flex gap-2"><span aria-hidden="true">⚠️</span><span>Send only USDT on the Tron (TRC-20) network. Other coins, or USDT on another network, will be lost.</span></li>
-          <li className="flex gap-2"><span aria-hidden="true">✓</span><span>Send the exact amount. Your order is confirmed automatically after {u.requiredConfirmations} confirmations.</span></li>
+          <li className="flex gap-2"><span aria-hidden="true">✓</span><span>The amount that arrives must be exactly {u.amountUsdt} USDT, with every decimal: it is how we know the payment is yours. If your wallet or exchange takes a fee, add it on top. Your order is confirmed after {u.requiredConfirmations} confirmations.</span></li>
         </ul>
 
         <div className="mt-4">

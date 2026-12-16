@@ -27,7 +27,14 @@ const paystackEnv = {
   PAYSTACK_API_BASE_URL: "http://localhost:9995",
   PAYSTACK_CURRENCY: "GHS",
 };
-const apiEnv = { ...env, ...stripeEnv, ...paypalEnv, ...paystackEnv, RATE_LIMIT_OFF: "1", FLASH_P2P_PROBE: "off", SUPPLIER_CREDENTIAL_KEY: "browser-test-credential-key-0123" };
+// USDT reads the public Tron chain through Tronscan; e2e/usdtCheckout.spec.ts runs a local stand-in on this port.
+const usdtEnv = {
+  USDT_PAYMENTS_ENABLED: "true",
+  TRON_RECEIVING_ADDRESS: "TYdySf8ZkKZixJxKBsxunkujVpLrbjuGut",
+  TRON_RISK_REVIEW: "completed",
+  TRON_API_BASE_URL: "http://localhost:9994",
+};
+const apiEnv = { ...env, ...stripeEnv, ...paypalEnv, ...paystackEnv, ...usdtEnv, RATE_LIMIT_OFF: "1", FLASH_P2P_PROBE: "off", SUPPLIER_CREDENTIAL_KEY: "browser-test-credential-key-0123" };
 
 export default defineConfig({
   testDir: "./e2e",

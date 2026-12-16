@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Link, useSearchParams } from "react-router";
+import { UsdtCheckoutPanel } from "./UsdtCheckoutPanel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PaymentAttemptStatus, PaymentAttemptView } from "@lazaada/shared";
 import { api } from "../../lib/api";
@@ -11,13 +12,14 @@ const TERMINAL: PaymentAttemptStatus[] = ["SUCCEEDED", "FAILED", "CANCELLED", "E
 const isTerminal = (s: PaymentAttemptStatus | undefined): boolean => s !== undefined && TERMINAL.includes(s);
 
 /**
- * Where Stripe, PayPal or Paystack sends the shopper back to (success and "back" links both land here). It never trusts the address
+ * Where Stripe, PayPal or Paystack sends the shopper back to (success and "back" links both land here), and where a USDT
+ * buyer returns from My orders to paste their transaction ID. It never trusts the address
  * it was opened with: it asks the API, which asks the provider (and, for an approved PayPal payment, collects it), and
  * shows what the provider says.
  */
 export function PaymentReturnPage() {
   useDocumentTitle("Your payment");
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   // a provider may add its own text after ours, so take only the id
   const attemptId = /^[0-9a-f-]{36}/i.exec(params.get("attempt") ?? "")?.[0] ?? "";
   const cameBack = params.get("cancelled") === "1";
@@ -30,7 +32,7 @@ export function PaymentReturnPage() {
     refetchInterval: (q) => {
       const now = q.state.data as PaymentAttemptView | undefined;
       // Paystack limits how often it may be asked, and tells us by itself when the payment arrives
-      return isTerminal(now?.status) ? false : now?.provider === "PAYSTACK" ? 10_000 : 4000;
+      return isTerminal(now?.status) ? false : now?.provider === "PAYSTACK" ? 10_000 : now?.provider === "USDT_TRC20" ? 15_000 : 4000;
     },
     retry: false,
   });
@@ -45,6 +47,11 @@ export function PaymentReturnPage() {
 
   const cancel = useMutation({
     mutationFn: () => api<PaymentAttemptView>(`/payments/attempts/${attemptId}/cancel`, { method: "POST" }),
+    onSuccess: (row) => qc.setQueryData(["payment-attempt", "return", attemptId], row),
+  });
+
+  const submitTxid = useMutation({
+    mutationFn: (txid: string) => api<PaymentAttemptView>(`/payments/attempts/${attemptId}/txid`, { method: "POST", body: { txid } }),
     onSuccess: (row) => qc.setQueryData(["payment-attempt", "return", attemptId], row),
   });
 
@@ -63,6 +70,7 @@ export function PaymentReturnPage() {
     },
     onSuccess: (row) => {
       if (row.redirectUrl && /^https?:\/\//i.test(row.redirectUrl)) window.location.assign(row.redirectUrl);
+      else if (row.usdt) setParams({ attempt: row.id });
     },
   });
 
@@ -70,7 +78,8 @@ export function PaymentReturnPage() {
   if (check.isError) return <ErrorCard onRetry={() => void check.refetch()} />;
   if (!attempt) return <div className="mx-auto max-w-[430px] px-4 py-10"><div className="skeleton h-40 rounded-card" aria-hidden="true" /></div>;
 
-  const who = attempt.provider === "PAYPAL" ? "PayPal" : attempt.provider === "PAYSTACK" ? "Paystack" : "Stripe";
+  const who = attempt.provider === "PAYPAL" ? "PayPal" : attempt.provider === "PAYSTACK" ? "Paystack" : attempt.provider === "USDT_TRC20" ? "The network" : "Stripe";
+  const usdt = attempt.provider === "USDT_TRC20";
   const crypto_ = attempt.stripeMethod === "crypto" || attempt.paypalMethod === "crypto";
   const Shell = ({ title, body, tone, children }: { title: string; body: string; tone: "ok" | "bad" | "wait"; children?: React.ReactNode }) => (
     <div className="mx-auto max-w-[430px] px-4 py-10 text-center" role="status" aria-live="polite" data-testid="payment-return" data-status={attempt.status}>
@@ -109,13 +118,32 @@ export function PaymentReturnPage() {
   if (attempt.status === "FAILED" || attempt.status === "EXPIRED" || attempt.status === "CANCELLED" || attempt.status === "REORGED") {
     const title = attempt.status === "CANCELLED" ? "Payment cancelled" : attempt.status === "EXPIRED" ? "The payment timed out" : "Payment didn't go through";
     return (
-      <Shell tone="bad" title={title} body={attempt.failure?.message ?? "Your order is saved. You can try paying again."}>
+      <Shell tone="bad" title={title} body={attempt.failure?.message ?? (usdt ? "Your order is saved. If you already sent the USDT, do not send it again: continue and paste your transaction ID." : "Your order is saved. You can try paying again.")}>
         <button type="button" onClick={() => again.mutate()} disabled={again.isPending} className="rounded-pill bg-accent-orange px-6 py-2.5 font-semibold text-white disabled:opacity-60">
-          {again.isPending ? "Opening…" : "Try paying again"}
+          {again.isPending ? "Opening…" : usdt ? "Continue with USDT" : "Try paying again"}
         </button>
         {again.isError ? <p role="alert" className="t-meta text-mall">{again.error.message}</p> : null}
         <Link to="/orders" className="t-body text-ink-600 underline underline-offset-2">My orders</Link>
       </Shell>
+    );
+  }
+
+  // Not inside Shell: that is rebuilt on every check, which would take the cursor out of the transaction ID field.
+  if (attempt.usdt) {
+    return (
+      <div className="mx-auto max-w-[430px] px-4 py-10 text-center" data-testid="payment-return" data-status={attempt.status}>
+        <h1 className="t-display text-ink-900">Pay with USDT</h1>
+        <p className="t-body mt-2 text-ink-600">Send the exact USDT amount to the address below, then paste your transaction ID to confirm.</p>
+        <UsdtCheckoutPanel
+          attempt={attempt}
+          submitting={submitTxid.isPending}
+          polling={check.isFetching}
+          error={submitTxid.error?.message ?? null}
+          onSubmit={(txid) => submitTxid.mutate(txid)}
+          onRefresh={() => void check.refetch()}
+        />
+        <Link to="/orders" className="mt-4 inline-block t-body text-ink-600 underline underline-offset-2">My orders</Link>
+      </div>
     );
   }
 
