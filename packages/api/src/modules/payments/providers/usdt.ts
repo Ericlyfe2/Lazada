@@ -54,7 +54,7 @@ export function createUsdtClient(cfg: TronConfig, http: HttpFn): ProviderClient 
       }
       // minUnits: 1 accepts any positive confirmed transfer to our address; the service's exact `collected` match
       // then enforces the invoiced amount, so under/over-payment is reviewed, not auto-accepted.
-      const verdict = classifyUsdtPayment(info, { toAddress: cfg.address, minUnits: 1n, requiredConfirmations: cfg.requiredConfirmations });
+      const verdict = classifyUsdtPayment(info, { toAddress: cfg.address, minUnits: 1n, requiredConfirmations: cfg.requiredConfirmations, contract: cfg.contract });
 
       if (verdict.status === "SUCCEEDED") {
         return {

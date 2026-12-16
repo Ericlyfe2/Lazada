@@ -47,6 +47,8 @@ export interface TronConfig {
   apiKey: string | null;
   /** Our USDT (TRC-20) receiving address (base58, starts with T). Payments are only credited here. */
   address: string;
+  /** The USDT token contract to accept. Defaults to Tron mainnet USDT; override for a testnet dry-run. */
+  contract: string;
   network: string;
   requiredConfirmations: number;
   /** A person completed the written custody/liquidity review (TRON_RISK_REVIEW=completed). */
@@ -193,6 +195,8 @@ export function paymentConfig(): PaymentConfig {
     baseUrl: (env("TRON_API_BASE_URL") ?? "https://apilist.tronscanapi.com").replace(/\/$/, ""),
     apiKey: env("TRONSCAN_API_KEY"),
     address: get("TRON_RECEIVING_ADDRESS"),
+    // Tron mainnet USDT by default; TRON_USDT_CONTRACT overrides it for a testnet dry-run.
+    contract: env("TRON_USDT_CONTRACT") ?? "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
     network: env("TRON_NETWORK") ?? "tron-mainnet",
     requiredConfirmations: Math.max(1, Number(process.env["TRON_REQUIRED_CONFIRMATIONS"] ?? "19") || 19),
     reviewed: process.env["TRON_RISK_REVIEW"] === "completed",
