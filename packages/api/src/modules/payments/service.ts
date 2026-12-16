@@ -16,6 +16,7 @@ import {
   type PaymentProvider,
   type PayPalMethod,
   type StripeMethod,
+  type UsdtPaymentView,
 } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { AppError } from "../../lib/errors.js";
@@ -26,6 +27,9 @@ import { notifyPaymentConfirmed } from "./notify.js";
 import { chargeView, paystackQuote, paystackRate } from "./paystackCharge.js";
 import { healthFor, providerHealth, clientFor } from "./registry.js";
 import { ProviderError, type ProviderClient, type ProviderResult } from "./providers/types.js";
+import { tronscanTxUrl, usdtUnitsForUsdMinor } from "./providers/tron.js";
+import { isTronTxHash } from "./providers/tronscan.js";
+import { USDT_NETWORK_LABEL } from "./providers/usdt.js";
 import type { PaymentInitiateInput } from "@lazaada/shared";
 
 export type AttemptSource = "CUSTOMER" | "PROVIDER" | "SYSTEM" | "ADMIN";
@@ -71,6 +75,23 @@ export function toAttemptView(a: AttemptRow): PaymentAttemptView {
           txid: a.flash.txid,
         }
       : null,
+    usdt: a.provider === "USDT_TRC20" ? usdtView(a) : null,
+  };
+}
+
+/** The USDT panel for an attempt: where to send, how much, and the submitted transaction, from current config. */
+function usdtView(a: AttemptRow): UsdtPaymentView | null {
+  const cfg = paymentConfig().tron.config;
+  if (!cfg) return null;
+  return {
+    address: cfg.address,
+    network: USDT_NETWORK_LABEL,
+    amountUsdt: dec(a.amountMinor),
+    amountUnits: usdtUnitsForUsdMinor(a.amountMinor).toString(),
+    requiredConfirmations: cfg.requiredConfirmations,
+    confirmations: null,
+    txid: a.providerReference,
+    explorerUrl: a.providerReference ? tronscanTxUrl(a.providerReference) : null,
   };
 }
 
@@ -110,6 +131,9 @@ export async function listMethods(): Promise<PaymentMethodsPayload> {
       ...stripeOptions(byProvider.get("STRIPE")!.available),
       ...paypalOptions(byProvider.get("PAYPAL")!.available),
       ...(await paystackOptions()),
+      ...(byProvider.get("USDT_TRC20")!.available
+        ? [online("USDT_TRC20", "usdt", "Pay with USDT on the Tron (TRC-20) network. You'll get an address to send to, then paste your transaction ID to confirm.")]
+        : []),
       ...(cedis ? [online("MTN_MOMO", "mtn", "Approve a prompt on your MTN MoMo phone."), online("TELECEL_CASH", "telecel", "Approve a prompt on your Telecel Cash phone.")] : []),
       online("FLASH", "flash", "Pay from a Flashcoin wallet (available only once the network is verified)."),
       { id: "cod", provider: null, label: "Pay on delivery", description: "Pay the courier when your order arrives.", online: false, available: true, disabledReason: null },
@@ -558,6 +582,25 @@ async function requeryAndApply(row: AttemptRow, source: AttemptSource, force = f
   return view(row.id);
 }
 
+/**
+ * Attach the buyer's on-chain transaction hash to a pending USDT attempt and verify it at once. The hash is a
+ * public reference to a payment they have already made — never a key or secret. Re-submitting a different hash
+ * while the attempt is still open is allowed (e.g. they pasted the wrong one first).
+ */
+export async function submitUsdtTxid(userId: string, attemptId: string, txid: string): Promise<PaymentAttemptView> {
+  const row = await prisma.paymentAttempt.findFirst({ where: { id: attemptId, userId }, include: attemptInclude });
+  if (!row) throw new AppError(404, "ATTEMPT_NOT_FOUND", "Payment attempt not found");
+  if (row.provider !== "USDT_TRC20") throw new AppError(409, "WRONG_PROVIDER", "This payment is not a USDT payment");
+  const hash = txid.trim().toLowerCase();
+  if (!isTronTxHash(hash)) throw new AppError(400, "INVALID_TXID", "That is not a valid Tron transaction ID (64 hexadecimal characters).");
+  if (row.status === "SUCCEEDED") return toAttemptView(row);
+  if (TERMINAL.includes(row.status)) throw new AppError(409, "ATTEMPT_CLOSED", "This payment can no longer be updated; start a new one from your order.");
+
+  await prisma.paymentAttempt.update({ where: { id: attemptId }, data: { providerReference: hash } });
+  const updated = await prisma.paymentAttempt.findUniqueOrThrow({ where: { id: attemptId }, include: attemptInclude });
+  return requeryAndApply(updated, "CUSTOMER");
+}
+
 export async function cancelAttempt(userId: string, attemptId: string): Promise<PaymentAttemptView> {
   const row = await prisma.paymentAttempt.findFirst({ where: { id: attemptId, userId }, include: attemptInclude });
   if (!row) throw new AppError(404, "ATTEMPT_NOT_FOUND", "Payment attempt not found");
@@ -658,7 +701,7 @@ export async function applyProviderResult(attemptId: string, result: ProviderRes
       await tx.paymentAttempt.updateMany({ where: { id: attemptId }, data: { status: "PENDING", instructions: result.instructions } });
     }
     // The customer has paid on the provider's page and a delayed method (a crypto transfer) is still confirming.
-    if (isHostedProvider(a.provider) && a.status === "PENDING" && result.instructions && result.instructions !== a.instructions) {
+    if ((isHostedProvider(a.provider) || a.provider === "USDT_TRC20") && a.status === "PENDING" && result.instructions && result.instructions !== a.instructions) {
       await tx.paymentAttempt.updateMany({ where: { id: attemptId, status: "PENDING" }, data: { instructions: result.instructions } });
     }
   }, TX_BUDGET);

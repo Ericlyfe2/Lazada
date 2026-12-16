@@ -15,6 +15,12 @@ export const paymentInitiateSchema = z.object({
 });
 export type PaymentInitiateInput = z.infer<typeof paymentInitiateSchema>;
 
+/** The buyer's on-chain transaction hash for a USDT payment. A public reference, never a key or secret. */
+export const usdtTxidSchema = z.object({
+  txid: z.string().trim().min(64).max(80),
+});
+export type UsdtTxidInput = z.infer<typeof usdtTxidSchema>;
+
 export const paymentAttemptQuerySchema = z.object({
   provider: z.enum(PAYMENT_PROVIDERS).optional(),
   status: z.enum(PAYMENT_ATTEMPT_STATUSES).optional(),

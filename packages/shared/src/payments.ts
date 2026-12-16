@@ -5,7 +5,7 @@
  * is trusted: the API re-reads the order total and the provider result.
  */
 
-export const PAYMENT_PROVIDERS = ["MTN_MOMO", "TELECEL_CASH", "FLASH", "STRIPE", "PAYPAL", "PAYSTACK"] as const;
+export const PAYMENT_PROVIDERS = ["MTN_MOMO", "TELECEL_CASH", "FLASH", "STRIPE", "PAYPAL", "PAYSTACK", "USDT_TRC20"] as const;
 export type PaymentProvider = (typeof PAYMENT_PROVIDERS)[number];
 
 export const PAYMENT_ATTEMPT_STATUSES = [
@@ -65,6 +65,7 @@ export const PROVIDER_LABELS: Record<PaymentProvider, string> = {
   STRIPE: "Card or crypto (Stripe)",
   PAYPAL: "PayPal, card or crypto (PayPal)",
   PAYSTACK: "Card or mobile money (Paystack)",
+  USDT_TRC20: "USDT (crypto, TRC-20)",
 };
 
 export const METHOD_LABELS: Record<string, string> = {
@@ -76,10 +77,11 @@ export const METHOD_LABELS: Record<string, string> = {
   STRIPE: "Card or crypto (Stripe)",
   PAYPAL: "PayPal, card or crypto (PayPal)",
   PAYSTACK: "Card or mobile money (Paystack)",
+  USDT_TRC20: "USDT (TRC-20)",
 };
 
 /** Maps the checkout choice (web-friendly) to the stored method / provider. */
-export const CHECKOUT_METHODS = ["cod", "mtn", "telecel", "flash", "card", "crypto", "paypal", "paypal_crypto", "paystack"] as const;
+export const CHECKOUT_METHODS = ["cod", "mtn", "telecel", "flash", "card", "crypto", "paypal", "paypal_crypto", "paystack", "usdt"] as const;
 export type CheckoutMethod = (typeof CHECKOUT_METHODS)[number];
 
 /** What a Stripe payment page offers. "card" is cards and wallets such as Apple Pay; "crypto" is Stripe's stablecoin option. */
@@ -133,6 +135,24 @@ export interface FlashPaymentView {
   txid: string | null;
 }
 
+/** The USDT (TRC-20) payment panel: where to send, how much, and the on-chain state once a TxID is given. */
+export interface UsdtPaymentView {
+  /** Merchant receiving address (base58, starts with T). */
+  address: string;
+  network: string;
+  /** Exact USDT to send, as a decimal string (1 USD = 1 USDT). */
+  amountUsdt: string;
+  /** Same amount in smallest units (6 decimals), as a string. */
+  amountUnits: string;
+  requiredConfirmations: number;
+  /** Confirmations seen on the submitted transaction, or null before one is given. */
+  confirmations: number | null;
+  /** The transaction hash the buyer submitted, or null until they do. */
+  txid: string | null;
+  /** A public explorer link for the submitted transaction, or null. */
+  explorerUrl: string | null;
+}
+
 export interface PaymentAttemptView {
   id: string;
   orderId: string;
@@ -150,6 +170,7 @@ export interface PaymentAttemptView {
   verifiedAt: string | null;
   failure: { code: string; message: string } | null;
   flash: FlashPaymentView | null;
+  usdt: UsdtPaymentView | null;
   /** Where to send the customer to finish paying on the provider's own page (Stripe, PayPal). Null for wallet prompts. */
   redirectUrl: string | null;
   /** Which Stripe payment page was asked for: a card, or a stablecoin transfer. Null for every other provider. */

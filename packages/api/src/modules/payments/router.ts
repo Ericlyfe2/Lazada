@@ -1,8 +1,8 @@
 import { Router, type Request } from "express";
-import { paymentInitiateSchema } from "@lazaada/shared";
+import { paymentInitiateSchema, usdtTxidSchema } from "@lazaada/shared";
 import { parse, param, requireUser } from "../../lib/errors.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
-import { cancelAttempt, getAttempt, initiatePayment, listMethods, refreshAttempt } from "./service.js";
+import { cancelAttempt, getAttempt, initiatePayment, listMethods, refreshAttempt, submitUsdtTxid } from "./service.js";
 import { env } from "../../config/env.js";
 import { originOf } from "../../lib/seo.js";
 import { handleMtnCallback, handlePayPalWebhook, handlePaystackWebhook, handleStripeWebhook, handleTelecelCallback } from "./webhooks.js";
@@ -45,6 +45,13 @@ paymentsRouter.post("/payments/attempts/:id/refresh", rateLimit(60, 60_000), asy
 
 paymentsRouter.post("/payments/attempts/:id/cancel", rateLimit(20, 60_000), async (req, res) => {
   res.json(await cancelAttempt(requireUser(req), param(req, "id")));
+});
+
+/** Submits the buyer's USDT transaction hash for a pending crypto attempt, then verifies it on-chain. */
+paymentsRouter.post("/payments/attempts/:id/txid", rateLimit(30, 60_000), async (req, res) => {
+  const userId = requireUser(req);
+  const { txid } = parse(usdtTxidSchema, req.body);
+  res.json(await submitUsdtTxid(userId, param(req, "id"), txid));
 });
 
 /* ------------------------------------------------------------------ *
