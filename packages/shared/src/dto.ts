@@ -180,7 +180,7 @@ export interface OrderPayload {
   canCancel: boolean;
 }
 
-export type PaymentMethod = "MOMO" | "COD" | "MTN_MOMO" | "TELECEL_CASH" | "FLASH" | "STRIPE" | "PAYPAL" | "PAYSTACK";
+export type PaymentMethod = "MOMO" | "COD" | "MTN_MOMO" | "TELECEL_CASH" | "FLASH" | "STRIPE" | "PAYPAL" | "PAYSTACK" | "USDT_TRC20";
 export type PaymentStatus = "PENDING" | "PAID" | "REFUNDED" | "VOID";
 export type SellerStatus = "PENDING" | "APPROVED" | "SUSPENDED" | "REJECTED";
 

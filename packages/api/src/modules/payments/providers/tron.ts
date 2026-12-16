@@ -22,6 +22,11 @@ export function usdtUnitsForUsdMinor(usdMinor: bigint): bigint {
   return usdMinor * 10_000n;
 }
 
+/** US cents represented by a count of USDT smallest units, floored (1 cent = 10_000 units). Dust below a cent is ignored. */
+export function usdMinorForUsdtUnits(units: bigint): bigint {
+  return units / 10_000n;
+}
+
 /** One TRC-20 transfer inside a transaction, as a block explorer reports it. Fields are optional on purpose. */
 export interface Trc20Transfer {
   to_address?: string;

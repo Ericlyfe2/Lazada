@@ -20,6 +20,7 @@ import {
   type ShippingMethod,
 } from "@lazaada/shared";
 import { addressComplete, addressProblems, fromSaved, validPhone, type Address } from "./addressCheck";
+import { UsdtCheckoutPanel } from "./UsdtCheckoutPanel";
 import { api } from "../../lib/api";
 import { useCart } from "../../lib/hooks";
 import { useAuth } from "../../providers/AuthProvider";
@@ -49,7 +50,6 @@ const needsWalletNumber = (provider: PaymentMethodOption["provider"] | undefined
 
 /** Payment methods whose buyer pages exist but aren't wired into checkout yet. Shown as inert "coming soon" rows. */
 const COMING_SOON: { label: string; description: string; to: string }[] = [
-  { label: "USDT (crypto · TRC-20)", description: "Pay with USDT on the Tron network; on-chain confirmation is being finished.", to: "/pay/usdt" },
   { label: "Bank transfer", description: "Transfer to our account from your banking app.", to: "/pay/bank" },
 ];
 
@@ -306,6 +306,15 @@ export function CheckoutPage() {
     },
   });
 
+  // USDT: the buyer submits their on-chain transaction hash, which we verify at once.
+  const submitTxid = useMutation({
+    mutationFn: (txid: string) => api<PaymentAttemptView>(`/payments/attempts/${attemptId ?? ""}/txid`, { method: "POST", body: { txid } }),
+    onSuccess: (row) => {
+      setAttemptInitial(row);
+      qc.setQueryData(["payment-attempt", attemptId], row);
+    },
+  });
+
   const startOver = () => {
     idem.current = crypto.randomUUID();
     setAttemptInitial(null);
@@ -493,6 +502,33 @@ export function CheckoutPage() {
           </button>
           {cancel.isError ? <p role="alert" className="t-meta text-mall">{cancel.error.message}</p> : null}
         </div>
+      </StatusScreen>
+    );
+  }
+
+  // USDT (TRC-20): show the address, amount and a field to paste the transaction ID, then verify on-chain.
+  if (placed && attempt && attempt.usdt && isInProgress(attemptStatus)) {
+    const review = attemptStatus === "UNDER_REVIEW";
+    return (
+      <StatusScreen
+        tone="waiting"
+        title={review ? "Checking your payment" : "Pay with USDT"}
+        body={
+          review
+            ? "We received a transfer that didn't match your order, so a person is checking it. Please don't pay again — your order updates when it is settled."
+            : "Send the exact USDT amount to the address below, then paste your transaction ID to confirm."
+        }
+        order={placed}
+      >
+        <UsdtCheckoutPanel
+          attempt={attempt}
+          submitting={submitTxid.isPending}
+          polling={poll.isFetching}
+          error={submitTxid.error?.message ?? null}
+          onSubmit={(txid) => submitTxid.mutate(txid)}
+          onRefresh={() => void poll.refetch()}
+        />
+        <Link to="/orders" className="mt-4 inline-block t-body text-ink-600 underline underline-offset-2">Pay later from My orders</Link>
       </StatusScreen>
     );
   }

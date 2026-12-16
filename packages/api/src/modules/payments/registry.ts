@@ -8,6 +8,7 @@ import { createStripeClient } from "./providers/stripe.js";
 import { createPayPalClient } from "./providers/paypal.js";
 import { createPaystackClient } from "./providers/paystack.js";
 import { createFlashClient, flashcoinGate } from "./providers/flash.js";
+import { createUsdtClient } from "./providers/usdt.js";
 import { cachedNodeHealth } from "../flashcoin/service.js";
 
 /** Builds a client only when the provider is actually available. */
@@ -24,6 +25,10 @@ function clientForWith(provider: PaymentProvider, cfg: PaymentConfig): ProviderC
   if (provider === "STRIPE") return cfg.stripe.config ? createStripeClient(cfg.stripe.config, httpFetch) : null;
   if (provider === "PAYPAL") return cfg.paypal.config ? createPayPalClient(cfg.paypal.config, httpFetch) : null;
   if (provider === "PAYSTACK") return cfg.paystack.config ? createPaystackClient(cfg.paystack.config, httpFetch) : null;
+  if (provider === "USDT_TRC20") {
+    const c = cfg.tron.config;
+    return c && cfg.tron.featureFlag && c.reviewed ? createUsdtClient(c, httpFetch) : null;
+  }
   if (provider === "FLASH") {
     const gate = flashcoinGate(cfg.flash.config ?? emptyFlash(cfg), cfg.live, new Date(), cachedNodeHealth());
     return gate.enabled ? createFlashClient() : null;
@@ -97,6 +102,15 @@ function detailFor(provider: PaymentProvider, cfg: PaymentConfig, now: Date): Pr
       available: true,
       detail: `Paystack is configured in ${c.testMode ? "test mode (no real money)" : "live mode"}, charging ${c.currency === "GHS" ? "Ghana cedis (GHS) converted from the dollar price" : "US dollars"}.`,
     };
+  }
+
+  if (provider === "USDT_TRC20") {
+    if (!cfg.tron.featureFlag) return off("USDT payments are switched off (USDT_PAYMENTS_ENABLED is not true).");
+    const c = cfg.tron.config;
+    if (!c) return off(`USDT is not configured. Missing: ${cfg.tron.missing.join(", ")}.`);
+    if (!c.reviewed) return off("USDT needs a completed custody and liquidity review (TRON_RISK_REVIEW=completed).");
+    const masked = `${c.address.slice(0, 6)}…${c.address.slice(-4)}`;
+    return { ...base, configured: true, available: true, detail: `USDT (TRC-20) to ${masked}, confirmed on-chain via Tronscan after ${c.requiredConfirmations} confirmations.` };
   }
 
   // Flashcoin: the gate is the source of truth.

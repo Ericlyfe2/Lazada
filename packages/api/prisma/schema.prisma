@@ -40,6 +40,7 @@ enum PaymentMethod {
   STRIPE
   PAYPAL
   PAYSTACK
+  USDT_TRC20
 }
 
 enum PaymentProvider {
@@ -49,6 +50,7 @@ enum PaymentProvider {
   STRIPE
   PAYPAL
   PAYSTACK
+  USDT_TRC20
 }
 
 // Lifecycle of one attempt to collect money from a provider. Order-level `Payment.status` stays the
