@@ -5,6 +5,7 @@ import { api, ApiError, setSignedIn } from "../lib/api";
 import { authClient } from "../lib/auth";
 import { splitName } from "../lib/authFlow";
 import { PASSWORD_MIN_LENGTH } from "../lib/password";
+import { clearDraft } from "../features/checkout/checkoutDraft";
 
 export interface RegisterInput {
   firstName: string;
@@ -327,6 +328,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       completeSignIn,
       saveProfile,
       logout: async () => {
+        // Drop any half-filled checkout draft (name, phone, address) so it cannot be read on a shared tab.
+        if (user) clearDraft(user.id);
         await sdk().then((a) => a.signOut()).catch(() => undefined);
         // Clears the Facebook sign-in cookie too; harmless when there is none.
         await api("/auth/logout", { method: "POST" }).catch(() => undefined);
