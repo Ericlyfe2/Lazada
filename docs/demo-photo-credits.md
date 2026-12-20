@@ -4,6 +4,9 @@ Every picture on the seeded demo products is public domain or CC0, found through
 Commons, or drawn for this project (air fryer, resistance bands). They are illustrations of the kind of
 item, not photos of a real product on sale. Licence details are as reported by the source.
 
+Exceptions: the PlayStation 4 Slim, PlayStation 5 Pro and ROG Strix G16 photos are Creative Commons BY or BY-SA. Those
+products show the credit in their specifications; keep it there for as long as the photo is used.
+
 | Item | Title | Creator | Licence | Source |
 | --- | --- | --- | --- | --- |
 | smartphone-128gb | Messaging on smartphone | StockyPics | CC0 | [source](https://www.flickr.com/photos/135371437@N04/22389367255) |
@@ -181,3 +184,35 @@ item, not photos of a real product on sale. Licence details are as reported by t
 | badminton-racket-pair | Free badminton racket shuttlecock image | Unknown | CC0 | [source](https://www.rawpixel.com/image/5922637/photo-image-public-domain-shadow-blue) |
 | badminton-racket-pair | Badminton. Original public domain image | Unknown | CC0 | [source](https://www.rawpixel.com/image/3338061/free-photo-image-badminton-cc0-creative-commons) |
 | badminton-racket-pair | Free badminton racket shuttlecock grass | Unknown | CC0 | [source](https://www.rawpixel.com/image/5912643/image-public-domain-blue-green) |
+| pink-stone-halo-ring | Diamond Ring | Anne Edgar | CC0 | [source](https://stocksnap.io/photo/diamond-ring-V6XSRDWN2G) |
+| blue-stone-cocktail-ring | Diamond Ring | Unknown | CC0 | [source](https://www.rawpixel.com/image/5917019/diamond-ring-free-public-domain-cc0-photo) |
+| two-tone-band-ring | My engagement ring | D Coetzee | CC0 | [source](https://www.flickr.com/photos/29507259@N02/3504990587) |
+| clear-stone-ring-set | Beautiful engagement ring | Unknown | CC0 | [source](https://www.rawpixel.com/image/5927344/photo-image-aesthetic-public-domain-hand) |
+| clear-stone-solitaire-ring | Engagement Ring | Matt Bango | CC0 | [source](https://stocksnap.io/photo/engagement-ring-V4FAD9T5UZ) |
+| classic-band-ring | Dad's Wedding Band | cogdogblog | CC0 | [source](https://www.flickr.com/photos/37996646802@N01/33383609790) |
+| matching-band-rings-pair | File:Two golden wedding rings.jpg | Rgaudin | CC0 | [source](https://commons.wikimedia.org/wiki/File:Two_golden_wedding_rings.jpg) |
+| matching-band-rings-pair | File:Two rings.JPG | wikipedista:Petulka dz | Public domain | [source](https://commons.wikimedia.org/wiki/File:Two_rings.JPG) |
+| blue-stone-pendant-necklace | Shiny blue stone pendant necklace | Unknown | CC0 | [source](https://www.rawpixel.com/image/6022419/photo-image-public-domain-blue-fashion) |
+| bird-charm-necklace | Close gold bird pendant necklace | Unknown | CC0 | [source](https://www.rawpixel.com/image/11524376/close-gold-bird-pendant-necklace) |
+| purple-crystal-point-necklace | Purple gemstone pendant necklace | Unknown | CC0 | [source](https://www.rawpixel.com/image/11524381/purple-gemstone-pendant-necklace) |
+| purple-crystal-point-necklace | Purple gemstone pendant necklace | Unknown | CC0 | [source](https://www.rawpixel.com/image/11524374/purple-gemstone-pendant-necklace) |
+| turquoise-color-point-necklace | Blue gemstone pendant necklace | Unknown | CC0 | [source](https://www.rawpixel.com/image/11524203/blue-gemstone-pendant-necklace) |
+| turquoise-color-point-necklace | Blue gemstone pendant necklace | Unknown | CC0 | [source](https://www.rawpixel.com/image/11524204/blue-gemstone-pendant-necklace) |
+| pearl-style-strand-necklace | Free pearl necklace image | Unknown | CC0 | [source](https://www.rawpixel.com/image/5921011/photo-image-public-domain-person-fashion) |
+| red-stone-halo-pendant-necklace | Jewellrry. Free public domain CC0 | Unknown | CC0 | [source](https://www.rawpixel.com/image/5914253/jewellrry-free-public-domain-cc0-photo) |
+| green-stone-chip-necklace | Necklace small round turquoise beads | Unknown | CC0 | [source](https://www.rawpixel.com/image/7654386/photo-image-vintage-art-public-domain) |
+| disc-link-bracelet | File:Gold and leather bracelet.JPG | Mauro Cateb - brazilian jeweler | CC0 | [source](https://commons.wikimedia.org/wiki/File:Gold_and_leather_bracelet.JPG) |
+| textured-bangle-pair | File:Bangles in black background.jpg | Ranjima np | CC0 | [source](https://commons.wikimedia.org/wiki/File:Bangles_in_black_background.jpg) |
+| turquoise-color-bangle-set | File:Baby bangles.jpg | Reshmamohamed | CC0 | [source](https://commons.wikimedia.org/wiki/File:Baby_bangles.jpg) |
+| silk-thread-bangle-set-blue | File:Silk blue thread bangles.jpg | Darakshanehaluddin | CC0 | [source](https://commons.wikimedia.org/wiki/File:Silk_blue_thread_bangles.jpg) |
+| silk-thread-bangle-set-purple | File:Silk threads bangles purple.jpg | Darakshanehaluddin | CC0 | [source](https://commons.wikimedia.org/wiki/File:Silk_threads_bangles_purple.jpg) |
+| charm-bracelet | File:Gold charm bracelet.JPG | Mabsal | Public domain | [source](https://commons.wikimedia.org/wiki/File:Gold_charm_bracelet.JPG) |
+| bead-drop-earrings | File:Bi pride earrings.jpg | Brainy J | CC0 | [source](https://commons.wikimedia.org/wiki/File:Bi_pride_earrings.jpg) |
+| green-stone-cufflinks | File:Cufflinks made of steel and green amber.jpg | Sermal | Public domain | [source](https://commons.wikimedia.org/wiki/File:Cufflinks_made_of_steel_and_green_amber.jpg) |
+| red-stone-cufflinks | File:Cufflinks made of silver with Czech garnets.jpg | Sermal | Public domain | [source](https://commons.wikimedia.org/wiki/File:Cufflinks_made_of_silver_with_Czech_garnets.jpg) |
+| ps4 | File:PS4-Console-wDS4.jpg | Evan-Amos | Public domain | [source](https://commons.wikimedia.org/wiki/File:PS4-Console-wDS4.jpg) |
+| ps4 | File:Sony-PlayStation-4-wController.jpg | Evan-Amos | Public domain | [source](https://commons.wikimedia.org/wiki/File:Sony-PlayStation-4-wController.jpg) |
+| ps4-slim | File:Sony PlayStation 4 Slim.jpg | Kskhh | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Sony_PlayStation_4_Slim.jpg) |
+| ps4-pro | File:Sony-PlayStation4-Pro-Console-FL.jpg | Evan-Amos | Public domain | [source](https://commons.wikimedia.org/wiki/File:Sony-PlayStation4-Pro-Console-FL.jpg) |
+| ps5-pro | File:PlayStation 5 Pro no disc drive.jpg | BeatEmUps | CC BY 3.0 | [source](https://commons.wikimedia.org/wiki/File:PlayStation_5_Pro_no_disc_drive.jpg) |
+| rog-strix-g16 | File:ROG Strix G16 2026-08-08 ASUS 03.jpg | P1898 | CC BY 4.0 | [source](https://commons.wikimedia.org/wiki/File:ROG_Strix_G16_2026-08-08_ASUS_03.jpg) |

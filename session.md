@@ -1765,3 +1765,19 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - Fixed: each order asks for its price plus 0.0001–0.0099 USDT (kept per order, held from other orders 48h); a transfer older than the order does not count; a transaction ID succeeds once (service check and a partial unique index, migration `20270202000000_usdt_single_use`); any other amount goes to review; a seen-but-unconfirmed transfer no longer expires; attempts live 60 min; "Pay or confirm USDT" in My orders leads to `/pay/return`; `/pay/usdt` no longer shows an address with no order behind it (`lib/crypto.ts` removed).
 - Checked on a scratch DB rebuilt from all migrations: API 672, web 13, browser 81 (with `--workers=2`; with more, page timeouts on a freshly started machine), lint, types. New: 4 API tests and `e2e/usdtCheckout.spec.ts`. Real Tronscan response shape checked against a public transaction. No real USDT has been sent.
 - To do by hand, after this is deployed: add the variables in Vercel and redeploy.
+- 2026-12-16, after deploy: `PAYMENTS_LIVE`, `USDT_PAYMENTS_ENABLED` and `TRON_RECEIVING_ADDRESS` added in Vercel and redeployed. Live check: `live: true`, but USDT is not offered yet; `TRON_RISK_REVIEW` was not in the variable list.
+
+### 2026-12-20 — Jewellery for Watches & Jewellery (on the live site as hidden drafts; not committed)
+- Asked: add the items in a screenshot of image-search results (diamond jewellery from Tiffany, Graff, Michael Hill and others) and more. Those photos belong to the shops shown and the screenshot has no prices, so they were not copied.
+- Instead: 23 similar pieces (7 rings, 7 necklaces, 2 bracelets, 4 bangle sets, 1 earrings, 2 cufflinks) with 26 public-domain/CC0 photos checked by eye, 600px plus 360px card copies; credits in `docs/demo-photo-credits.md`. Titles say only what the photo shows (no metal, carat or gemstone claims).
+- `db/jewellery.ts` and `scripts/addDrafts.ts jewellery <shop-slug> [--remote]` add them as DRAFT with stock 0 and suggested prices, because the live shop takes real orders and nobody holds this stock yet. Repeating it changes nothing already there (SKUs `JWL-*`).
+- Checked on a scratch DB (dropped after): API 677 (5 new), types, API lint; script run twice (23 added, then 0). Browser tests not run (no web code changed).
+- Owner approved it: pictures uploaded to `product-images/demo/` (and `card/`) and 23 drafts added to Adinkra Fashion House in the LIVE database. Owner sets real prices and stock before making any item active.
+
+### 2026-12-20 — Consoles and gaming laptops (on the live site as hidden drafts; not committed)
+- Asked: add the PS4, PS5 and gaming-laptop items from three image-search screenshots, with prices checked online.
+- Added 13 drafts (SKUs `ELC-*`, stock 0) to Kumasi Tech Hub in the LIVE database: 7 PlayStations (the 4 PS4s are refurbished) in Electronics, 6 laptops in Computers. Each price is a US shop price for that exact configuration; sources, dates and doubts are in `docs/electronics-price-sources.md`. Lenovo Legion 7i left out: no price could be confirmed.
+- Photos: 6 free photos of the right models. PS5 Slim, PS5 Digital, Alienware, HP, MSI and both Razers show "No photo yet" (free PS5 photos show only the older, larger design). Creative Commons credits appear in the product specifications.
+- Code: `db/drafts.ts` (shared), `db/electronics.ts`, `scripts/addDrafts.ts` (replaces `addJewellery.ts`). `.env` points at the LOCAL database; the live one is in `.env.local`.
+- Checked: API 680, types, API lint on a scratch DB (dropped). Live: 36 drafts, 40 pictures load, none visible to shoppers. Browser tests not run (no web code changed).
+- Undo: archive the `JWL-*` and `ELC-*` products.
