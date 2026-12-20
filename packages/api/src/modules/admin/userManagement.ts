@@ -1,4 +1,4 @@
-﻿import { randomBytes, createHash } from "node:crypto";
+import { randomBytes, createHash } from "node:crypto";
 import { Router } from "express";
 import type { Prisma } from "@prisma/client";
 import {
@@ -24,6 +24,7 @@ import { deviceLabel } from "../../lib/clientContext.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
 import { requirePermission } from "../../middleware/admin.js";
 import { sendPasswordResetEmail } from "../../lib/email.js";
+import { walletSummary } from "../members/wallet.js";
 
 export const userManagementRouter = Router();
 
@@ -34,6 +35,7 @@ const userSelect = {
   authId: true, facebookId: true, passwordHash: true, locale: true, displayCurrency: true,
   statusReason: true, statusUpdatedAt: true, statusUpdatedBy: true, mustChangePassword: true,
   passwordChangedAt: true, sessionVersion: true,
+  username: true, walletCode: true, canDeposit: true, canWithdraw: true,
   shop: { select: { name: true } },
   _count: { select: { orders: true } },
 } satisfies Prisma.UserSelect;
@@ -46,9 +48,17 @@ function authProvider(u: Row): AdminUser["authProvider"] {
   return "unknown";
 }
 
+/** The name staff see for an account: the one chosen for it, else the email's local part, else the number. */
+function usernameOf(u: Row): string {
+  if (u.username) return u.username;
+  if (!isPlaceholderEmail(u.email)) return u.email.split("@")[0] || u.id.slice(0, 8);
+  return u.phone ?? u.id.slice(0, 8);
+}
+
 function toAdminUser(u: Row): AdminUser {
   return {
     id: u.id,
+    username: usernameOf(u),
     email: isPlaceholderEmail(u.email) ? "" : u.email,
     firstName: u.firstName,
     lastName: u.lastName,
@@ -106,11 +116,18 @@ async function recentLogins(id: string): Promise<LoginSummary[]> {
 async function loadDetail(id: string): Promise<AdminUserDetail> {
   const u = await prisma.user.findUnique({ where: { id }, select: userSelect });
   if (!u) throw new AppError(404, "USER_NOT_FOUND", "User not found");
-  const [reset, recent, logins] = await Promise.all([latestReset(id), securityActivity(id), recentLogins(id)]);
+  const [reset, recent, logins, wallet, pendingRequests] = await Promise.all([
+    latestReset(id), securityActivity(id), recentLogins(id), walletSummary(id), prisma.walletRequest.count({ where: { userId: id, status: "PENDING" } }),
+  ]);
   const now = Date.now();
   const active = reset && !reset.usedAt && !reset.invalidatedAt && reset.expiresAt.getTime() > now;
   return {
     ...toAdminUser(u),
+    walletCode: u.walletCode,
+    canDeposit: u.canDeposit,
+    canWithdraw: u.canWithdraw,
+    wallet,
+    pendingRequests,
     locale: u.locale,
     displayCurrency: u.displayCurrency,
     statusReason: u.statusReason,
@@ -165,6 +182,8 @@ userManagementRouter.get("/users", requirePermission("customers:view"), async (r
             { firstName: { contains: q.q, mode: "insensitive" } },
             { lastName: { contains: q.q, mode: "insensitive" } },
             { phone: { contains: q.q, mode: "insensitive" } },
+            { username: { contains: q.q, mode: "insensitive" } },
+            { walletCode: { contains: q.q, mode: "insensitive" } },
             { id: { contains: q.q, mode: "insensitive" } },
           ],
         }
@@ -194,21 +213,35 @@ userManagementRouter.patch("/users/:id/profile", requirePermission("customers:ma
   if (b.firstName !== undefined) data.firstName = b.firstName.trim() || null;
   if (b.lastName !== undefined) data.lastName = b.lastName.trim() || null;
   if (b.locale !== undefined) data.locale = b.locale.trim();
+  if (b.username !== undefined) data.username = b.username || null;
   if (b.phone !== undefined) {
     const raw = b.phone.trim();
-    if (!raw) { data.phone = null; data.phoneKey = null; }
-    else {
-      const r = normalizePhone(raw);
-      if (!r.ok) throw new AppError(400, "VALIDATION_ERROR", r.message);
-      data.phone = r.key;
-      data.phoneKey = r.key;
+    const current = await prisma.user.findUnique({ where: { id }, select: { email: true, phone: true, phoneKey: true } });
+    if (!current) throw new AppError(404, "USER_NOT_FOUND", "User not found");
+    // Saving the form unchanged must not alter how the account signs in.
+    if (raw !== (current.phone ?? "")) {
+      const signsInByPhone = Boolean(current.phoneKey) && isPlaceholderEmail(current.email);
+      const ghana = /^(?:\+?233|0)([235]\d{8})$/.exec(raw.replace(/[\s()-]/g, ""));
+      if (!raw) {
+        if (signsInByPhone) throw new AppError(409, "PHONE_REQUIRED", "This account signs in with its mobile number, so it cannot be removed.");
+        data.phone = null; data.phoneKey = null;
+      } else {
+        const r = normalizePhone(raw);
+        if (r.ok) { data.phone = r.key; data.phoneKey = r.key; }
+        else if (ghana && !signsInByPhone) { data.phone = `+233${ghana[1]}`; data.phoneKey = null; } // a contact number only
+        else throw new AppError(400, "VALIDATION_ERROR", signsInByPhone ? r.message : "Enter a US number, or a Ghana number like 024 123 4567.");
+      }
     }
   }
   try {
     await prisma.user.update({ where: { id }, data });
   } catch (e) {
     if (typeof e === "object" && e !== null && "code" in e && e.code === "P2025") throw new AppError(404, "USER_NOT_FOUND", "User not found");
-    if (typeof e === "object" && e !== null && "code" in e && e.code === "P2002") throw new AppError(409, "PHONE_TAKEN", "That mobile number belongs to another account.");
+    if (typeof e === "object" && e !== null && "code" in e && e.code === "P2002") {
+      const field = String((e as { meta?: { target?: unknown } }).meta?.target ?? "");
+      if (field.includes("username")) throw new AppError(409, "USERNAME_TAKEN", "That username belongs to another account.");
+      throw new AppError(409, "PHONE_TAKEN", "That mobile number belongs to another account.");
+    }
     throw e;
   }
   res.json(await loadDetail(id));
@@ -300,7 +333,10 @@ userManagementRouter.post("/users/:id/password-reset", requirePermission("custom
   const full = await prisma.user.findUnique({ where: { id }, select: { passwordHash: true, authId: true, phoneKey: true } });
   if (!full) throw new AppError(404, "USER_NOT_FOUND", "User not found");
   if (!full.passwordHash && full.authId && !full.phoneKey) {
-    throw new AppError(409, "PROVIDER_MANAGED_PASSWORD", "This account uses provider-managed sign-in. Use the provider's password reset flow; this local reset link cannot change that password.");
+    // The identity provider holds this password, so it is the provider that must send the reset.
+    await requestProviderReset(target.email);
+    res.json({ ok: true, deliveryStatus: "PROVIDER_EMAIL_SENT", expiresAt: null, user: await loadDetail(id) });
+    return;
   }
   if (!env.APP_ORIGIN) throw new AppError(503, "APP_ORIGIN_MISSING", "APP_ORIGIN is not configured; cannot generate a reset link.");
 
@@ -329,6 +365,20 @@ userManagementRouter.post("/users/:id/password-reset", requirePermission("custom
   }
   res.json({ ok: true, deliveryStatus: "SENT", expiresAt: expiresAt.toISOString(), user: await loadDetail(id) });
 });
+
+/** Asks Neon Auth to email its own reset code, as the sign-in page's "Forgot password" does. No secret passes through us. */
+async function requestProviderReset(email: string): Promise<void> {
+  if (!env.NEON_AUTH_BASE_URL || !env.APP_ORIGIN) {
+    throw new AppError(409, "PROVIDER_MANAGED_PASSWORD", "This account uses provider-managed sign-in. Ask the customer to use \"Forgot password\" on the sign-in page.");
+  }
+  const ok = await fetch(`${env.NEON_AUTH_BASE_URL.replace(/\/$/, "")}/email-otp/request-password-reset`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: new URL(env.APP_ORIGIN).origin },
+    body: JSON.stringify({ email }),
+    signal: AbortSignal.timeout(10_000),
+  }).then((r) => r.ok, () => false);
+  if (!ok) throw new AppError(502, "EMAIL_NOT_SENT", "The sign-in provider did not accept the request. Ask the customer to use \"Forgot password\".");
+}
 
 /** Validates a raw token (from email link). Does not consume it. */
 export async function getPasswordResetTokenState(rawToken: string) {

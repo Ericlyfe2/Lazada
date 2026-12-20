@@ -145,6 +145,16 @@ model User {
   refreshTokens      RefreshToken[]
   passwordResetTokens PasswordResetToken[]
   loginEvents        LoginEvent[]
+  /// chosen by staff; screens fall back to the email's local part
+  username           String?              @unique
+  /// given by the database (wallet_code_seq), so every account has one
+  walletCode         String               @unique @default(dbgenerated("('LZD-WAL-'::text || (nextval('wallet_code_seq'::regclass))::text)")) @map("wallet_code")
+  canDeposit         Boolean              @default(true) @map("can_deposit")
+  canWithdraw        Boolean              @default(true) @map("can_withdraw")
+  walletTransactions WalletTransaction[]
+  walletRequests     WalletRequest[]
+  adminNote          UserAdminNote?
+  tickets            SupportTicket[]
   shop               Seller?
   paymentAttempts    PaymentAttempt[]
   courier            Courier?
@@ -274,6 +284,7 @@ model Product {
   reviews        Review[]
   wishlist       WishlistItem[]
   orderItems     OrderItem[]
+  pricing        ProductPricing?
 
   // Raw SQL migration adds: GIN index on to_tsvector('simple', title)
   @@index([categoryId, status, soldCount(sort: Desc)])
@@ -1204,4 +1215,155 @@ model DeliveryEvent {
 
   @@index([deliveryId, at])
   @@map("delivery_events")
+}
+
+// ---- Cost, margin and verification for products whose cost the shop owner tracks ----
+
+enum PriceMethod {
+  MARGIN
+  MARKUP
+  PROFIT
+}
+
+enum ImageStatus {
+  EXACT // a photo of this exact model
+  GENERIC // an illustration, or a photo of a similar piece
+  PENDING
+}
+
+/// Money is in US cents unless the name says otherwise. A product is price-verified only when costVerifiedAt is set.
+model ProductPricing {
+  productId            String       @id @map("product_id")
+  competitorPriceMinor BigInt?      @map("competitor_price_minor")
+  competitorName       String       @default("") @map("competitor_name")
+  competitorUrl        String       @default("") @map("competitor_url")
+  competitorPageDate   DateTime?    @map("competitor_page_date") @db.Date
+  competitorCheckedAt  DateTime?    @map("competitor_checked_at") @db.Date
+  supplierName         String       @default("") @map("supplier_name")
+  supplierUrl          String       @default("") @map("supplier_url")
+  supplierCurrency     String       @default("USD") @map("supplier_currency")
+  /// in supplier_currency
+  supplierCostMinor    BigInt?      @map("supplier_cost_minor")
+  /// US dollars per 1 unit of supplier_currency x 1e8, as used for the saved quote
+  supplierFxScaled     BigInt?      @map("supplier_fx_scaled")
+  supplierFxAt         DateTime?    @map("supplier_fx_at")
+  shippingMinor        BigInt       @default(0) @map("shipping_minor")
+  dutiesMinor          BigInt       @default(0) @map("duties_minor")
+  taxesMinor           BigInt       @default(0) @map("taxes_minor")
+  localDeliveryMinor   BigInt       @default(0) @map("local_delivery_minor")
+  otherMinor           BigInt       @default(0) @map("other_minor")
+  method               PriceMethod?
+  /// basis points for MARGIN and MARKUP, US cents for PROFIT
+  methodValue          BigInt?      @map("method_value")
+  costVerifiedAt       DateTime?    @map("cost_verified_at")
+  costVerifiedBy       String?      @map("cost_verified_by")
+  imageStatus          ImageStatus  @default(PENDING) @map("image_status")
+  imageSource          String       @default("") @map("image_source")
+  reviewNote           String       @default("") @map("review_note")
+  createdAt            DateTime     @default(now()) @map("created_at")
+  updatedAt            DateTime     @updatedAt @map("updated_at")
+  product              Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("product_pricing")
+}
+
+// ---- Member wallet records and support tickets ----
+
+enum WalletTxKind {
+  DEPOSIT
+  WITHDRAWAL
+  CREDIT
+  DEBIT
+  PROMO_CREDIT
+  PROMO_DEBIT
+}
+
+/// Append-only, in Ghana pesewas. The balance is always the sum of these rows; no total is stored anywhere.
+model WalletTransaction {
+  id             String       @id @default(uuid())
+  userId         String       @map("user_id")
+  kind           WalletTxKind
+  amountMinor    BigInt       @map("amount_minor") // always above zero; the kind gives the sign
+  reason         String
+  actorId        String       @map("actor_id") // the staff member who recorded it
+  requestId      String?      @unique @map("request_id")
+  idempotencyKey String       @unique @map("idempotency_key")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  user           User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@map("wallet_transactions")
+}
+
+enum WalletRequestKind {
+  DEPOSIT
+  WITHDRAWAL
+}
+
+enum WalletRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model WalletRequest {
+  id             String              @id @default(uuid())
+  userId         String              @map("user_id")
+  kind           WalletRequestKind
+  amountMinor    BigInt              @map("amount_minor")
+  reference      String
+  status         WalletRequestStatus @default(PENDING)
+  decidedBy      String?             @map("decided_by")
+  decidedAt      DateTime?           @map("decided_at")
+  decisionNote   String?             @map("decision_note")
+  idempotencyKey String              @unique @map("idempotency_key")
+  createdAt      DateTime            @default(now()) @map("created_at")
+  user           User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, status])
+  @@map("wallet_requests")
+}
+
+/// Kept apart from users so that no query for a member's own data can pick it up by accident.
+model UserAdminNote {
+  userId    String   @id @map("user_id")
+  body      String
+  updatedBy String   @map("updated_by")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_admin_notes")
+}
+
+enum TicketStatus {
+  OPEN
+  ANSWERED
+  CLOSED
+}
+
+model SupportTicket {
+  id        String           @id @default(uuid())
+  userId    String           @map("user_id")
+  subject   String
+  status    TicketStatus     @default(OPEN)
+  createdAt DateTime         @default(now()) @map("created_at")
+  updatedAt DateTime         @updatedAt @map("updated_at")
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  SupportMessage[]
+
+  @@index([userId, updatedAt])
+  @@map("support_tickets")
+}
+
+model SupportMessage {
+  id        String        @id @default(uuid())
+  ticketId  String        @map("ticket_id")
+  authorId  String        @map("author_id")
+  fromStaff Boolean       @default(false) @map("from_staff")
+  body      String
+  createdAt DateTime      @default(now()) @map("created_at")
+  ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
+  @@map("support_messages")
 }

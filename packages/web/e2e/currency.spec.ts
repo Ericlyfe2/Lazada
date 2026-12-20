@@ -3,7 +3,7 @@ import { uniquePhone } from "./phone";
 
 const firstPrice = (page: Page) => page.getByTestId("feed").getByTestId("product-card").first().getByTestId("price");
 
-test("every price is in US dollars and every API request carries X-Currency: USD", async ({ page }) => {
+test("prices open in US dollars, can be shown in cedis, and every request says which", async ({ page }) => {
   const missingHeader: string[] = [];
   const seen = new Set<string>();
   page.on("request", (req) => {
@@ -16,18 +16,28 @@ test("every price is in US dollars and every API request carries X-Currency: USD
 
   await page.goto("/search");
   await expect(firstPrice(page)).toContainText("$");
-  // there is nothing to switch
-  await expect(page.getByRole("group", { name: "Currency" })).toHaveCount(0);
-  expect(missingHeader).toEqual([]);
-  // every request the app makes, from the first one on
+  const dollars = await firstPrice(page).textContent();
   expect([...seen]).toEqual(["USD"]);
+
+  const switcher = page.getByRole("group", { name: "Currency" });
+  await switcher.getByRole("button", { name: "GHS" }).click();
+  await expect(firstPrice(page)).toContainText("GH");
+  await expect(page.getByRole("note")).toContainText("charged in US dollars");
+  await page.reload();
+  await expect(firstPrice(page)).toContainText("GH");
+
+  await switcher.getByRole("button", { name: "USD" }).click();
+  // converting there and back must land on the very same price
+  await expect(firstPrice(page)).toHaveText(dollars!);
+  await expect(page.getByRole("note")).toHaveCount(0);
+  expect(missingHeader).toEqual([]);
+  expect([...seen].sort()).toEqual(["GHS", "USD"]);
 });
 
-test("an old link or tab that still asks for cedis or pounds is shown dollars", async ({ page }) => {
-  await page.addInitScript(() => sessionStorage.setItem("currency", "GHS"));
+test("an old link or tab that asks for pounds is shown dollars", async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem("currency", "GBP"));
   await page.goto("/search?currency=GBP");
   await expect(firstPrice(page)).toContainText("$");
-  await expect(firstPrice(page)).not.toContainText("GH₵");
   await expect(firstPrice(page)).not.toContainText("£");
   await page.reload();
   await expect(firstPrice(page)).toContainText("$");

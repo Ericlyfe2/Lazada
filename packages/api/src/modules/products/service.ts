@@ -181,6 +181,7 @@ export async function getProductDetail(slug: string, ctx: RateContext): Promise<
       images: { orderBy: { sort: "asc" } },
       variants: { orderBy: { sku: "asc" } },
       category: true,
+      pricing: { select: { imageStatus: true } },
       reviews: { orderBy: { createdAt: "desc" }, take: 5, include: { user: { select: { email: true } } } },
     },
   });
@@ -207,6 +208,7 @@ export async function getProductDetail(slug: string, ctx: RateContext): Promise<
       ...(row.brand ? [{ label: "Brand", value: row.brand }] : []),
       ...(row.model ? [{ label: "Model", value: row.model }] : []),
       ...specs.map(([label, value]) => ({ label, value })),
+      ...(row.pricing?.imageStatus === "GENERIC" ? [{ label: "Picture", value: "Illustrative: not a photo of this exact item" }] : []),
       { label: "Sold by", value: row.seller.name },
       // a sourced product ships from its supplier, so only what the supplier has stated is shown
       ...(row.source === "SOURCED" ? await sourcedDeliverySpecs(row.id) : [{ label: "Ships from", value: row.seller.city }]),

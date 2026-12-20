@@ -6,11 +6,10 @@ export const BASE_CURRENCY: CurrencyCode = "USD";
 /** What shoppers see. */
 export const DEFAULT_DISPLAY_CURRENCY: CurrencyCode = "USD";
 /**
- * The only currencies a shopper can be shown. The platform is US-dollar only; GHS and GBP stay in CURRENCY_CODES because
- * old rows and supplier price lists (a Ghanaian wholesaler quotes in cedis, for example) still name them, and the
- * conversion engine turns those into dollars.
+ * The currencies a shopper can switch between. Cedis are a converted view of a dollar price: amounts are never stored or
+ * charged in them. GBP stays in CURRENCY_CODES only so old rows and supplier price lists still read.
  */
-export const DISPLAY_CURRENCIES: readonly CurrencyCode[] = ["USD"];
+export const DISPLAY_CURRENCIES: readonly CurrencyCode[] = ["USD", "GHS"];
 
 /** Minor-unit exponent per currency. Always read from here, never assume 2. */
 export const EXPONENT: Readonly<Record<CurrencyCode, number>> = {

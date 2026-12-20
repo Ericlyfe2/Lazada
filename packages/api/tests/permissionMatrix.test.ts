@@ -22,6 +22,11 @@ const ROUTES: { verb: Verb; path: string; needs: AdminPermission }[] = [
   { verb: "get", path: "/products/sellers", needs: "products:view" },
   { verb: "post", path: "/products", needs: "products:manage" },
   { verb: "patch", path: `/products/${unknown}`, needs: "products:manage" },
+  { verb: "get", path: `/products/${unknown}/pricing`, needs: "products:manage" },
+  { verb: "put", path: `/products/${unknown}/pricing`, needs: "products:manage" },
+  { verb: "post", path: `/products/${unknown}/pricing/verify`, needs: "products:manage" },
+  { verb: "put", path: `/products/${unknown}/image`, needs: "products:manage" },
+  { verb: "post", path: `/products/${unknown}/uploads`, needs: "products:manage" },
   { verb: "get", path: "/categories", needs: "products:view" },
   { verb: "post", path: "/categories", needs: "products:manage" },
   { verb: "patch", path: `/categories/${unknown}`, needs: "products:manage" },
@@ -54,6 +59,15 @@ const ROUTES: { verb: Verb; path: string; needs: AdminPermission }[] = [
   { verb: "post", path: `/users/${unknown}/restore`, needs: "customers:manage" },
   { verb: "post", path: `/users/${unknown}/password-reset`, needs: "customers:manage" },
   { verb: "patch", path: `/users/${unknown}/role`, needs: "admins:manage" },
+  { verb: "patch", path: `/users/${unknown}/permissions`, needs: "customers:manage" },
+  { verb: "get", path: `/users/${unknown}/note`, needs: "customers:manage" },
+  { verb: "put", path: `/users/${unknown}/note`, needs: "customers:manage" },
+  { verb: "get", path: `/users/${unknown}/wallet`, needs: "customers:view" },
+  { verb: "post", path: `/users/${unknown}/wallet/adjustments`, needs: "wallet:manage" },
+  { verb: "post", path: `/users/${unknown}/wallet/requests/${unknown}/decision`, needs: "wallet:manage" },
+  { verb: "get", path: `/users/${unknown}/tickets`, needs: "customers:view" },
+  { verb: "post", path: `/users/${unknown}/tickets/${unknown}/messages`, needs: "support:manage" },
+  { verb: "patch", path: `/users/${unknown}/tickets/${unknown}`, needs: "support:manage" },
   { verb: "get", path: "/activity", needs: "activity:view" },
   { verb: "get", path: "/payouts", needs: "payouts:view" },
   { verb: "post", path: "/payouts", needs: "payouts:manage" },
@@ -165,7 +179,7 @@ describe("admin permission matrix", () => {
       }
     };
     walk((adminRouter as unknown as { stack: unknown[] }).stack);
-    const tested = ROUTES.map((r) => `${r.verb} ${r.path.replace(unknown, ":id")}`);
+    const tested = ROUTES.map((r) => `${r.verb} ${r.path.replaceAll(unknown, ":id")}`);
     const paramPath = (p: string) => p.replace(/:\w+/g, ":id");
     expect(registered.length).toBeGreaterThanOrEqual(ROUTES.length);
     expect(registered.map(paramPath).filter((r) => !tested.includes(r))).toEqual([]);

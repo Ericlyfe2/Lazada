@@ -34,14 +34,16 @@ describe("feed cache", () => {
     expect(shape(b)).toEqual(shape(a));
   });
 
-  it("one cached entry serves every request in US dollars, whatever currency an old tab asks for", async () => {
+  it("one cached entry serves every currency, converted from the same dollar price", async () => {
     const url = `/api/v1/products?limit=5&minPrice=${unique()}`;
     const first = await request(app).get(url).expect(200);
     const ghs = await request(app).get(url).set("X-Currency", "GHS").expect(200);
     const gbp = await request(app).get(url).set("X-Currency", "GBP").expect(200);
     const usd = await request(app).get(url).set("X-Currency", "USD").expect(200);
     expect(first.headers["x-cache"]).toBe("MISS");
-    for (const r of [ghs, gbp, usd]) {
+    expect(ghs.headers["x-cache"]).toBe("HIT");
+    expect(ghs.body.items[0].price).toMatchObject({ displayCurrency: "GHS", baseMinor: first.body.items[0].price.baseMinor });
+    for (const r of [gbp, usd]) {
       expect(r.headers["x-cache"]).toBe("HIT");
       expect(r.body.items[0].price.formatted.startsWith("$")).toBe(true);
       expect(r.body.items[0].price.displayCurrency).toBe("USD");

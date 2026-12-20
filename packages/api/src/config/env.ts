@@ -38,7 +38,7 @@ const schema = z.object({
   BASE_CURRENCY: z.string().optional().transform(() => "USD" as const),
   SUPPORTED_CURRENCIES: z
     .string()
-    .default("USD")
+    .default("USD,GHS")
     .transform((s) => s.split(",").map((x) => x.trim()))
     .pipe(z.array(z.enum(CURRENCY_CODES)).min(1)),
   // Product photo uploads (Neon Object Storage). The S3_ names are for hosts that reserve the AWS_ ones.

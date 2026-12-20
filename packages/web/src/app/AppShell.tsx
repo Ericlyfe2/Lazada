@@ -4,6 +4,7 @@ import { Icon, type IconName } from "../components/ui/Icon";
 import { PageNav, SiteFooter, ToTop } from "../components/ui/PageNav";
 import { CookieBanner } from "../components/ui/CookieBanner";
 import { useCart } from "../lib/hooks";
+import { CurrencyNote } from "../components/ui/CurrencySwitcher";
 
 const TABS: { to: string; label: string; icon: IconName }[] = [
   { to: "/", label: "Home", icon: "home" },
@@ -65,6 +66,7 @@ export function AppShell() {
       </nav>
       <main className={`flex-1 ${staff ? "md:pb-0" : "pb-14 md:pb-0"}`}>
         {pageNav ? <PageNav /> : null}
+        {staff ? null : <CurrencyNote />}
         <Outlet />
         {footer ? <SiteFooter lift={pathname.startsWith("/p/")} /> : null}
         {staff ? null : <ToTop />}

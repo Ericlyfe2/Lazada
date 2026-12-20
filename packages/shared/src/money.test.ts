@@ -71,7 +71,7 @@ describe("cart conversion", () => {
 describe("currency guard", () => {
   it("rejects unsupported codes", () => {
     expect(isCurrencyCode("USD")).toBe(true);
-    expect(DISPLAY_CURRENCIES).toEqual(["USD"]);
+    expect(DISPLAY_CURRENCIES).toEqual(["USD", "GHS"]);
     expect(BASE_CURRENCY).toBe("USD");
     expect(isCurrencyCode("EUR")).toBe(false);
     expect(isCurrencyCode(undefined)).toBe(false);

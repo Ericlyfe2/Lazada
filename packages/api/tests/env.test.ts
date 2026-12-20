@@ -17,7 +17,7 @@ describe("production settings", () => {
     const { env, envProblems } = await import("../src/config/env.js");
     expect(envProblems).toEqual([]);
     expect(env.BASE_CURRENCY).toBe("USD");
-    expect(env.SUPPORTED_CURRENCIES).toEqual(["USD"]);
+    expect(env.SUPPORTED_CURRENCIES).toEqual(["USD", "GHS"]);
     expect(env.REDIS_URL).toBeUndefined();
   });
 

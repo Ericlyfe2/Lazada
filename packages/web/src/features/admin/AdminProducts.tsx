@@ -3,6 +3,7 @@ import type { AdminCategory, AdminProduct, AdminSeller } from "@lazaada/shared";
 import { ErrorCard } from "../../components/ui/States";
 import { Pager, SelectCell, Table, TextCell, ToggleCell, inputCls, typedNumber } from "./cells";
 import { useAdminList, useAdminMutations, useCan, usePagedList } from "./hooks";
+import { CheckBadges, ProductPricingPanel } from "./ProductPricingPanel";
 
 const STATUS = ["ACTIVE", "DRAFT", "ARCHIVED"].map((s) => ({ value: s, label: s.toLowerCase() }));
 
@@ -14,6 +15,7 @@ export function AdminProducts() {
   const mayManage = useCan("products:manage");
   const { patch, create } = useAdminMutations("products");
   const [form, setForm] = useState({ title: "", price: "", categoryId: "", sellerId: "" });
+  const [pricingId, setPricingId] = useState<string | null>(null);
 
   const save = (id: string, body: Record<string, unknown>) => patch.mutateAsync({ id, body });
   const catOpts = cats.data?.items.map((c) => ({ value: c.id, label: c.name })) ?? [];
@@ -62,7 +64,7 @@ export function AdminProducts() {
       </fieldset>
       {list.data ? (
         <fieldset disabled={!mayManage} className="min-w-0">
-        <Table caption="Products" head={["Title", "Price USD", "Compare-at USD", "Stock", "Status", "Category", "Seller", "Free ship", "Coins", "Sold"]}>
+        <Table caption="Products" head={["Title", "Price USD", "Compare-at USD", "Stock", "Status", "Category", "Seller", "Free ship", "Coins", "Sold", "Checks"]}>
           {list.data.items.map((p) => (
             <tr key={p.id}>
               <td className="min-w-48"><TextCell label={`title of ${p.title}`} value={p.title} onSave={(v) => save(p.id, { title: v })} /></td>
@@ -75,6 +77,10 @@ export function AdminProducts() {
               <td className="px-2"><ToggleCell label={`free shipping for ${p.title}`} checked={p.freeShipping} onSave={(v) => save(p.id, { freeShipping: v })} /></td>
               <td className="px-2"><ToggleCell label={`coins for ${p.title}`} checked={p.coinEligible} onSave={(v) => save(p.id, { coinEligible: v })} /></td>
               <td className="t-meta px-2 text-ink-600">{p.soldCount}</td>
+              <td className="min-w-32 px-2">
+                <CheckBadges checks={p.checks} />
+                {mayManage ? <button type="button" aria-label={`Pricing for ${p.title}`} onClick={() => setPricingId(p.id)} className="mt-1 rounded-md border border-hairline px-2 py-1 text-sm">Pricing</button> : null}
+              </td>
             </tr>
           ))}
         </Table>
@@ -83,6 +89,7 @@ export function AdminProducts() {
         <div className="skeleton h-40 rounded-card" aria-hidden="true" />
       )}
       <Pager data={list.data} noun="products" onPage={list.setPage} />
+      {pricingId ? <ProductPricingPanel key={pricingId} id={pricingId} onClose={() => setPricingId(null)} /> : null}
       <p className="t-meta text-ink-400">Prices are base USD amounts. Other currencies are converted for display only.</p>
     </>
   );

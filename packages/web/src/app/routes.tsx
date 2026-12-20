@@ -44,6 +44,8 @@ export const router = createBrowserRouter([
           { path: "deliveries", ...lazyPage(() => import("../features/delivery/CourierPage"), "CourierPage") },
           { path: "wishlist", ...lazyPage(() => import("../features/orders/WishlistPage"), "WishlistPage") },
           { path: "sell", ...lazyPage(() => import("../features/seller/SellerPage"), "SellerPage") },
+          { path: "wallet", ...lazyPage(() => import("../features/account/WalletPage"), "WalletPage") },
+          { path: "support", ...lazyPage(() => import("../features/account/SupportPage"), "SupportPage") },
         ],
       },
       { path: "login", element: <GuestOnly />, children: [

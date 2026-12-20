@@ -84,7 +84,7 @@ authRouter.get("/me", rateLimit(180, 60_000), async (req, res) => {
 
 authRouter.patch("/me/preferences", rateLimit(60, 60_000), async (req, res) => {
   const { displayCurrency } = parse(preferencesSchema, req.body);
-  if (!isCurrencyCode(displayCurrency) || !DISPLAY_CURRENCIES.includes(displayCurrency)) throw new AppError(400, "CURRENCY_UNSUPPORTED", "Prices are shown in US dollars");
+  if (!isCurrencyCode(displayCurrency) || !DISPLAY_CURRENCIES.includes(displayCurrency)) throw new AppError(400, "CURRENCY_UNSUPPORTED", "Prices can be shown in US dollars or Ghana cedis");
   const user = await prisma.user.update({ where: { id: requireUser(req) }, data: { displayCurrency } });
   res.json(me(user));
 });

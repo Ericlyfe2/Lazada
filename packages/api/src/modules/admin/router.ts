@@ -1,6 +1,9 @@
 import { Router } from "express";
 import type { Prisma, SellerStatus } from "@prisma/client";
 import {
+  productImageSchema,
+  productPricingSchema,
+  uploadSchema,
   adminCategoryCreateSchema,
   adminCategoryPatchSchema,
   adminFxCreateSchema,
@@ -19,7 +22,7 @@ import {
   type AdminSellerDetail,
 } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
-import { AppError, param, parse } from "../../lib/errors.js";
+import { AppError, param, parse, requireUser } from "../../lib/errors.js";
 import { requirePermission } from "../../middleware/admin.js";
 import { recordRate } from "../currency/service.js";
 import { bumpFeedVersion } from "../../db/redis.js";
@@ -31,10 +34,13 @@ import { paymentsRouter } from "./payments.js";
 import { invoicesRouter } from "./invoices.js";
 import { sourcingRouter } from "../sourcing/router.js";
 import { userManagementRouter } from "./userManagement.js";
+import { pricingView, savePricing, setProductImage, verifyPricing } from "../catalog/pricing.js";
+import { presignPhotoUpload } from "../uploads/storage.js";
+import { membersRouter } from "./members.js";
 import { deliveryAdminRouter } from "../delivery/admin.js";
 
 export const adminRouter = Router();
-adminRouter.use(operationsRouter, paymentsRouter, invoicesRouter, sourcingRouter, userManagementRouter, deliveryAdminRouter);
+adminRouter.use(operationsRouter, paymentsRouter, invoicesRouter, sourcingRouter, userManagementRouter, membersRouter, deliveryAdminRouter);
 
 /** Maps Prisma "record not found" / FK errors to stable API errors. */
 function notFoundOn(err: unknown, code: string, message: string): never {
@@ -65,6 +71,25 @@ adminRouter.patch("/products/:id", requirePermission("products:manage"), async (
 });
 
 // ---------- categories ----------
+// Supplier costs are shown only to those who manage products.
+adminRouter.get("/products/:id/pricing", requirePermission("products:manage"), async (req, res) => {
+  res.json(await pricingView(param(req, "id")));
+});
+adminRouter.put("/products/:id/pricing", requirePermission("products:manage"), async (req, res) => {
+  res.json(await savePricing(param(req, "id"), parse(productPricingSchema, req.body)));
+});
+adminRouter.post("/products/:id/pricing/verify", requirePermission("products:manage"), async (req, res) => {
+  res.json(await verifyPricing(param(req, "id"), requireUser(req)));
+});
+adminRouter.put("/products/:id/image", requirePermission("products:manage"), async (req, res) => {
+  res.json(await setProductImage(param(req, "id"), parse(productImageSchema, req.body)));
+});
+adminRouter.post("/products/:id/uploads", requirePermission("products:manage"), async (req, res) => {
+  const product = await prisma.product.findUnique({ where: { id: param(req, "id") }, select: { sellerId: true } });
+  if (!product) throw new AppError(404, "PRODUCT_NOT_FOUND", "Product not found");
+  res.status(201).json(await presignPhotoUpload(product.sellerId, parse(uploadSchema, req.body)));
+});
+
 adminRouter.get("/categories", requirePermission("products:view"), async (_req, res) => {
   const rows = await prisma.category.findMany({ orderBy: [{ sort: "asc" }, { name: "asc" }], include: { _count: { select: { products: true } } } });
   const items: AdminCategory[] = rows.map((c) => ({ id: c.id, name: c.name, slug: c.slug, sort: c.sort, productCount: c._count.products }));

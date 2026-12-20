@@ -25,7 +25,7 @@ const CHANNELS = [
 ];
 const UTILITY: { label: string; icon: IconName; to?: string }[] = [
   { label: "My Wishlist", icon: "heart", to: "/wishlist" }, { label: "My Reviews", icon: "review" },
-  { label: "Image Search", icon: "camera" }, { label: "Chat with Support", icon: "chat", to: "/messages" },
+  { label: "Image Search", icon: "camera" }, { label: "Help & Support", icon: "chat", to: "/support" },
 ];
 
 export function AccountPage() {
@@ -84,10 +84,11 @@ export function AccountPage() {
           {[
             { t: "Coins", s: "Tap to collect", icon: "coin" as const, cls: "bg-accent-yellow/20" },
             { t: "Vouchers", s: "Check vouchers", icon: "ticket" as const, cls: "bg-pink-soft" },
-            { t: "Wallet", s: "Pay with ease", icon: "wallet" as const, cls: "bg-surface-alt" },
-          ].map((x) => (
-            <div key={x.t} className={`rounded-card p-2 ${x.cls}`}><Icon name={x.icon} size={20} /><p className="t-body font-semibold">{x.t}</p><p className="t-meta text-ink-600">{x.s}</p></div>
-          ))}
+            { t: "Wallet", s: "View balance", icon: "wallet" as const, cls: "bg-surface-alt", to: "/wallet" },
+          ].map((x) => {
+            const body = <><Icon name={x.icon} size={20} /><p className="t-body font-semibold">{x.t}</p><p className="t-meta text-ink-600">{x.s}</p></>;
+            return "to" in x && x.to ? <Link key={x.t} to={x.to} className={`rounded-card p-2 ${x.cls}`}>{body}</Link> : <div key={x.t} className={`rounded-card p-2 ${x.cls}`}>{body}</div>;
+          })}
         </div>
       </Section>
 

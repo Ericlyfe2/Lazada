@@ -8,7 +8,7 @@ export interface DraftItem {
   description: string;
   categorySlug: string;
   priceMinor: bigint;
-  /** Key in DEMO_PHOTOS. Null when no free photo of this exact model exists: "No photo yet" is shown instead. */
+  /** Key in DEMO_PHOTOS. Null when there is no picture at all: "No photo yet" is shown instead. */
   photo: string | null;
   brand?: string;
   model?: string;

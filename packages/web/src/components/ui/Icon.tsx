@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 export type IconName =
   | "home" | "mall" | "chat" | "cart" | "user" | "search" | "camera" | "heart" | "star" | "coin" | "ticket"
   | "wallet" | "box" | "truck" | "review" | "return" | "gear" | "chevron" | "plus" | "minus" | "check" | "close"
-  | "menu" | "pay" | "gift" | "back" | "next" | "up" | "store" | "grid" | "chart" | "activity" | "users" | "tag" | "layers" | "globe" | "link" | "list" | "refresh";
+  | "menu" | "pay" | "gift" | "back" | "next" | "up" | "store" | "grid" | "chart" | "activity" | "users" | "tag" | "layers" | "globe" | "link" | "list" | "refresh" | "ban" | "pencil";
 
 const P: Record<IconName, ReactElement> = {
   home: <path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10" />,
@@ -23,6 +23,8 @@ const P: Record<IconName, ReactElement> = {
   review: <path d="M4 4h16v13H8l-4 4V4zM8 9h8M8 12h5" />,
   return: <path d="M4 10h11a5 5 0 010 10H8M4 10l4-4M4 10l4 4" />,
   gear: <path d="M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1.3l2-1.6-2-3.4-2.4 1a7 7 0 00-2.2-1.3L14 3h-4l-.4 2.5a7 7 0 00-2.2 1.3l-2.4-1-2 3.4 2 1.6A7 7 0 005 12c0 .4 0 .9.1 1.3l-2 1.6 2 3.4 2.4-1a7 7 0 002.2 1.3L10 21h4l.4-2.5a7 7 0 002.2-1.3l2.4 1 2-3.4-2-1.6c.1-.4.1-.9.1-1.2z" />,
+  ban: <path d="M12 21a9 9 0 100-18 9 9 0 000 18zM5.6 5.6l12.8 12.8" />,
+  pencil: <path d="M4 20l1-4L16 5l3 3L8 19l-4 1zM14 7l3 3" />,
   chevron: <path d="M9 5l7 7-7 7" />,
   plus: <path d="M12 5v14M5 12h14" />,
   minus: <path d="M5 12h14" />,

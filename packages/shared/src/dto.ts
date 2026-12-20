@@ -1,3 +1,5 @@
+import type { ProductCheck } from "./pricing.js";
+import type { WalletSummary } from "./members.js";
 import type { Money } from "./money.js";
 import type { CurrencyCode } from "./currency.js";
 import type { AdminRole } from "./permissions.js";
@@ -238,6 +240,8 @@ export interface AdminProduct {
   sellerId: string;
   /** Total across variants. */
   stock: number;
+  /** Cost and picture checks for a tracked product; null when nothing is tracked for it. */
+  checks: ProductCheck[] | null;
 }
 export interface AdminCategory { id: string; name: string; slug: string; sort: number; productCount: number }
 export interface AdminSeller { id: string; name: string; slug: string; city: string; isMall: boolean; rating: number; productCount: number; status: SellerStatus; ownerEmail: string | null; statusReason: string | null; contactName: string | null; phone: string | null; description: string | null; category: string | null; address: string | null; returnPolicy: string | null; createdAt: string }
@@ -373,6 +377,8 @@ export type UserAccountStatus = "ACTIVE" | "SUSPENDED" | "DISABLED";
 
 export interface AdminUser {
   id: string;
+  /** The chosen username, else the email's local part, else the phone number. */
+  username: string;
   email: string;
   firstName: string | null;
   lastName: string | null;
@@ -389,6 +395,12 @@ export interface AdminUser {
 }
 
 export interface AdminUserDetail extends AdminUser {
+  walletCode: string;
+  canDeposit: boolean;
+  canWithdraw: boolean;
+  wallet: WalletSummary;
+  /** Deposit and withdrawal requests waiting for a decision. */
+  pendingRequests: number;
   locale: string;
   displayCurrency: string;
   statusReason: string | null;

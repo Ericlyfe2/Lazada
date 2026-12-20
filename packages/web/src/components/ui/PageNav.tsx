@@ -6,6 +6,7 @@ import { useBack } from "../../lib/useBack";
 import { api } from "../../lib/api";
 import { BRAND, CONTACT, SOCIALS, TAGLINE } from "../../lib/contact";
 import { Icon, type IconName } from "./Icon";
+import { CurrencySwitcher } from "./CurrencySwitcher";
 
 type Crumb = { label: string; to?: string };
 /** Where a page sits, and where "Back" goes when there is no history to go back through. */
@@ -35,6 +36,8 @@ export function placeOf(pathname: string): Place {
     case "/orders": return page("My orders", "/account", ACCOUNT);
     case "/wishlist": return page("Wishlist", "/account", ACCOUNT);
     case "/sell": return page("Sell", "/account", ACCOUNT);
+    case "/wallet": return page("Wallet", "/account", ACCOUNT);
+    case "/support": return page("Support", "/account", ACCOUNT);
     case "/deliveries": return page("My deliveries", "/account", ACCOUNT);
     case "/pay/return": return page("Payment", "/orders", ORDERS);
     case "/login": return page("Sign in");
@@ -89,6 +92,7 @@ export function PageNav() {
           ))}
         </ol>
       </nav>
+      <CurrencySwitcher />
       <ul className="flex shrink-0 items-center gap-1">
         {SHORTCUTS.map((s) => (
           // Search stays visible on phones; Orders and Wishlist appear on wider screens.

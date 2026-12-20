@@ -243,8 +243,10 @@ describe("password reset by email link", () => {
     configureEmail();
     const noEmail = await asAdmin("post", `/users/${ids.noEmail}/password-reset`).send({}).expect(409);
     expect(noEmail.body.error.code).toBe("NO_EMAIL");
-    const provider = await asAdmin("post", `/users/${ids.provider}/password-reset`).send({}).expect(409);
-    expect(provider.body.error.code).toBe("PROVIDER_MANAGED_PASSWORD");
+    // a provider-held password is reset by asking the provider to email its own code
+    const provider = await asAdmin("post", `/users/${ids.provider}/password-reset`).send({}).expect(200);
+    expect(provider.body.deliveryStatus).toBe("PROVIDER_EMAIL_SENT");
+    expect(await prisma.passwordResetToken.count({ where: { userId: ids.provider } })).toBe(0);
     await asAdmin("post", `/users/does-not-exist/password-reset`).send({}).expect(404);
   });
 

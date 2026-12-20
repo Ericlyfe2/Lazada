@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../db/prisma.js";
 import { requireUser } from "../lib/errors.js";
 import { findAdminProduct } from "../modules/catalog/products.js";
+import { imageSnapshot, pricingSnapshot } from "../modules/catalog/pricing.js";
 import { platformBps } from "../modules/payouts/service.js";
 
 /** The record a path is about: "/sellers/<id>", "/commission/sellers/<id>", "/orders/<id>/payment". */
@@ -25,13 +26,17 @@ async function current(req: Request): Promise<Record<string, unknown> | null> {
     if (commission) return { percent: s.commissionBps === null ? null : s.commissionBps / 100 };
     return { ...s, rating: Number(s.rating.toString()), reason: s.statusReason };
   }
-  if (type === "products") return { ...(await findAdminProduct(id)) };
+  if (type === "products") {
+    if (req.path.endsWith("/pricing")) return pricingSnapshot(id);
+    if (req.path.endsWith("/image")) return imageSnapshot(id);
+    return { ...(await findAdminProduct(id)) };
+  }
   if (type === "categories") return prisma.category.findUnique({ where });
   if (type === "shipments") return prisma.shipment.findUnique({ where, select: { status: true } });
   if (type === "orders") return prisma.payment.findUnique({ where: { orderId: id }, select: { status: true, reference: true } });
   if (type === "users") {
-    const u = await prisma.user.findUnique({ where, select: { isAdmin: true, adminRole: true } });
-    return u ? { isAdmin: u.isAdmin, role: u.adminRole } : null;
+    const u = await prisma.user.findUnique({ where, select: { isAdmin: true, adminRole: true, status: true, firstName: true, lastName: true, phone: true, username: true, canDeposit: true, canWithdraw: true } });
+    return u ? { ...u, role: u.adminRole } : null;
   }
   return null;
 }
@@ -67,7 +72,8 @@ export const auditAdmin: RequestHandler = async (req, res, next) => {
       action: `${req.method} ${req.path}`,
       entityType: type,
       entityId,
-      ...(req.body ? { changes: redactSecrets(req.body) as Prisma.InputJsonValue } : {}),
+      // an internal note is for those who may read notes, not for everyone who may read the activity log
+      ...(req.body ? { changes: (/\/note$/.test(req.path) ? { note: "[internal note updated]" } : redactSecrets(req.body)) as Prisma.InputJsonValue } : {}),
       ...(before ? { before } : {}),
     },
   });

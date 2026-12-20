@@ -6,6 +6,7 @@ import { api } from "../../lib/api";
 import { takeEarly } from "../../lib/early";
 import { useAuth } from "../../providers/AuthProvider";
 import { useCurrency } from "../../providers/CurrencyProvider";
+import { CurrencySwitcher } from "../../components/ui/CurrencySwitcher";
 import { HeroFx } from "../../components/ui/HeroFx";
 import { FlashSale } from "../../components/ui/FlashSale";
 import { HorizontalRail, RailItem } from "../../components/ui/HorizontalRail";
@@ -63,6 +64,7 @@ export function HomePage() {
             <button type="button" aria-label="Search by image" onClick={() => imageInputRef.current?.click()} className="px-2 text-ink-600"><Icon name="camera" size={20} /></button>
             <button type="submit" className="rounded-pill bg-pink px-4 py-1.5 t-body font-semibold text-white">Search</button>
           </div>
+          <CurrencySwitcher />
         </form>
         {!scrolled ? (
           <div className="no-scrollbar min-h-[34px] flex gap-2 overflow-x-auto px-3 pb-2 lg:justify-center" aria-label="Trending searches">

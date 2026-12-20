@@ -48,13 +48,15 @@ afterAll(async () => {
 });
 
 describe("US dollars everywhere", () => {
-  it("states the base currency and shows only dollars", async () => {
+  it("stores dollars, and shows cedis only as a conversion of them", async () => {
     expect(BASE_CURRENCY).toBe("USD");
     const list = await request(app).get("/api/v1/currencies").expect(200);
     expect(list.body.base).toBe("USD");
-    expect(list.body.currencies.map((c: { code: string }) => c.code)).toEqual(["USD"]);
+    expect(list.body.currencies.map((c: { code: string }) => c.code)).toEqual(["USD", "GHS"]);
     const cardText = (await request(app).get(`/api/v1/products/us-edition-${stamp}`).set("X-Currency", "GHS").expect(200)).body;
-    expect(cardText.price).toMatchObject({ baseCurrency: "USD", displayCurrency: "USD", baseMinor: 1999, formatted: "$19.99" });
+    expect(cardText.price).toMatchObject({ baseCurrency: "USD", displayCurrency: "GHS", baseMinor: 1999 });
+    const dollars = (await request(app).get(`/api/v1/products/us-edition-${stamp}`).expect(200)).body;
+    expect(dollars.price).toMatchObject({ displayCurrency: "USD", baseMinor: 1999, formatted: "$19.99" });
   });
 
   it("charges flat US shipping and totals in dollars", async () => {

@@ -41,10 +41,19 @@ test("guest adds to cart, registers, and checks out in US dollars with a US addr
   await page.getByLabel("City").fill("Austin");
   await page.getByLabel("State").selectOption("TX");
   await page.getByLabel("ZIP code").fill("78701");
-  // there is no currency to switch: everything is in US dollars, and the guest cart merged into the new account
-  await expect(page.getByRole("group", { name: "Currency" })).toHaveCount(0);
+  // prices open in US dollars, and the guest cart merged into the new account
+  const switcher = page.getByRole("group", { name: "Currency" });
+  await expect(switcher.getByRole("button", { name: "USD" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("settlement-line")).toContainText("You will be charged in US dollars.");
   await expect(page.getByTestId("checkout-total")).toContainText("$");
+  const dollars = (await page.getByTestId("checkout-total").textContent())!;
+  // looking at it in cedis keeps what was typed, says what will be charged, and switching back gives the same total
+  await switcher.getByRole("button", { name: "GHS" }).click();
+  await expect(page.getByTestId("checkout-total")).toContainText("GH");
+  await expect(page.getByTestId("settlement-line")).toContainText(`Charged as ${dollars}`);
+  await expect(page.getByLabel("Street address")).toHaveValue("1 Congress Ave");
+  await switcher.getByRole("button", { name: "USD" }).click();
+  await expect(page.getByTestId("checkout-total")).toHaveText(dollars);
   // a bad ZIP code keeps the step from continuing
   await page.getByLabel("ZIP code").fill("1234");
   await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();

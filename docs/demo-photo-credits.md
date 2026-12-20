@@ -216,3 +216,6 @@ products show the credit in their specifications; keep it there for as long as t
 | ps4-pro | File:Sony-PlayStation4-Pro-Console-FL.jpg | Evan-Amos | Public domain | [source](https://commons.wikimedia.org/wiki/File:Sony-PlayStation4-Pro-Console-FL.jpg) |
 | ps5-pro | File:PlayStation 5 Pro no disc drive.jpg | BeatEmUps | CC BY 3.0 | [source](https://commons.wikimedia.org/wiki/File:PlayStation_5_Pro_no_disc_drive.jpg) |
 | rog-strix-g16 | File:ROG Strix G16 2026-08-08 ASUS 03.jpg | P1898 | CC BY 4.0 | [source](https://commons.wikimedia.org/wiki/File:ROG_Strix_G16_2026-08-08_ASUS_03.jpg) |
+| ps5-slim | File:Playstation 5 modèle slim (édition standard avec lecteur de disque amovible.png | Back to our history | CC0 | [source](https://commons.wikimedia.org/wiki/File:Playstation_5_mod%C3%A8le_slim_(%C3%A9dition_standard_avec_lecteur_de_disque_amovible.png) |
+
+The items ending in `-illustration` are drawings made for this project, not photographs, and say so on the picture.

@@ -137,6 +137,7 @@ export const adminUserProfilePatchSchema = z
     lastName: z.string().trim().max(60).optional(),
     phone: z.string().trim().max(30).optional().or(z.literal("")),
     locale: z.string().trim().min(2).max(20).optional(),
+    username: z.string().trim().toLowerCase().regex(/^[a-z0-9_.]{3,30}$/, "3 to 30 letters, numbers, dots or underscores").optional().or(z.literal("")),
   })
   .refine((v) => Object.keys(v).length > 0, { message: "Send at least one field to update" });
 
@@ -170,4 +171,42 @@ export const adminListQuerySchema = z.object({
   q: z.string().trim().max(100).default(""),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   take: z.coerce.number().int().min(1).max(200).optional(),
+});
+
+/** Cost and market information for one product. Money is decimal text; a percentage is "20" or "22.5". */
+const cost = decimal.default("0");
+const link = z.string().trim().url("Enter a full web address").max(500).refine((v) => /^https?:\/\//i.test(v), "Use an http or https address").or(z.literal(""));
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2026-11-01").nullable();
+export const productPricingSchema = z
+  .object({
+    competitorPrice: positive.nullable().default(null),
+    competitorName: z.string().trim().max(160).default(""),
+    competitorUrl: link.default(""),
+    /** The date the competitor's page states. */
+    competitorPageDate: isoDay.default(null),
+    /** The day somebody actually looked at that page. */
+    competitorCheckedAt: isoDay.default(null),
+    supplierName: z.string().trim().max(160).default(""),
+    supplierUrl: link.default(""),
+    supplierCurrency: z.enum(["USD", "GHS", "GBP", "EUR", "CNY"]).default("USD"),
+    supplierCost: positive.nullable().default(null),
+    shipping: cost,
+    duties: cost,
+    taxes: cost,
+    localDelivery: cost,
+    other: cost,
+    method: z.enum(["MARGIN", "MARKUP", "PROFIT"]).nullable().default(null),
+    /** A percentage for MARGIN and MARKUP, US dollars for PROFIT. */
+    value: z.string().trim().regex(/^\d{1,7}(\.\d{1,2})?$/, "Enter a number like 20").nullable().default(null),
+    reviewNote: z.string().trim().max(500).default(""),
+  })
+  .refine((v) => v.method !== "MARGIN" || v.value === null || Number(v.value) < 100, { message: "A profit margin must be below 100%", path: ["value"] });
+export type ProductPricingInput = z.input<typeof productPricingSchema>;
+
+export const productImageSchema = z.object({
+  url: z.string().trim().url("Upload a photo or paste its address").max(500).refine((v) => /^https?:\/\//i.test(v), "Use an http or https address"),
+  source: z.string().trim().min(3, "Say where the photo came from").max(300),
+  attribution: z.string().trim().max(300).default(""),
+  /** EXACT: a photo of this exact model. GENERIC: an illustration or a photo of a similar piece, and shown as such. */
+  status: z.enum(["EXACT", "GENERIC"]),
 });

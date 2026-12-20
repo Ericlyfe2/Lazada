@@ -42,6 +42,8 @@ export const ADMIN_PERMISSIONS = [
   "payouts:manage",
   "customers:view",
   "customers:manage",
+  "wallet:manage",
+  "support:manage",
   "settings:manage",
   "admins:manage",
   "activity:view",
@@ -69,7 +71,7 @@ export const ROLE_PERMISSIONS: Record<AdminRole, readonly AdminPermission[]> = {
     "shops:view",
     "activity:view",
   ],
-  SUPPORT_AGENT: ["overview:view", "orders:view", "shops:view", "products:view", "customers:view"],
+  SUPPORT_AGENT: ["overview:view", "orders:view", "shops:view", "products:view", "customers:view", "support:manage"],
   MARKETING_MANAGER: ["overview:view", "products:view", "products:manage"],
 };
 

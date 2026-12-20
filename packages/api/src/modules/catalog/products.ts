@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { Prisma } from "@prisma/client";
-import { EXPONENT, decimalToMinor, minorToDecimalString, type AdminProduct } from "@lazaada/shared";
+import { EXPONENT, decimalToMinor, minorToDecimalString, productChecks, type AdminProduct } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { bumpFeedVersion } from "../../db/redis.js";
 import { NO_PHOTO_URL } from "../../db/demoPhotos.js";
@@ -11,7 +11,10 @@ export const suffix = () => randomBytes(2).toString("hex");
 export const dec = (minor: bigint) => minorToDecimalString(minor, EXPONENT.USD);
 const toMinor = (s: string) => decimalToMinor(s, "USD");
 
-const withStock = { variants: { select: { id: true, stock: true } } } as const;
+const withStock = {
+  variants: { select: { id: true, stock: true } },
+  pricing: { select: { costVerifiedAt: true, imageStatus: true, reviewNote: true } },
+} as const;
 
 export async function findAdminProduct(id: string): Promise<AdminProduct | null> {
   const p = await prisma.product.findUnique({ where: { id }, include: withStock });
@@ -32,6 +35,7 @@ function toAdminProduct(p: Prisma.ProductGetPayload<{ include: typeof withStock 
     categoryId: p.categoryId,
     sellerId: p.sellerId,
     stock: p.variants.reduce((n, v) => n + v.stock, 0),
+    checks: p.pricing ? productChecks({ costVerified: Boolean(p.pricing.costVerifiedAt), imageExact: p.pricing.imageStatus === "EXACT", reviewNote: p.pricing.reviewNote }) : null,
   };
 }
 
@@ -97,6 +101,10 @@ type ProductPatch = Partial<Omit<NewProduct, "imageUrl">> & { status?: "DRAFT" |
 export async function updateProduct(id: string, b: { [K in keyof ProductPatch]: ProductPatch[K] | undefined }, ownerSellerId?: string): Promise<AdminProduct> {
   const current = await prisma.product.findFirst({ where: { id, ...(ownerSellerId ? { sellerId: ownerSellerId } : {}) }, include: withStock });
   if (!current) throw new AppError(404, "PRODUCT_NOT_FOUND", "Product not found");
+  // A product whose cost is tracked goes on sale only once that cost has been confirmed.
+  if (b.status === "ACTIVE" && current.status !== "ACTIVE" && current.pricing && !current.pricing.costVerifiedAt) {
+    throw new AppError(409, "PRICE_NOT_VERIFIED", "Confirm the supplier cost and price before putting this product on sale.");
+  }
   const data: Prisma.ProductUncheckedUpdateInput = {};
   if (b.title !== undefined) data.title = b.title;
   if (b.price !== undefined) data.priceMinor = toMinor(b.price);

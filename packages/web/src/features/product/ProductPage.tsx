@@ -91,7 +91,7 @@ export function ProductPage() {
           aria-label="Product images"
         >
           {p.images.map((u, i) => (
-            <img key={u} id={`photo-${i}`} src={u} alt={i === 0 ? p.title : ""} onError={noPhoto} className="aspect-square w-full shrink-0 snap-center object-cover" />
+            <img key={u} id={`photo-${i}`} src={u} alt={i === 0 ? p.title : `${p.title}, photo ${i + 1}`} onError={noPhoto} className="aspect-square w-full shrink-0 snap-center object-cover" />
           ))}
         </div>
         <div className="absolute bottom-2 left-0 right-0 flex justify-center gap-1" aria-hidden="true">

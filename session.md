@@ -1781,3 +1781,19 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - Code: `db/drafts.ts` (shared), `db/electronics.ts`, `scripts/addDrafts.ts` (replaces `addJewellery.ts`). `.env` points at the LOCAL database; the live one is in `.env.local`.
 - Checked: API 680, types, API lint on a scratch DB (dropped). Live: 36 drafts, 40 pictures load, none visible to shoppers. Browser tests not run (no web code changed).
 - Undo: archive the `JWL-*` and `ELC-*` products.
+
+### 2026-12-20 — The 36 new items put on sale
+- Owner asked: stock 10 and active for all. Done in the LIVE database for the 36 `JWL-*` and `ELC-*` products only (all were untouched drafts); all 36 product pages open on the public site.
+- Prices are still the other-shop / suggested prices, not supplier cost plus margin. 7 items show "No photo yet". Undo: set them back to draft in Admin > Products.
+- A pasted "master directive" (cost/margin pricing, GHS, photos, admin member panel with wallets) was NOT started: waiting for the owner to confirm, as its member data looks like another site (ZTX wallet ID) and it asks for cedis.
+
+
+### 2026-12-20 — Two briefs: verified pricing, pictures, member panel, cedi display (built locally; NOT committed or deployed)
+- Asked (owner confirmed "this is for lazada"): the pasted member-panel and catalogue briefs.
+- Pricing: `product_pricing` (competitor reference apart from supplier cost, costs, margin/markup/fixed profit, confirm step). A tracked product cannot be put on sale until its cost is confirmed. Admin > Products > Pricing. Math in `shared/pricing.ts`.
+- Pictures: PS5 Slim real CC0 photo; 6 labelled illustrations (no free photo of those models). Files in `Documents/lazada-product-photos/`. `scripts/recordResearch.ts` records competitor prices and picture status for the 36 items.
+- Currency: GHS switch beside USD (default USD). Stored and charged in dollars.
+- Members: panel with wallet ledger (GH₵, record only, moves no money, cannot pay at checkout), deposit/withdrawal requests with server-enforced permissions, internal note, support tickets, audit, usernames, wallet IDs `LZD-WAL-*`. Member pages `/wallet`, `/support`. New permissions `wallet:manage` (super admin), `support:manage`.
+- Migration `20270301000000_pricing_and_members` (additive). Fixed: admin side panels sat under the phone bottom bar.
+- Checked on scratch DBs: API 707, shared 60, web 13, lint, types, build, upgrade of a DB with accounts. Browser suite: 83 tests, all passing (one outdated "no currency switcher" assertion updated and rerun); API 708 with the added cedi-checkout test. Scratch DBs dropped. Live site and live data untouched by this work.
+- To go live (needs owner approval): commit and push; upload the 7 pictures; run `recordResearch.ts --remote` (with `--unpublish-unverified` if the unverified items should come off sale); add a current GHS rate in Admin > FX rates; make sure Vercel `SUPPORTED_CURRENCIES` includes GHS if it is set.

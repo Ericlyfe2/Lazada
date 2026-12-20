@@ -59,16 +59,20 @@ test("an admin suspends, revokes, resets, deletes and restores a customer", asyn
   await openCustomer(page);
   const dialog = page.getByRole("dialog", { name: "User details" });
   // the edit form is filled from the loaded account, and the stand-in email is never shown
+  await dialog.getByRole("button", { name: "Edit profile" }).click();
   await expect(dialog.getByLabel("First name")).toHaveValue("Esi");
+  await dialog.getByRole("form", { name: "Edit profile" }).getByRole("button", { name: "Cancel" }).click();
   await expect(dialog.getByText("phone.lazaada.invalid")).toHaveCount(0);
   expect(await meStatus()).toBe(200);
 
   // suspend: the customer's session stops working at once
-  await dialog.getByLabel("Reason (optional)").first().fill("e2e check");
-  await dialog.getByRole("button", { name: "SUSPENDED" }).click();
+  await dialog.getByRole("button", { name: "Suspend", exact: true }).click();
+  await page.getByRole("dialog", { name: /^Suspend / }).getByLabel("Reason (optional)").fill("e2e check");
+  await page.getByRole("button", { name: "Suspend member" }).click();
   await expect(page.getByRole("status")).toContainText("User marked suspended.");
   expect(await meStatus()).toBe(401);
-  await dialog.getByRole("button", { name: "ACTIVE" }).click();
+  await dialog.getByRole("button", { name: "Reactivate", exact: true }).click();
+  await page.getByRole("button", { name: "Reactivate member" }).click();
   await expect(page.getByRole("status")).toContainText("User marked active.");
 
   // sign in again, then revoke sessions
@@ -81,17 +85,20 @@ test("an admin suspends, revokes, resets, deletes and restores a customer", asyn
   expect(await meStatus()).toBe(401);
 
   // a phone-only account has no email, so a reset link is refused with a clear message
-  await dialog.getByRole("button", { name: "Send reset link" }).click();
+  await dialog.getByRole("button", { name: "Reset password" }).click();
+  await page.getByRole("button", { name: "Send reset" }).click();
   await expect(page.getByRole("alert")).toContainText("no verified email");
 
-  // the recent actions list shows what was done
+  // the audit tab shows what was done
+  await dialog.getByRole("tab", { name: "Audit" }).click();
   await expect(dialog.getByText("PATCH /users/" + customerId + "/status").first()).toBeVisible();
+  await dialog.getByRole("tab", { name: "Profile" }).click();
 
   // soft delete, then it is hidden from the active list and shown under Deleted
-  page.on("dialog", (d) => void (d.type() === "prompt" ? d.accept("e2e cleanup") : d.accept()));
   await dialog.getByRole("button", { name: "Delete (soft)" }).click();
+  await page.getByRole("button", { name: "Delete member" }).click();
   await expect(page.getByRole("status")).toContainText("User deleted");
-  await dialog.getByRole("button", { name: "Close" }).click();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByRole("row", { name: key })).toHaveCount(0);
   await page.getByRole("button", { name: "Deleted" }).click();
   await page.getByRole("row", { name: key }).getByRole("button", { name: "View" }).click();
@@ -127,9 +134,11 @@ test("a support agent can look at accounts but every change control is off", asy
   await expect(page.getByRole("heading", { name: "User Management & Security" })).toBeVisible();
   await openCustomer(page);
   const dialog = page.getByRole("dialog", { name: "User details" });
-  for (const name of ["Save profile", "Save role", "SUSPENDED", "Send reset link", "Revoke sessions", "Delete (soft)"]) {
-    await expect(dialog.getByRole("button", { name })).toBeDisabled();
+  for (const name of ["Adjust wallet", "Suspend", "Edit profile", "Save role", "Reset password", "Revoke sessions", "Delete (soft)"]) {
+    await expect(dialog.getByRole("button", { name, exact: true })).toBeDisabled();
   }
+  await expect(dialog.getByRole("checkbox", { name: "Can make deposits" })).toBeDisabled();
+  await expect(dialog.getByText("Internal note (members never see this)")).toHaveCount(0);
 });
 
 // The emailed link is only ever shown to the customer, so the test plants a token (stored hashed, as the API does)

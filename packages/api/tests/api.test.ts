@@ -39,8 +39,8 @@ describe("currency on /products", () => {
       expect(item.price.rate).toBe("1.0");
     }
   });
-  it("an old browser tab still asking for cedis or pounds is answered in dollars, never an error", async () => {
-    for (const cur of ["GHS", "GBP", "usd"]) {
+  it("a request for pounds, which are no longer shown, is answered in dollars, never an error", async () => {
+    for (const cur of ["GBP", "gbp", "usd"]) {
       const res = await request(app).get("/api/v1/products?limit=3").set("X-Currency", cur).expect(200);
       expect(res.headers["x-currency-applied"]).toBe("USD");
       expect(res.body.items[0].price.formatted.startsWith("$")).toBe(true);
@@ -48,13 +48,12 @@ describe("currency on /products", () => {
     const viaQuery = await request(app).get("/api/v1/products?limit=3&currency=GBP").expect(200);
     expect(viaQuery.headers["x-currency-applied"]).toBe("USD");
   });
-  it("offers US dollars and nothing else", async () => {
+  it("offers US dollars and Ghana cedis, over a dollar base", async () => {
     const list = await request(app).get("/api/v1/currencies").expect(200);
     expect(list.body.base).toBe("USD");
-    expect(list.body.currencies.map((c: { code: string }) => c.code)).toEqual(["USD"]);
+    expect(list.body.currencies.map((c: { code: string }) => c.code)).toEqual(["USD", "GHS"]);
     const fx = await request(app).get("/api/v1/fx/rates").expect(200);
-    expect(Object.keys(fx.body.rates)).toEqual(["USD"]);
-    expect(fx.body.stale).toBe(false);
+    expect(Object.keys(fx.body.rates)).toEqual(["USD", "GHS"]);
   });
   it("a shopper cannot pick another display currency", async () => {
     const t = await signUp(`pref-${Date.now()}@lazaada.test`);

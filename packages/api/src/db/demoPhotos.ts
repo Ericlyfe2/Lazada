@@ -92,6 +92,14 @@ export const DEMO_PHOTOS: Readonly<Record<string, readonly string[]>> = {
   "ps4-pro": ["a734a26e"],
   "ps5-pro": ["e8c74046"],
   "rog-strix-g16": ["c61559e0"],
+  // the PS5 Slim photo, and labelled illustrations for models with no free photo
+  "ps5-digital-illustration": ["42f2ae75"],
+  "alienware-16-aurora-illustration": ["e71a8919"],
+  "hp-omen-15-illustration": ["4abd6ea7"],
+  "msi-katana-15-illustration": ["55db8b39"],
+  "razer-blade-16-5080-illustration": ["23d94be4"],
+  "razer-blade-16-5070ti-illustration": ["90cd1fdb"],
+  "ps5-slim": ["0e1b1b5f"],
   // jewellery (db/jewellery.ts)
   "pink-stone-halo-ring": ["e6255db0"],
   "blue-stone-cocktail-ring": ["626cb7c4"],
