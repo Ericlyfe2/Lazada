@@ -1797,3 +1797,10 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - Migration `20270301000000_pricing_and_members` (additive). Fixed: admin side panels sat under the phone bottom bar.
 - Checked on scratch DBs: API 707, shared 60, web 13, lint, types, build, upgrade of a DB with accounts. Browser suite: 83 tests, all passing (one outdated "no currency switcher" assertion updated and rerun); API 708 with the added cedi-checkout test. Scratch DBs dropped. Live site and live data untouched by this work.
 - To go live (needs owner approval): commit and push; upload the 7 pictures; run `recordResearch.ts --remote` (with `--unpublish-unverified` if the unverified items should come off sale); add a current GHS rate in Admin > FX rates; make sure Vercel `SUPPORTED_CURRENCIES` includes GHS if it is set.
+
+### 2026-12-20 — Released (owner: "go live and keep the 36 items on sale")
+- Uploaded the 7 pictures (and card copies), pushed `ac94faf`; CI (incl. browser tests) and Vercel passed, migration applied by the deploy.
+- LIVE data: `recordResearch.ts --remote` recorded 36 items and placed 7 pictures, took none off sale. Appended USD->GHS 12.041229 (open.er-api.com).
+- Checked read-only on the live site: 36/36 product pages open, 40 pictures load, cedi prices show, no cost or competitor data public, wallet/support/admin refuse signed-out callers.
+- Open: supplier costs for all 36; exact photos for 6; the cedi rate goes stale after 36h unless `FX_PROVIDER_URL` and `CRON_SECRET` are set; admin screens not clicked through on live (no sign-in).
+- Owner then asked to commit and push this note.
