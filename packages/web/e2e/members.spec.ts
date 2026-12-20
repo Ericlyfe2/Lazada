@@ -54,7 +54,8 @@ async function openMember(page: Page) {
   await page.getByLabel("Search users").fill(key);
   await page.getByRole("row", { name: key }).getByRole("button", { name: "View" }).click();
   const panel = page.getByRole("dialog", { name: "User details" });
-  await expect(panel.getByTestId("card-balance")).toContainText("GH₵");
+  await expect(panel.getByTestId("member-name")).toHaveText(key);
+  await expect(panel.getByRole("tab", { name: "Profile" })).toHaveAttribute("aria-selected", "true");
   return panel;
 }
 
@@ -88,12 +89,13 @@ test("staff run a member's account and the member sees their side of it", async 
   await signIn(page, adminEmail, "/admin/users");
   await expect(page.getByRole("heading", { name: "User Management & Security" })).toBeVisible();
   const panel = await openMember(page);
-  await expect(panel.getByTestId("card-balance")).toContainText("GH₵ 0.00");
-  await expect(panel.getByTestId("card-promo")).toContainText("Not withdrawable");
   await expect(panel).toContainText(/LZD-WAL-\d+/);
   await expect(panel.getByText("Cannot be viewed. Use Reset Password.")).toBeVisible();
   await noSidewaysScroll(page);
   if (shots) await page.screenshot({ path: `${shots}/member-phone.png` });
+  await panel.getByRole("tab", { name: "Money" }).click();
+  await expect(panel.getByTestId("card-balance")).toContainText("GH₵ 0.00");
+  await expect(panel.getByTestId("card-promo")).toContainText("Not withdrawable");
 
   // credit the wallet, with a review step
   await panel.getByRole("button", { name: "Adjust wallet" }).click();

@@ -80,11 +80,14 @@ test("an admin suspends, revokes, resets, deletes and restores a customer", asyn
   expect(login.status).toBe(200);
   customerCookie = login.headers.getSetCookie().find((c) => c.startsWith("lz_session="))?.split(";")[0] ?? "";
   expect(await meStatus()).toBe(200);
+  // staff and security controls sit under Audit; passwords themselves are never shown
+  await dialog.getByRole("tab", { name: "Audit" }).click();
   await dialog.getByRole("button", { name: "Revoke sessions" }).click();
   await expect(page.getByRole("status")).toContainText("Sessions revoked for this user.");
   expect(await meStatus()).toBe(401);
 
   // a phone-only account has no email, so a reset link is refused with a clear message
+  await dialog.getByRole("tab", { name: "Profile" }).click();
   await dialog.getByRole("button", { name: "Reset password" }).click();
   await page.getByRole("button", { name: "Send reset" }).click();
   await expect(page.getByRole("alert")).toContainText("no verified email");
@@ -92,7 +95,6 @@ test("an admin suspends, revokes, resets, deletes and restores a customer", asyn
   // the audit tab shows what was done
   await dialog.getByRole("tab", { name: "Audit" }).click();
   await expect(dialog.getByText("PATCH /users/" + customerId + "/status").first()).toBeVisible();
-  await dialog.getByRole("tab", { name: "Profile" }).click();
 
   // soft delete, then it is hidden from the active list and shown under Deleted
   await dialog.getByRole("button", { name: "Delete (soft)" }).click();
@@ -102,7 +104,9 @@ test("an admin suspends, revokes, resets, deletes and restores a customer", asyn
   await expect(page.getByRole("row", { name: key })).toHaveCount(0);
   await page.getByRole("button", { name: "Deleted" }).click();
   await page.getByRole("row", { name: key }).getByRole("button", { name: "View" }).click();
-  await page.getByRole("dialog", { name: "User details" }).getByRole("button", { name: "Restore" }).click();
+  const deleted = page.getByRole("dialog", { name: "User details" });
+  await deleted.getByRole("tab", { name: "Audit" }).click();
+  await deleted.getByRole("button", { name: "Restore" }).click();
   await expect(page.getByRole("status")).toContainText("User restored.");
 
   // the customer can sign in again
@@ -134,11 +138,17 @@ test("a support agent can look at accounts but every change control is off", asy
   await expect(page.getByRole("heading", { name: "User Management & Security" })).toBeVisible();
   await openCustomer(page);
   const dialog = page.getByRole("dialog", { name: "User details" });
-  for (const name of ["Adjust wallet", "Suspend", "Edit profile", "Save role", "Reset password", "Revoke sessions", "Delete (soft)"]) {
+  for (const name of ["Adjust wallet", "Suspend", "Edit profile", "Reset password"]) {
     await expect(dialog.getByRole("button", { name, exact: true })).toBeDisabled();
   }
   await expect(dialog.getByRole("checkbox", { name: "Can make deposits" })).toBeDisabled();
+  await expect(dialog.getByText("Username", { exact: true }).first()).toBeVisible();
+  await expect(dialog.getByText("Cannot be viewed. Use Reset Password.")).toBeVisible();
   await expect(dialog.getByText("Internal note (members never see this)")).toHaveCount(0);
+  await dialog.getByRole("tab", { name: "Audit" }).click();
+  for (const name of ["Save role", "Revoke sessions", "Disable", "Delete (soft)"]) {
+    await expect(dialog.getByRole("button", { name, exact: true })).toBeDisabled();
+  }
 });
 
 // The emailed link is only ever shown to the customer, so the test plants a token (stored hashed, as the API does)

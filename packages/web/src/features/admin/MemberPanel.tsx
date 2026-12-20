@@ -15,10 +15,11 @@ const TABS = ["Profile", "Money", "Adjustments", "Tickets", "Audit"] as const;
 type Tab = (typeof TABS)[number];
 interface MemberWallet { summary: WalletSummary; transactions: WalletTx[]; requests: WalletRequestDto[] }
 
-const box = "rounded-xl border border-[#E5E7EB]";
-const btn = "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
+const box = "rounded-xl border border-[#E5E7EB] bg-white";
+const btn = "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:px-4";
 const plain = `${btn} border border-[#E5E7EB] bg-white text-gray-900 hover:bg-gray-50`;
 const dark = `${btn} bg-gray-900 text-white hover:bg-gray-700`;
+const noteSave = "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#9CA3AF] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#8B95A5] disabled:cursor-not-allowed disabled:bg-[#9CA3AF] disabled:text-white";
 const field = `${inputCls} mt-1 w-full bg-white`;
 const label = "text-[11px] font-semibold uppercase tracking-wide text-gray-500";
 
@@ -58,7 +59,7 @@ function Fact({ name, children }: { name: string; children: ReactNode }) {
   return (
     <div>
       <dt className={label}>{name}</dt>
-      <dd className="mt-0.5 break-words text-sm">{children}</dd>
+      <dd className="mt-1 break-words text-sm text-gray-900">{children}</dd>
     </div>
   );
 }
@@ -142,9 +143,13 @@ export function MemberPanel({ id, onClose }: { id: string; onClose: () => void }
       <>
         {tab === "Money" ? (
           <>
-            <p className="text-sm text-gray-700">
-              Balance <strong>{cedis(s.balanceMinor)}</strong> · Promo credit <strong>{cedis(s.promoMinor)}</strong> · Deposits {cedis(s.depositsMinor)} · Withdrawals {cedis(s.withdrawalsMinor)} · Held for withdrawal {cedis(s.heldMinor)}
-            </p>
+            <section aria-label="Financial summary" className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              <Card testId="card-balance" title="Balance" value={cedis(s.balanceMinor)} />
+              <Card testId="card-deposits" title="Deposits" value={cedis(s.depositsMinor)} />
+              <Card testId="card-withdrawals" title="Withdrawals" value={cedis(s.withdrawalsMinor)} />
+              <Card testId="card-promo" title="Promo credit" value={cedis(s.promoMinor)} sub="Not withdrawable" />
+            </section>
+            <p className="text-sm text-gray-600">Held for withdrawal <strong className="text-gray-900">{cedis(s.heldMinor)}</strong></p>
             <section aria-label="Waiting requests" className={`${box} divide-y divide-[#E5E7EB]`}>
               <p className={`${label} px-3 py-2`}>Requests waiting ({waiting.length})</p>
               {waiting.length === 0 ? <p className="px-3 py-3 text-sm text-gray-500">No requests are waiting.</p> : waiting.map((r) => (
@@ -212,59 +217,64 @@ export function MemberPanel({ id, onClose }: { id: string; onClose: () => void }
 
   const profileTab = (u: AdminUserDetail) => (
     <>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <dl className="space-y-3">
+      <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+        <div className="space-y-5">
           <Fact name="Phone">{u.phone || "Not recorded"}</Fact>
           <Fact name="Wallet ID">{u.walletCode}</Fact>
           <Fact name="Status">{u.deletedAt ? "deleted" : u.status.toLowerCase()}{u.statusReason ? <span className="text-gray-500"> ({u.statusReason})</span> : null}</Fact>
           <Fact name="Last sign-in">{when(u.lastLoginAt, "Not recorded")}</Fact>
           <Fact name="Name">{[u.firstName, u.lastName].filter(Boolean).join(" ") || "Not recorded"}</Fact>
-        </dl>
-        <dl className="space-y-3">
+        </div>
+        <div className="space-y-5">
           <Fact name="Email">{u.email || "Not recorded"}</Fact>
           <Fact name="Username">{u.username}</Fact>
           <Fact name="Role">{u.isAdmin ? (u.adminRole ? ROLE_LABELS[u.adminRole] : "admin") : "member"}</Fact>
           <Fact name="Joined">{when(u.createdAt)}</Fact>
           <Fact name="Pending requests">{u.pendingRequests}</Fact>
-        </dl>
-      </div>
+        </div>
+      </dl>
 
-      <section className={`${box} space-y-2 p-4`}>
-        <p className={label}>Password</p>
-        <p className="text-sm">Cannot be viewed. Use Reset Password.</p>
+      <section aria-label="Username and password" className={`${box} space-y-3 p-4`}>
+        <dl className="space-y-3">
+          <Fact name="Username">{u.username}</Fact>
+          <Fact name="Password">Cannot be viewed. Use Reset Password.</Fact>
+        </dl>
         <button type="button" disabled={!mayManage || busy || gone} className={plain} onClick={() => setOpen("reset")}>Reset password</button>
         <p className="text-xs text-gray-500">
           Last link sent: {when(u.reset.lastRequestedAt, "never")}{u.reset.lastDeliveryStatus ? ` (${u.reset.lastDeliveryStatus.toLowerCase()})` : ""}. Last reset completed: {when(u.reset.lastUsedAt, "never")}.
           {u.reset.hasActiveToken ? ` A link is active until ${when(u.reset.activeTokenExpiresAt)}.` : ""}
         </p>
       </section>
-
-      <section className={`${box} space-y-2 p-4`}>
-        <p className={label}>Role and access</p>
-        <div className="flex flex-wrap items-center gap-2">
-          <select aria-label="Role" className={`${inputCls} min-w-[14rem] bg-white`} disabled={!mayRoles || isSelf || gone} value={roleValue} onChange={(e) => setRoleDraft(e.target.value)}>
-            <option value="">No admin access</option>
-            {ADMIN_ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
-          </select>
-          <button type="button" className={plain} disabled={!mayRoles || isSelf || busy || gone} onClick={() => void act("Role/access updated.", () => send("/role", "PATCH", roleValue ? { isAdmin: true, role: roleValue } : { isAdmin: false })).then((ok) => ok && setRoleDraft(null))}>Save role</button>
-          {isSelf ? <span className="text-xs text-gray-500">You cannot change your own role.</span> : null}
-        </div>
-        <div className="flex flex-wrap gap-2 pt-1">
-          <button type="button" className={plain} disabled={!mayManage || busy || gone} onClick={() => void act("Sessions revoked for this user.", () => send("/revoke-sessions", "POST"))}>Revoke sessions</button>
-          <button type="button" className={plain} disabled={!mayManage || busy || gone || !u.hasPassword} onClick={() => void act("Sessions revoked and the account flagged for a password change.", () => send("/force-password-change", "POST"))}>Force password change</button>
-          <button type="button" className={plain} disabled={!mayManage || isSelf || gone || u.status === "DISABLED"} onClick={() => setOpen("disable")}>Disable</button>
-          {u.deletedAt ? (
-            <button type="button" className={plain} disabled={!mayManage || busy} onClick={() => void act("User restored.", () => send("/restore", "POST"))}>Restore</button>
-          ) : (
-            <button type="button" className={`${plain} !border-red-300 !text-red-700`} disabled={!mayManage || isSelf} onClick={() => setOpen("delete")}>Delete (soft)</button>
-          )}
-        </div>
-      </section>
     </>
+  );
+
+  const accessSection = (u: AdminUserDetail) => (
+    <section className={`${box} space-y-3 p-4`}>
+      <h4 className={label}>Role and access</h4>
+      <div className="flex flex-wrap items-center gap-2">
+        <select aria-label="Role" className={`${inputCls} min-w-[14rem] bg-white`} disabled={!mayRoles || isSelf || gone} value={roleValue} onChange={(e) => setRoleDraft(e.target.value)}>
+          <option value="">No admin access</option>
+          {ADMIN_ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
+        </select>
+        <button type="button" className={plain} disabled={!mayRoles || isSelf || busy || gone} onClick={() => void act("Role/access updated.", () => send("/role", "PATCH", roleValue ? { isAdmin: true, role: roleValue } : { isAdmin: false })).then((ok) => ok && setRoleDraft(null))}>Save role</button>
+        {isSelf ? <span className="text-xs text-gray-500">You cannot change your own role.</span> : null}
+      </div>
+      <div className="flex flex-wrap gap-2 pt-1">
+        <button type="button" className={plain} disabled={!mayManage || busy || gone} onClick={() => void act("Sessions revoked for this user.", () => send("/revoke-sessions", "POST"))}>Revoke sessions</button>
+        <button type="button" className={plain} disabled={!mayManage || busy || gone || !u.hasPassword} onClick={() => void act("Sessions revoked and the account flagged for a password change.", () => send("/force-password-change", "POST"))}>Force password change</button>
+        <button type="button" className={plain} disabled={!mayManage || isSelf || gone || u.status === "DISABLED"} onClick={() => setOpen("disable")}>Disable</button>
+        {u.deletedAt ? (
+          <button type="button" className={plain} disabled={!mayManage || busy} onClick={() => void act("User restored.", () => send("/restore", "POST"))}>Restore</button>
+        ) : (
+          <button type="button" className={`${plain} !border-red-300 !text-red-700`} disabled={!mayManage || isSelf} onClick={() => setOpen("delete")}>Delete (soft)</button>
+        )}
+      </div>
+    </section>
   );
 
   const auditTab = (u: AdminUserDetail) => (
     <>
+      {accessSection(u)}
       <section className={`${box} p-4`}>
         <h4 className="text-sm font-bold">Recent sign-ins</h4>
         {u.recentLogins.length === 0 ? <p className="mt-2 text-sm text-gray-500">No sign-ins recorded.</p> : (
@@ -304,32 +314,25 @@ export function MemberPanel({ id, onClose }: { id: string; onClose: () => void }
 
   // on the page body: inside the admin frame it would sit under the phone's bottom bar
   return createPortal(
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/30" role="dialog" aria-modal="true" aria-label="User details">
-      <div className="h-full w-full max-w-3xl overflow-y-auto bg-white font-[Inter,system-ui,sans-serif] text-gray-900 shadow-xl">
-        <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-[#E5E7EB] bg-white px-4 py-3 sm:px-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 sm:p-4" role="dialog" aria-modal="true" aria-label="User details">
+      <div className="flex h-full max-h-full w-full max-w-3xl flex-col overflow-hidden bg-white font-[Inter,system-ui,sans-serif] text-gray-900 shadow-2xl sm:h-auto sm:max-h-[calc(100vh-2rem)] sm:rounded-2xl">
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#E5E7EB] bg-white px-4 py-4 sm:px-6">
           <h3 className="min-w-0 truncate text-xl font-extrabold text-black sm:text-2xl" data-testid="member-name">{d?.username ?? "Member"}</h3>
-          <button type="button" onClick={onClose} aria-label="Close" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] text-gray-500 transition-colors hover:bg-gray-100"><Icon name="close" size={18} /></button>
+          <button type="button" onClick={onClose} aria-label="Close" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E5E7EB] bg-white text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-700"><Icon name="close" size={18} /></button>
         </header>
 
-        <div className="space-y-4 p-4 sm:p-6">
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
           {detail.isLoading ? <p className="text-sm text-gray-600">Loading member…</p> : null}
           {detail.isError ? <ErrorCard onRetry={() => void detail.refetch()} /> : null}
-          {msg ? <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800" role="status">{msg}</p> : null}
-          {err ? <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">{err}</p> : null}
+          {msg ? <p className="rounded-xl bg-green-50 px-3 py-2 text-sm text-green-800" role="status">{msg}</p> : null}
+          {err ? <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">{err}</p> : null}
 
           {d ? (
             <>
-              <section aria-label="Financial summary" className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                <Card testId="card-balance" title="Balance" value={cedis(d.wallet.balanceMinor)} />
-                <Card testId="card-deposits" title="Deposits" value={cedis(d.wallet.depositsMinor)} />
-                <Card testId="card-withdrawals" title="Withdrawals" value={cedis(d.wallet.withdrawalsMinor)} />
-                <Card testId="card-promo" title="Promo credit" value={cedis(d.wallet.promoMinor)} sub="Not withdrawable" />
-              </section>
-
               <div className="flex flex-wrap gap-2">
                 <button type="button" disabled={!mayMoney || isSelf || gone} onClick={openWallet} className={`${btn} bg-[#FACC15] text-black hover:bg-[#F5B800]`}><Icon name="wallet" size={16} />Adjust wallet</button>
                 {d.status === "ACTIVE" ? (
-                  <button type="button" disabled={!mayManage || isSelf || gone} onClick={() => setOpen("suspend")} className={`${btn} bg-[#FEE2E2] text-red-700 hover:bg-red-200`}><Icon name="ban" size={16} />Suspend</button>
+                  <button type="button" disabled={!mayManage || isSelf || gone} onClick={() => setOpen("suspend")} className={`${btn} bg-[#FEE2E2] text-[#DC2626] hover:bg-red-200`}><Icon name="ban" size={16} />Suspend</button>
                 ) : (
                   <button type="button" disabled={!mayManage || gone} onClick={() => setOpen("reactivate")} className={`${btn} bg-green-100 text-green-800 hover:bg-green-200`}><Icon name="check" size={16} />Reactivate</button>
                 )}
@@ -387,10 +390,10 @@ export function MemberPanel({ id, onClose }: { id: string; onClose: () => void }
                 </form>
               ) : null}
 
-              <fieldset className={`${box} flex flex-wrap gap-x-8 gap-y-2 p-4`} disabled={!mayManage || busy || gone}>
-                <legend className={`${label} px-1`}>Permissions</legend>
+              <fieldset className={`${box} flex flex-wrap gap-x-8 gap-y-3 p-4`} disabled={!mayManage || busy || gone}>
+                <legend className={`${label} px-1.5`}>Permissions</legend>
                 {([["canDeposit", "Can make deposits"], ["canWithdraw", "Can request withdrawals"]] as const).map(([key, text]) => (
-                  <label key={key} className="flex items-center gap-2 text-sm font-medium">
+                  <label key={key} className="flex items-center gap-2 text-sm font-medium text-gray-900">
                     <input type="checkbox" className="h-4 w-4 accent-blue-600" checked={saving[key] ?? d[key]} onChange={(e) => { const on = e.target.checked; setSaving({ [key]: on }); void act(`${text}: ${on ? "on" : "off"}.`, () => send("/permissions", "PATCH", { [key]: on })).finally(() => setSaving({})); }} />
                     {text}
                   </label>
@@ -398,13 +401,13 @@ export function MemberPanel({ id, onClose }: { id: string; onClose: () => void }
               </fieldset>
 
               {mayManage ? (
-                <section className={`${box} space-y-2 p-4`}>
-                  <h4 className="text-sm font-bold"><label htmlFor="member-note">Internal note (members never see this)</label></h4>
+                <section className={`${box} space-y-3 p-4`}>
+                  <h4 className="text-sm font-bold text-gray-900"><label htmlFor="member-note">Internal note (members never see this)</label></h4>
                   {note.isError ? <ErrorCard onRetry={() => void note.refetch()} /> : (
                     <>
-                      <textarea id="member-note" rows={3} maxLength={5000} disabled={note.isLoading} placeholder={note.isLoading ? "Loading note…" : "Only staff who manage accounts can read this."} className={`${inputCls} w-full bg-white`} value={draft ?? note.data?.note ?? ""} onChange={(e) => setDraft(e.target.value)} />
+                      <textarea id="member-note" rows={3} maxLength={5000} disabled={note.isLoading} placeholder={note.isLoading ? "Loading note…" : "Only staff who manage accounts can read this."} className={`${inputCls} w-full resize-y bg-white`} value={draft ?? note.data?.note ?? ""} onChange={(e) => setDraft(e.target.value)} />
                       <div className="flex flex-wrap items-center gap-3">
-                        <button type="button" disabled={busy || !dirty} className={dark} onClick={() => void act("Note saved.", () => send("/note", "PUT", { note: draft })).then((ok) => ok && setDraft(null))}>Save note</button>
+                        <button type="button" disabled={busy || !dirty} className={noteSave} onClick={() => void act("Note saved.", () => send("/note", "PUT", { note: draft })).then((ok) => ok && setDraft(null))}>Save note</button>
                         <span className="text-xs text-gray-500">{dirty ? "Not saved yet" : note.data?.updatedAt ? `Saved ${when(note.data.updatedAt)}` : ""}</span>
                       </div>
                     </>
@@ -412,7 +415,7 @@ export function MemberPanel({ id, onClose }: { id: string; onClose: () => void }
                 </section>
               ) : null}
 
-              <div role="tablist" aria-label="Member sections" className="flex gap-1 overflow-x-auto border-b border-[#E5E7EB] pb-2">
+              <div role="tablist" aria-label="Member sections" className="flex gap-0.5 overflow-x-auto border-b border-[#E5E7EB] pb-2 sm:gap-1">
                 {TABS.map((t) => (
                   <button
                     key={t}
@@ -422,7 +425,7 @@ export function MemberPanel({ id, onClose }: { id: string; onClose: () => void }
                     aria-selected={tab === t}
                     aria-controls="member-tabpanel"
                     onClick={() => setTab(t)}
-                    className={`shrink-0 rounded-lg px-2.5 py-2 text-sm sm:px-4 font-semibold transition-colors ${tab === t ? "bg-[#FEF9C3] text-[#854D0E]" : "text-gray-500 hover:bg-gray-50"}`}
+                    className={`min-h-10 shrink-0 rounded-full px-2.5 py-2 text-sm font-semibold transition-colors sm:px-4 ${tab === t ? "bg-[#FEF3C7] text-[#78350F]" : "text-gray-500 hover:bg-gray-50 hover:text-gray-700"}`}
                   >
                     {t}
                   </button>
