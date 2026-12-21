@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { WalletRequestKind, WalletView } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { cedis } from "../../lib/cedis";
+import { CryptoDeposit } from "./CryptoDeposit";
 import { ErrorCard, Section } from "../../components/ui/States";
 
 const card = "rounded-card border border-hairline bg-surface p-3";
@@ -51,6 +52,8 @@ export function WalletPage() {
           </div>
         </div>
       </Section>
+
+      <CryptoDeposit canDeposit={w.canDeposit} />
 
       <Section>
         <form className="space-y-2 p-3" onSubmit={(e) => void submit(e)} aria-label="New request">

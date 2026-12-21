@@ -155,6 +155,7 @@ model User {
   canWithdraw        Boolean              @default(true) @map("can_withdraw")
   walletTransactions WalletTransaction[]
   walletRequests     WalletRequest[]
+  walletDeposits     WalletDeposit[]
   adminNote          UserAdminNote?
   tickets            SupportTicket[]
   assignedTickets    SupportTicket[]      @relation("SupportAssignee")
@@ -1329,6 +1330,59 @@ model WalletRequest {
 
   @@index([userId, status])
   @@map("wallet_requests")
+}
+
+enum WalletDepositStatus {
+  PENDING
+  PROCESSING
+  SUCCESSFUL
+  FAILED
+  CANCELLED
+  EXPIRED
+  REVIEW
+  REJECTED
+}
+
+/// Money a member adds to their wallet with crypto through ZazaPay. It is credited once, in cedis, through WalletTransaction
+/// with the idempotency key `deposit:<id>`.
+model WalletDeposit {
+  id                String               @id @default(uuid())
+  userId            String               @map("user_id")
+  reference         String               @unique // ours, starts with DEP-
+  idempotencyKey    String               @unique @map("idempotency_key")
+  amountMinor       BigInt               @map("amount_minor") // pesewas to credit
+  coin              String // a key of ZAZAPAY_COINS
+  payUnits          BigInt?              @map("pay_units") // coins asked for, in millionths
+  receivedUnits     BigInt               @default(0) @map("received_units")
+  address           String?
+  providerReference String?              @unique @map("provider_reference")
+  status            WalletDepositStatus  @default(PENDING)
+  note              String? // why it failed, waits for a person, or was closed
+  decidedBy         String?              @map("decided_by")
+  expiresAt         DateTime             @map("expires_at")
+  settledAt         DateTime?            @map("settled_at")
+  createdAt         DateTime             @default(now()) @map("created_at")
+  updatedAt         DateTime             @updatedAt @map("updated_at")
+  user              User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  events            WalletDepositEvent[]
+
+  @@index([userId, createdAt])
+  @@index([status, updatedAt])
+  @@map("wallet_deposits")
+}
+
+/// Append-only history of a crypto deposit.
+model WalletDepositEvent {
+  id        String              @id @default(uuid())
+  depositId String              @map("deposit_id")
+  status    WalletDepositStatus
+  source    String // MEMBER, PROVIDER, SYSTEM or ADMIN
+  detail    Json?
+  createdAt DateTime            @default(now()) @map("created_at")
+  deposit   WalletDeposit       @relation(fields: [depositId], references: [id], onDelete: Cascade)
+
+  @@index([depositId, createdAt])
+  @@map("wallet_deposit_events")
 }
 
 /// Kept apart from users so that no query for a member's own data can pick it up by accident.

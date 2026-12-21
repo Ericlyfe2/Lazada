@@ -1,16 +1,18 @@
 // In-memory stand-in for the ZazaPay API, used by the tests only. Never deploy it.
-// It follows the integration guide: USD prices (cedis when amount_currency is left out), a 50.00 minimum, a deposit address
+// It follows the integration guide: USD prices (cedis when amount_currency is left out, at GHS_RATE), a 50.00 minimum, a deposit address
 // per payment, pending -> underpaid -> confirmed, idempotent creation, and signed webhooks.
 import { createServer } from "node:http";
 import { createHmac, randomUUID } from "node:crypto";
 import { URL, pathToFileURL } from "node:url";
 
 export const FAKE_ZAZAPAY_PORT = 9993;
+/** Coins for one cedi, as in the public developer docs. */
+export const GHS_RATE = 0.08667935;
 const CHAINS = ["TRON", "ETHEREUM", "BSC", "POLYGON", "SOLANA", "ARBITRUM", "OPTIMISM", "BASE", "AVALANCHE", "TON", "STELLAR", "PLASMA"];
 
 export function startFakeZazapay(port = 0, { apiKey = "sk_live_test_zazapay", webhookSecret = "zaza-test-secret", shopUrl = "http://localhost:4000" } = {}) {
   // failCreate: HTTP statuses to answer the next create calls with. A 502 still creates the payment, like a lost answer.
-  const state = { payments: new Map(), byKey: new Map(), created: [], keys: [], failCreate: [], lookups: 0, failLookup: 0 };
+  const state = { payments: new Map(), byKey: new Map(), created: [], keys: [], failCreate: [], lookups: 0, failLookup: 0, ghsRate: GHS_RATE };
 
   const find = (ref) => state.payments.get(ref) ?? [...state.payments.values()].find((p) => p.reference === ref);
   const lookupView = (p) => ({
@@ -20,8 +22,8 @@ export function startFakeZazapay(port = 0, { apiKey = "sk_live_test_zazapay", we
   });
   const createView = (p) => ({
     id: p.id, reference: p.reference, status: p.status, asset: p.asset, chain: p.chain,
-    amount: { source: p.price.toFixed(2), source_currency: p.currency, pay: p.price.toFixed(6), pay_unit: p.asset },
-    rate: { base_currency: "USD", target_currency: p.asset, rate: "1", rate_type: "fixed", expires_in_seconds: 0 },
+    amount: { source: p.price.toFixed(2), source_currency: p.currency, pay: p.pay.toFixed(6), pay_unit: p.asset },
+    rate: p.currency === "USD" ? { base_currency: "USD", target_currency: p.asset, rate: "1", rate_type: "fixed", expires_in_seconds: 0 } : { base_currency: "GHS", target_currency: p.asset, rate: String(p.pay / p.price), rate_type: "sell_rate", expires_in_seconds: 300 },
     payment: { type: "address", address: p.address }, created_at: p.createdAt,
   });
 
@@ -29,7 +31,7 @@ export function startFakeZazapay(port = 0, { apiKey = "sk_live_test_zazapay", we
   const receive = (ref, amount) => {
     const p = find(ref);
     p.received = Math.round((p.received + amount) * 1e6) / 1e6;
-    p.status = p.received + 0.005 >= p.price ? "confirmed" : "underpaid";
+    p.status = p.received + 0.005 >= p.pay ? "confirmed" : "underpaid";
     p.updatedAt = new Date().toISOString();
     return p;
   };
@@ -72,7 +74,7 @@ export function startFakeZazapay(port = 0, { apiKey = "sk_live_test_zazapay", we
       if (find(b.reference)) return no(409, "payment reference already exists");
       const now = new Date().toISOString();
       const id = randomUUID();
-      const p = { id, reference: b.reference, asset: b.asset, chain: b.chain, price: b.amount, currency, received: 0, status: "pending", address: `TFake${id.replaceAll("-", "").slice(0, 29)}`, metadata: b.metadata ?? {}, createdAt: now, updatedAt: now };
+      const p = { id, reference: b.reference, asset: b.asset, chain: b.chain, price: b.amount, pay: currency === "USD" ? b.amount : Math.round(b.amount * state.ghsRate * 1e6) / 1e6, currency, received: 0, status: "pending", address: `TFake${id.replaceAll("-", "").slice(0, 29)}`, metadata: b.metadata ?? {}, createdAt: now, updatedAt: now };
       state.payments.set(id, p);
       if (key) state.byKey.set(key, p);
       if (fail === 502) return no(502, "upstream error");

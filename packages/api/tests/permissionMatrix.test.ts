@@ -66,6 +66,7 @@ const ROUTES: { verb: Verb; path: string; needs: AdminPermission; also?: number 
   { verb: "get", path: `/users/${unknown}/wallet`, needs: "customers:view" },
   { verb: "post", path: `/users/${unknown}/wallet/adjustments`, needs: "wallet:manage" },
   { verb: "post", path: `/users/${unknown}/wallet/requests/${unknown}/decision`, needs: "wallet:manage" },
+  { verb: "post", path: `/users/${unknown}/wallet/deposits/${unknown}/decision`, needs: "wallet:manage" },
   { verb: "get", path: `/users/${unknown}/tickets`, needs: "customers:view" },
   { verb: "get", path: `/support/overview`, needs: "support:manage" },
   { verb: "get", path: `/support/conversations`, needs: "support:manage" },

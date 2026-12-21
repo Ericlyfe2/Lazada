@@ -14,7 +14,7 @@ async function main() {
     prisma.wishlistItem.deleteMany(), prisma.review.deleteMany(), prisma.orderItem.deleteMany(), prisma.order.deleteMany(),
     prisma.cartItem.deleteMany(), prisma.cart.deleteMany(), prisma.address.deleteMany(), prisma.productVariant.deleteMany(),
     prisma.productImage.deleteMany(), prisma.product.deleteMany(), prisma.seller.deleteMany(), prisma.category.deleteMany(),
-    prisma.fxRate.deleteMany(), prisma.refreshToken.deleteMany(), prisma.walletTransaction.deleteMany(), prisma.walletRequest.deleteMany(), prisma.user.deleteMany(),
+    prisma.fxRate.deleteMany(), prisma.refreshToken.deleteMany(), prisma.walletTransaction.deleteMany(), prisma.walletRequest.deleteMany(), prisma.walletDeposit.deleteMany(), prisma.user.deleteMany(),
   ]);
 
   const cats = await Promise.all(

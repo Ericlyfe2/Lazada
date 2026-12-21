@@ -1,13 +1,29 @@
+import { execSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { startFakeZazapay, type FakeZazapay } from "../../../scripts/fake-zazapay.mjs";
-import { uniquePhone } from "./phone";
+import { phoneKey, uniquePhone } from "./phone";
 
 /**
  * Crypto through ZazaPay in a real browser: hidden on a small order; on a large one choose a coin and network, get an
- * address, change network, pay in two parts, and see the order paid. ZazaPay is scripts/fake-zazapay.mjs.
+ * address, change network, pay in two parts, and see the order paid. Then the wallet: add money, and staff credit
+ * a deposit paid after it was cancelled. All in one file, because every test here needs the one port ZazaPay is on: scripts/fake-zazapay.mjs.
  */
+const AUTH = "http://localhost:9998/neondb/auth";
+const API = "http://localhost:4000/api/v1";
+const PASSWORD = "Passw0rd!23";
+const phone = uniquePhone();
+const adminEmail = `dep-e2e-admin-${Date.now()}@lazaada.test`;
 let zaza: FakeZazapay;
-test.beforeAll(async () => { zaza = await startFakeZazapay(9993); });
+test.beforeAll(async () => {
+  zaza = await startFakeZazapay(9993);
+  const up = await fetch(`${AUTH}/sign-up/email`, { method: "POST", body: JSON.stringify({ email: adminEmail, password: PASSWORD, name: "Deposit Admin" }) });
+  const cookie = up.headers.getSetCookie()[0]?.split(";")[0] ?? "";
+  const { token } = (await (await fetch(`${AUTH}/token`, { headers: { cookie } })).json()) as { token: string };
+  await fetch(`${API}/me`, { headers: { Authorization: `Bearer ${token}` } });
+  execSync(`pnpm --workspace-root make-admin ${adminEmail}`);
+  const res = await fetch(`${API}/auth/signup/phone`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firstName: "Efua", lastName: "Member", phone, password: PASSWORD }) });
+  expect(res.status).toBe(201);
+});
 test.afterAll(async () => { await zaza.close(); });
 
 async function toPaymentStep(page: Page, search: string): Promise<void> {
@@ -83,4 +99,62 @@ test("ZazaPay: choose a coin, change network, pay in two parts, order is paid", 
   await zaza.webhook("tenant.payment.confirmed", zaza.lookupView(zaza.find(payment.id)!));
   await page.getByRole("button", { name: "I have sent it, check now" }).click();
   await expect(page.getByRole("heading", { name: "Payment received" })).toBeVisible();
+});
+
+test("a member adds money with crypto, and staff credit a late one", async ({ page, browser }) => {
+  const problems: string[] = [];
+  page.on("pageerror", (e) => problems.push(e.message));
+  const signIn = async (p: typeof page, who: string, next: string) => {
+    await p.goto(`/login?next=${next}`);
+    await p.getByLabel("Mobile number or email address").fill(who);
+    await p.getByLabel("Password", { exact: true }).fill(PASSWORD);
+    await p.getByRole("button", { name: "Sign in", exact: true }).click();
+  };
+  const newest = () => [...zaza.state.payments.values()].at(-1)!;
+  const confirmed = (id: string) => zaza.webhook("tenant.payment.confirmed", zaza.lookupView(zaza.find(id)!));
+
+  await signIn(page, phone, "/wallet");
+  const form = page.getByRole("form", { name: "Crypto deposit" });
+  await form.getByLabel("Amount to add (GH₵)").fill("100");
+  await form.getByRole("button", { name: "Get an address" }).click();
+  await expect(form.getByRole("alert")).toContainText("The smallest crypto deposit is GH₵ 577");
+
+  await form.getByLabel("Amount to add (GH₵)").fill("1000");
+  await form.getByRole("button", { name: "Get an address" }).click();
+  await expect(page.getByTestId("zaza-address")).toBeVisible();
+  await expect(page.getByTestId("zaza-address")).toHaveText(newest().address);
+  await expect(page.getByTestId("zaza-amount")).toHaveText("86.67935 USDT");
+  await expect(page.getByTestId("wallet-balance")).toHaveText(/0\.00/);
+  await page.screenshot({ path: "test-results/wallet-deposit.png", fullPage: true });
+  zaza.receive(newest().id, newest().pay);
+  expect(await confirmed(newest().id)).toBe(200);
+  await page.getByRole("button", { name: "I have sent it, check now" }).click();
+  await expect(page.getByTestId("deposit-result")).toContainText("was added to your wallet");
+  await expect(page.getByTestId("wallet-balance")).toHaveText(/1,000\.00/);
+  await expect(page.getByText(/^Crypto deposit \(DEP-/)).toHaveCount(1);
+
+  page.on("dialog", (d) => void d.accept());
+  await form.getByLabel("Amount to add (GH₵)").fill("700");
+  await form.getByRole("button", { name: "Get an address" }).click();
+  await page.getByRole("button", { name: "Cancel this deposit" }).click();
+  await expect(page.getByTestId("deposit-result")).toContainText("cancelled");
+  zaza.receive(newest().id, newest().pay);
+  expect(await confirmed(newest().id)).toBe(200);
+  await page.reload();
+  await expect(page.getByText("being checked")).toBeVisible();
+  await expect(page.getByTestId("wallet-balance")).toHaveText(/1,000\.00/);
+
+  const staff = await (await browser.newContext()).newPage();
+  await signIn(staff, adminEmail, "/admin/users");
+  await staff.getByLabel("Search users").fill(phoneKey(phone));
+  await staff.getByRole("row", { name: phoneKey(phone) }).getByRole("button", { name: "View" }).click();
+  const panel = staff.getByRole("dialog", { name: "User details" });
+  await panel.getByRole("tab", { name: "Money" }).click();
+  await panel.getByRole("button", { name: /^Credit / }).click();
+  await expect(panel.getByTestId("card-balance")).toContainText("1,700.00");
+  await expect(panel.getByRole("button", { name: /^Credit / })).toHaveCount(0);
+  await staff.screenshot({ path: "test-results/wallet-deposit-admin.png" });
+  await page.reload();
+  await expect(page.getByTestId("wallet-balance")).toHaveText(/1,700\.00/);
+  expect(problems).toEqual([]);
 });

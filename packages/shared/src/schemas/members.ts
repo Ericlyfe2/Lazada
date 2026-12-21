@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ZAZAPAY_COIN_IDS } from "../payments.js";
 
 /** An amount of cedis typed by a person, above zero. */
 const amount = z.string().trim().regex(/^\d{1,7}(\.\d{1,2})?$/, "Enter an amount like 45.50").refine((v) => Number(v) > 0, "Enter an amount above zero");
@@ -19,6 +20,9 @@ export const walletRequestSchema = z.object({
   reference: z.string().trim().min(3, "Add the payment reference or where to send the money").max(200),
   key: onceKey,
 });
+
+/** Adding money with crypto. Only the amount and the coin come from the member; what is credited is decided from ZazaPay's answer. */
+export const walletDepositSchema = z.object({ amount, coin: z.enum(ZAZAPAY_COIN_IDS), key: onceKey }).strict();
 
 export const walletDecisionSchema = z.object({ approve: z.boolean(), note: z.string().trim().max(300).optional() });
 

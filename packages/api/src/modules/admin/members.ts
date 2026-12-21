@@ -5,6 +5,7 @@ import { prisma } from "../../db/prisma.js";
 import { AppError, param, parse, requireUser } from "../../lib/errors.js";
 import { requirePermission } from "../../middleware/admin.js";
 import { adjustWallet, decideRequest, toRequest, toTx, walletSummary } from "../members/wallet.js";
+import { decideDeposit, depositsOf, toDeposit } from "../members/deposits.js";
 import { listForCustomer } from "../support/service.js";
 
 export const membersRouter = Router();
@@ -44,13 +45,14 @@ membersRouter.put("/users/:id/note", requirePermission("customers:manage"), asyn
 
 membersRouter.get("/users/:id/wallet", requirePermission("customers:view"), async (req, res) => {
   const id = await member(req);
-  const [summary, transactions, requests] = await Promise.all([
+  const [summary, transactions, requests, deposits] = await Promise.all([
     walletSummary(id),
     prisma.walletTransaction.findMany({ where: { userId: id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 200 }),
     prisma.walletRequest.findMany({ where: { userId: id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50 }),
+    depositsOf(id, 50),
   ]);
   const staff = await prisma.user.findMany({ where: { id: { in: [...new Set(transactions.map((t) => t.actorId))] } }, select: { id: true, email: true } });
-  res.json({ summary, transactions: transactions.map((t) => toTx(t, staff.find((s) => s.id === t.actorId)?.email ?? t.actorId)), requests: requests.map(toRequest) });
+  res.json({ summary, transactions: transactions.map((t) => toTx(t, staff.find((s) => s.id === t.actorId)?.email ?? t.actorId)), requests: requests.map(toRequest), deposits });
 });
 
 membersRouter.post("/users/:id/wallet/adjustments", requirePermission("wallet:manage"), async (req, res) => {
@@ -65,6 +67,13 @@ membersRouter.post("/users/:id/wallet/requests/:requestId/decision", requirePerm
   const id = await member(req);
   const request = await decideRequest(id, param(req, "requestId"), requireUser(req), b.approve, b.note || null);
   res.json({ request: toRequest(request), summary: await walletSummary(id) });
+});
+
+membersRouter.post("/users/:id/wallet/deposits/:depositId/decision", requirePermission("wallet:manage"), async (req, res) => {
+  const b = parse(walletDecisionSchema, req.body);
+  const id = await member(req);
+  const deposit = await decideDeposit(id, param(req, "depositId"), requireUser(req), b.approve, b.note || null);
+  res.json({ deposit: toDeposit(deposit), summary: await walletSummary(id) });
 });
 
 membersRouter.get("/users/:id/tickets", requirePermission("customers:view"), async (req, res) => {

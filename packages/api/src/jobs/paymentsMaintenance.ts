@@ -2,6 +2,7 @@ import { PAYMENT_PROVIDERS } from "@lazaada/shared";
 import { prisma } from "../db/prisma.js";
 import { releaseUnpaidOrder } from "../modules/orders/fulfilment.js";
 import { expireStaleAttempts, reconcilePending, recoverMissedPayments } from "../modules/payments/service.js";
+import { recoverDeposits } from "../modules/members/deposits.js";
 import { buildReconciliationReport } from "../modules/payments/reconciliation.js";
 import { checkNodeHealth, runScan } from "../modules/flashcoin/service.js";
 
@@ -60,6 +61,16 @@ async function recoverMissed(provider: "PAYSTACK" | "ZAZAPAY"): Promise<number> 
   }
 }
 
+/** Crypto deposits to member wallets. Like the look back, a failure is logged and stops nothing else. */
+async function checkDeposits(): Promise<void> {
+  try {
+    const r = await recoverDeposits();
+    if (r.credited > 0 || r.unreadable > 0 || !r.complete) console.warn(JSON.stringify({ event: "wallet.deposits_checked", ...r }));
+  } catch (err) {
+    console.warn(JSON.stringify({ event: "wallet.deposits_check_failed", error: err instanceof Error ? err.message : "unknown" }));
+  }
+}
+
 /**
  * Flashcoin node monitoring. Runs only when a node is configured, and can never fail the rest of the run: a
  * Flashcoin outage must not stop MTN MoMo or Telecel Cash reconciliation. It logs one structured line per problem
@@ -88,6 +99,7 @@ async function monitorFlashcoinNode(): Promise<void> {
 export async function runPaymentsMaintenance(): Promise<MaintenanceResult> {
   const reconciled = await reconcilePending(50);
   const recovered = (await recoverMissed("PAYSTACK")) + (await recoverMissed("ZAZAPAY"));
+  await checkDeposits();
   const expired = await expireStaleAttempts(100);
   const released = await releaseStale();
   await monitorFlashcoinNode();

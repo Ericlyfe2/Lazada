@@ -1,5 +1,6 @@
 /**
- * ZazaPay: the customer sends USDT or USDC to an address made for this one payment. The price is in US dollars, one for one.
+ * ZazaPay: the customer sends USDT or USDC to an address made for this one payment. Orders are
+ * priced in US dollars, one for one; deposits to the member wallet are priced in cedis, at ZazaPay's rate.
  *
  * What matters here:
  *   - `amount_currency` must be sent. Without it ZazaPay reads the amount as Ghana cedis.
@@ -10,7 +11,7 @@
  * API: ZazaPay's integration guide (onzazapay.com/api/v1).
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { ZAZAPAY_COINS } from "@lazaada/shared";
+import { ZAZAPAY_COINS, type ZazapayCoin } from "@lazaada/shared";
 import type { ZazapayConfig } from "../config.js";
 import { ProviderError, type HttpFn, type HttpResponse, type ProviderClient, type ProviderResult, type RequestToPay } from "./types.js";
 
@@ -21,7 +22,7 @@ const str = (v: unknown): string | null => (typeof v === "string" && v.length > 
 /** Coins have 6 decimals; dollars have 2. */
 const PER_CENT = 10_000n;
 /** ZazaPay calls a payment complete when it is short by no more than 0.005. */
-const FORGIVEN = 5_000n;
+export const ZAZAPAY_FORGIVEN_UNITS = 5_000n;
 
 /** An amount ZazaPay sent, as text or a number, in millionths. Null when it is not a plain amount. */
 export function coinUnits(v: unknown): bigint | null {
@@ -51,20 +52,46 @@ function dataOf(res: HttpResponse): unknown {
   // The reason is for an operator (a wrong key, a missing scope, a blocked address); a customer sees a plain sentence.
   console.warn(JSON.stringify({ event: "payments.zazapay_refused", status: res.status, message: str(body["message"])?.slice(0, 200) ?? null }));
   if (res.status === 401 || res.status === 403) throw new ProviderError("ZAZAPAY_AUTH", "Crypto payments are temporarily unavailable. Choose another way to pay.", false, res.status);
+  if (res.status === 400 && /^minimum payment/i.test(str(body["message"]) ?? "")) throw new ProviderError("ZAZAPAY_MINIMUM", "This is below the smallest crypto payment. Choose another way to pay.", false, res.status);
   throw new ProviderError("ZAZAPAY_ERROR", "The crypto payment could not be started or checked right now. Try again, or choose another network.", res.status >= 500, res.status);
 }
 
 const isLost = (e: unknown): boolean => e instanceof ProviderError && (e.status === null || e.status >= 500);
 
+/** A payment as ZazaPay has it now. `id` is null when ZazaPay does not know it, so nobody can have paid it. */
+export interface ZazapayLookup {
+  id: string | null;
+  status: string | null;
+  confirmed: boolean;
+  receivedUnits: bigint;
+  /** The price in `currency`, in millionths. */
+  priceUnits: bigint;
+  currency: string | null;
+  asset: string | null;
+  chain: string | null;
+  creditedAt: Date | null;
+}
+
+export type ZazapayClient = ProviderClient & {
+  /** An address for a payment priced in cedis. The coins to send are ZazaPay's own conversion. */
+  createCediPayment(input: { reference: string; coin: ZazapayCoin; amountMinor: bigint }): Promise<{ id: string; address: string; payUnits: bigint }>;
+  lookup(reference: string): Promise<ZazapayLookup>;
+};
+
+function readLookup(asked: string, data: Json) {
+  const id = str(data["id"]);
+  const receivedUnits = coinUnits(data["received_amount"] ?? "0");
+  const priceUnits = coinUnits(data["price_amount"]);
+  const currency = str(data["price_currency"]);
+  if (!id || (id !== asked && data["reference"] !== asked) || receivedUnits === null || priceUnits === null || !currency) throw badAnswer(200);
+  const status = str(data["status"]);
+  const credited = Date.parse(str(data["credited_at"]) ?? "");
+  return { id, status, confirmed: status === "confirmed", receivedUnits, priceUnits, currency, asset: str(data["asset"]), chain: str(data["chain"]), creditedAt: Number.isNaN(credited) ? null : new Date(credited) };
+}
+
 /** Turns a looked-up payment into our result. Only "confirmed", with the price paid in dollars, counts as paid. */
 function readPayment(asked: string, data: Json): ProviderResult {
-  const id = str(data["id"]);
-  const received = coinUnits(data["received_amount"] ?? "0");
-  const price = coinUnits(data["price_amount"]);
-  const currency = str(data["price_currency"]);
-  if (!id || (id !== asked && data["reference"] !== asked) || received === null || price === null || !currency) throw badAnswer(200);
-
-  const status = str(data["status"]);
+  const { id, receivedUnits: received, priceUnits: price, currency, status } = readLookup(asked, data);
   const base = {
     providerReference: id,
     failure: null,
@@ -73,7 +100,7 @@ function readPayment(asked: string, data: Json): ProviderResult {
   };
   if (status === "confirmed") {
     // More than the price is fine (it stays in the ZazaPay balance). Less than it, by more than ZazaPay forgives, is not.
-    const paid = received + FORGIVEN >= price ? price : received;
+    const paid = received + ZAZAPAY_FORGIVEN_UNITS >= price ? price : received;
     return { ...base, status: "SUCCEEDED", instructions: null, collected: { amountMinor: paid / PER_CENT, currency } };
   }
   const some = received > 0n;
@@ -84,40 +111,54 @@ const WAITING = "Send the exact amount to the address shown. Your order updates 
 const LIST_SIZE = 100;
 const LIST_PAGES = 20;
 
-export function createZazapayClient(cfg: ZazapayConfig, http: HttpFn): ProviderClient {
+export function createZazapayClient(cfg: ZazapayConfig, http: HttpFn): ZazapayClient {
   const headers = { authorization: `Bearer ${cfg.apiKey}`, accept: "application/json" };
   const get = async (path: string): Promise<HttpResponse> => http(`${cfg.baseUrl}${path}`, { method: "GET", headers });
+
+  async function createPayment(reference: string, coinId: ZazapayCoin, amountMinor: bigint, currency: "USD" | "GHS"): Promise<{ id: string; address: string; payUnits: bigint }> {
+    const coin = ZAZAPAY_COINS[coinId];
+    const create = async (): Promise<unknown> =>
+      dataOf(await http(`${cfg.baseUrl}/tenant/payments/stablecoin`, {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json", "idempotency-key": reference },
+        body: JSON.stringify({ reference, asset: coin.asset, chain: coin.chain, amount: Number(amountMinor) / 100, amount_currency: currency }),
+      }));
+    let answer: unknown;
+    try {
+      answer = await create();
+    } catch (e) {
+      if (!isLost(e)) throw e;
+      answer = await create(); // same key: if the first one did go through, this returns it
+    }
+    const data = obj(answer);
+    const amount = obj(data["amount"]);
+    const id = str(data["id"]);
+    const address = str(obj(data["payment"])["address"]);
+    const payUnits = coinUnits(amount["pay"]);
+    // Never show an address for anything but exactly what was asked.
+    const asAsked =
+      data["reference"] === reference && data["asset"] === coin.asset && data["chain"] === coin.chain &&
+      amount["source_currency"] === currency && coinUnits(amount["source"]) === amountMinor * PER_CENT && amount["pay_unit"] === coin.asset;
+    if (!id || !address || !/^[A-Za-z0-9]{20,128}$/.test(address) || !payUnits || !asAsked) throw badAnswer(200);
+    return { id, address, payUnits };
+  }
 
   return {
     provider: "ZAZAPAY",
 
     async requestToPay(input: RequestToPay): Promise<ProviderResult> {
-      const coin = input.coin ? ZAZAPAY_COINS[input.coin] : null;
-      if (!coin) throw new ProviderError("ZAZAPAY_BAD_REQUEST", "Choose a coin and network", false);
-      const create = async (): Promise<unknown> =>
-        dataOf(await http(`${cfg.baseUrl}/tenant/payments/stablecoin`, {
-          method: "POST",
-          headers: { ...headers, "content-type": "application/json", "idempotency-key": input.internalReference },
-          body: JSON.stringify({ reference: input.internalReference, asset: coin.asset, chain: coin.chain, amount: Number(input.amountMinor) / 100, amount_currency: "USD" }),
-        }));
-      let answer: unknown;
-      try {
-        answer = await create();
-      } catch (e) {
-        if (!isLost(e)) throw e;
-        answer = await create(); // same key: if the first one did go through, this returns it
-      }
-      const data = obj(answer);
-      const amount = obj(data["amount"]);
-      const id = str(data["id"]);
-      const address = str(obj(data["payment"])["address"]);
-      const toSend = coinUnits(amount["pay"]);
-      // Never show an address for anything but exactly what was asked.
-      const asAsked =
-        data["reference"] === input.internalReference && data["asset"] === coin.asset && data["chain"] === coin.chain &&
-        amount["source_currency"] === "USD" && coinUnits(amount["source"]) === input.amountMinor * PER_CENT && amount["pay_unit"] === coin.asset;
-      if (!id || !address || !/^[A-Za-z0-9]{20,128}$/.test(address) || !toSend || !asAsked) throw badAnswer(200);
-      return { status: "PENDING", providerReference: id, failure: null, instructions: WAITING, deposit: { address, amount: coinText(toSend) }, received: "0.00", detail: { transactionId: id, asset: coin.asset, chain: coin.chain } };
+      if (!input.coin) throw new ProviderError("ZAZAPAY_BAD_REQUEST", "Choose a coin and network", false);
+      const { id, address, payUnits } = await createPayment(input.internalReference, input.coin, input.amountMinor, "USD");
+      const coin = ZAZAPAY_COINS[input.coin];
+      return { status: "PENDING", providerReference: id, failure: null, instructions: WAITING, deposit: { address, amount: coinText(payUnits) }, received: "0.00", detail: { transactionId: id, asset: coin.asset, chain: coin.chain } };
+    },
+
+    createCediPayment: ({ reference, coin, amountMinor }) => createPayment(reference, coin, amountMinor, "GHS"),
+
+    async lookup(reference: string): Promise<ZazapayLookup> {
+      const res = await get(`/tenant/payments/${encodeURIComponent(reference)}`);
+      if (res.status === 404) return { id: null, status: null, confirmed: false, receivedUnits: 0n, priceUnits: 0n, currency: null, asset: null, chain: null, creditedAt: null };
+      return readLookup(reference, obj(dataOf(res)));
     },
 
     async status(reference: string): Promise<ProviderResult> {

@@ -20,7 +20,7 @@ export function CoinPicker({ value, onChange }: { value: ZazapayCoin; onChange: 
 }
 
 /** Where to send the coins, how many, and what has arrived so far. It asks for nothing: ZazaPay sees the transfer itself. */
-export function ZazapayPanel({ payment, polling, onRefresh }: { payment: ZazapayPaymentView & { address: string }; polling: boolean; onRefresh: () => void }) {
+export function ZazapayPanel({ payment, purpose = "order", polling, onRefresh }: { payment: ZazapayPaymentView & { address: string }; purpose?: "order" | "deposit"; polling: boolean; onRefresh: () => void }) {
   const [copied, setCopied] = useState<"address" | "amount" | null>(null);
   const copy = async (what: "address" | "amount") => {
     try {
@@ -53,9 +53,9 @@ export function ZazapayPanel({ payment, polling, onRefresh }: { payment: Zazapay
       <ul className="mt-3 list-disc space-y-1.5 rounded-md bg-amber-50 p-3 pl-7 t-meta text-amber-900">
         <li>Send only {payment.asset}, and only on {payment.network}. Anything else may be lost.</li>
         <li>The full {payment.remaining} {payment.asset} must arrive. If your wallet or exchange takes a fee, add it on top.</li>
-        <li>This address is for this order only.</li>
+        <li>This address is for this {purpose} only.</li>
       </ul>
-      <p className="t-meta mt-3 text-ink-600">Your order is confirmed by itself when the money arrives, usually within minutes. You can leave this page and come back from My orders.</p>
+      <p className="t-meta mt-3 text-ink-600">{purpose === "order" ? "Your order is confirmed by itself when the money arrives, usually within minutes. You can leave this page and come back from My orders." : "Your wallet is updated by itself when the money arrives, usually within minutes. You can leave this page and come back."}</p>
       <button type="button" onClick={onRefresh} disabled={polling} className="mt-2 w-full t-body text-ink-600 underline underline-offset-2 disabled:opacity-60">{polling ? "Checking…" : "I have sent it, check now"}</button>
     </div>
   );

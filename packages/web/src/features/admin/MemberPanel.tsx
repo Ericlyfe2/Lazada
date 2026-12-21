@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useBlocker } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createPortal } from "react-dom";
-import { ADMIN_ROLES, ROLE_LABELS, can, type AdminUserDetail, type SupportConversationDto, type WalletRequestDto, type WalletSummary, type WalletTx } from "@lazaada/shared";
+import { ADMIN_ROLES, ROLE_LABELS, can, type AdminUserDetail, type SupportConversationDto, type WalletDepositDto, type WalletRequestDto, type WalletSummary, type WalletTx } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { cedis } from "../../lib/cedis";
 import { useAuth } from "../../providers/AuthProvider";
@@ -13,7 +13,7 @@ import { inputCls } from "./cells";
 
 const TABS = ["Profile", "Money", "Adjustments", "Tickets", "Audit"] as const;
 type Tab = (typeof TABS)[number];
-interface MemberWallet { summary: WalletSummary; transactions: WalletTx[]; requests: WalletRequestDto[] }
+interface MemberWallet { summary: WalletSummary; transactions: WalletTx[]; requests: WalletRequestDto[]; deposits: WalletDepositDto[] }
 
 const box = "rounded-xl border border-[#E5E7EB] bg-white";
 const btn = "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:px-4";
@@ -159,6 +159,23 @@ export function MemberPanel({ id, onClose }: { id: string; onClose: () => void }
               ))}
               {waiting.length ? <p className="px-3 py-2 text-xs text-gray-500">Approve only after you have confirmed the money was received or sent. The app moves no money.</p> : null}
             </section>
+            {wallet.data.deposits.length > 0 ? (
+              <section aria-label="Crypto deposits" className={`${box} divide-y divide-[#E5E7EB]`}>
+                <p className={`${label} px-3 py-2`}>Crypto deposits ({wallet.data.deposits.filter((x) => x.status === "REVIEW").length} waiting for you)</p>
+                {wallet.data.deposits.map((x) => (
+                  <div key={x.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
+                    <span className="min-w-0 flex-1 break-words"><strong>{cedis(x.amountMinor)}</strong> · {x.status.toLowerCase()} · {x.received} {x.asset} received on {x.network} · {x.reference} · {when(x.createdAt)}{x.note ? <span className="block text-gray-500">{x.note}</span> : null}</span>
+                    {x.status === "REVIEW" ? (
+                      <>
+                        <button type="button" disabled={!mayMoney || isSelf || busy} className={dark} onClick={() => void act("Deposit credited.", () => send(`/wallet/deposits/${x.id}/decision`, "POST", { approve: true }))}>Credit {cedis(x.amountMinor)}</button>
+                        <button type="button" disabled={!mayMoney || isSelf || busy} className={plain} onClick={() => void act("Deposit closed.", () => send(`/wallet/deposits/${x.id}/decision`, "POST", { approve: false }))}>Close</button>
+                      </>
+                    ) : null}
+                  </div>
+                ))}
+                <p className="px-3 py-2 text-xs text-gray-500">Paid deposits are credited by themselves. One that waits brought money late, or not as agreed: check it in ZazaPay before you credit it.</p>
+              </section>
+            ) : null}
           </>
         ) : null}
         {rows.length === 0 ? <p className="text-sm text-gray-500">{tab === "Money" ? "No transactions yet." : "No adjustments have been made to this wallet."}</p> : (

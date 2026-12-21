@@ -26,6 +26,7 @@ import { productsRouter } from "./modules/products/router.js";
 import { wishlistRouter } from "./modules/wishlist/router.js";
 import { sellerRouter } from "./modules/seller/router.js";
 import { walletRouter } from "./modules/members/wallet.js";
+import { depositsRouter } from "./modules/members/deposits.js";
 import { supportRouter } from "./modules/support/router.js";
 import { notificationsRouter } from "./modules/notifications/router.js";
 import { deliveryRouter } from "./modules/delivery/router.js";
@@ -62,7 +63,7 @@ export function createApp(): Express {
   const api = express.Router();
   api.use(optionalAuth);
   api.use(currencyMiddleware);
-  api.use(currencyRouter, productsRouter, homeRouter, authRouter, facebookRouter, cartRouter, ordersRouter, wishlistRouter, sellerRouter, paymentsRouter, deliveryRouter, walletRouter, supportRouter, notificationsRouter);
+  api.use(currencyRouter, productsRouter, homeRouter, authRouter, facebookRouter, cartRouter, ordersRouter, wishlistRouter, sellerRouter, paymentsRouter, deliveryRouter, walletRouter, depositsRouter, supportRouter, notificationsRouter);
   api.use("/admin", requireAdmin, auditAdmin, adminRouter);
   app.use("/api/v1", api);
 

@@ -289,7 +289,7 @@ export function PrivacyPage() {
         <p>
           Online payments are taken on the payment company's own page (Stripe, PayPal or Paystack), so we never see your card
           number, PayPal password or crypto wallet. We send them the order number and the amount, and for crypto with
-          PayPal also your name, and for Paystack your email address. ZazaPay, which takes USDT and USDC, gets only a payment reference and the amount. We keep the payment reference they give us, and an invoice for each payment that our
+          PayPal also your name, and for Paystack your email address. ZazaPay, which takes USDT and USDC, gets only a payment reference and the amount, for an order or for money you add to your wallet. We keep the payment reference they give us, and an invoice for each payment that our
           finance staff can open.
         </p>
       </section>

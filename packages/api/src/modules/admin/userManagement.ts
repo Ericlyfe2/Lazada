@@ -117,7 +117,8 @@ async function loadDetail(id: string): Promise<AdminUserDetail> {
   const u = await prisma.user.findUnique({ where: { id }, select: userSelect });
   if (!u) throw new AppError(404, "USER_NOT_FOUND", "User not found");
   const [reset, recent, logins, wallet, pendingRequests] = await Promise.all([
-    latestReset(id), securityActivity(id), recentLogins(id), walletSummary(id), prisma.walletRequest.count({ where: { userId: id, status: "PENDING" } }),
+    latestReset(id), securityActivity(id), recentLogins(id), walletSummary(id),
+    Promise.all([prisma.walletRequest.count({ where: { userId: id, status: "PENDING" } }), prisma.walletDeposit.count({ where: { userId: id, status: "REVIEW" } })]).then(([asked, review]) => asked + review),
   ]);
   const now = Date.now();
   const active = reset && !reset.usedAt && !reset.invalidatedAt && reset.expiresAt.getTime() > now;

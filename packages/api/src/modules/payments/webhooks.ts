@@ -5,6 +5,7 @@ import { prisma } from "../../db/prisma.js";
 import { paymentConfig } from "./config.js";
 import { clientFor, healthFor } from "./registry.js";
 import { applyProviderResult, attemptForCallback, noteOnAttempt, syncAttempt } from "./service.js";
+import { depositForCallback, noteOnDeposit, syncDeposit } from "../members/deposits.js";
 import { verifyPayPalWebhook } from "./providers/paypal.js";
 import { httpFetch } from "./providers/types.js";
 import { parsePaystack, verifyPaystackSignature } from "./providers/paystack.js";
@@ -285,6 +286,23 @@ export async function handleZazapayWebhook(rawBody: string, header: (name: strin
     return { ok: true, reason: "event type not used" };
   }
   const attempt = await attemptForCallback("ZAZAPAY", payout ? text("payment_id") : text("id"), kept.reference);
+  const deposit = attempt ? null : await depositForCallback(payout ? text("payment_id") : text("id"), kept.reference);
+  if (deposit) {
+    if (payout) {
+      await noteOnDeposit(deposit, { payout: text("status"), net: text("net"), fee: text("fee"), transferFee: text("transfer_fee"), txHash: text("tx_hash") });
+      if (type === "tenant.payout.failed") console.warn(JSON.stringify({ event: "payments.zazapay_payout_failed", depositId: deposit.id }));
+      await finish(eventId, "ZAZAPAY", type === "tenant.payout.failed" ? "PAYOUT_FAILED" : "PAYOUT_COMPLETED");
+      return { ok: true, applied: true };
+    }
+    try {
+      const { status } = await syncDeposit(deposit.id, "PROVIDER");
+      await finish(eventId, "ZAZAPAY", `DEPOSIT_${status}`);
+      return { ok: true, applied: true };
+    } catch {
+      await finish(eventId, "ZAZAPAY", "STATUS_FAILED");
+      return { ok: true, retry: true, reason: "could not verify with provider" };
+    }
+  }
   if (!attempt) {
     await finish(eventId, "ZAZAPAY", "NO_ATTEMPT");
     return { ok: true, reason: "no matching attempt" };

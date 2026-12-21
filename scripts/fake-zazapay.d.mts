@@ -1,11 +1,14 @@
 import type { Server } from "node:http";
 export declare const FAKE_ZAZAPAY_PORT: number;
+export declare const GHS_RATE: number;
 export interface FakeZazaPayment {
   id: string;
   reference: string;
   asset: string;
   chain: string;
   price: number;
+  /** Coins to send. */
+  pay: number;
   currency: string;
   received: number;
   status: "pending" | "underpaid" | "confirmed";
@@ -33,6 +36,7 @@ export interface FakeZazapay {
     failCreate: number[];
     lookups: number;
     failLookup: number;
+    ghsRate: number;
   };
 }
 export declare function startFakeZazapay(port?: number, options?: { apiKey?: string; webhookSecret?: string; shopUrl?: string }): Promise<FakeZazapay>;

@@ -1,6 +1,6 @@
 /**
- * The member wallet: an append-only ledger in Ghana pesewas. Nothing here moves money. Staff record what they have
- * confirmed outside the app; members can ask, and only an approval by staff changes a balance.
+ * The member wallet: an append-only ledger in Ghana pesewas. Nothing in this file moves money: staff record
+ * what they have confirmed outside the app, and members can ask. Crypto deposits, which ZazaPay confirms, are in deposits.ts.
  */
 import { Router } from "express";
 import { Prisma, type WalletTransaction, type WalletRequest, type WalletTxKind } from "@prisma/client";
@@ -16,7 +16,7 @@ type Db = Prisma.TransactionClient;
 const MAX_PENDING = 5;
 
 /** Locks the member's row until the transaction ends, so two changes to one wallet cannot both pass a balance check. */
-async function lockMember(tx: Db, userId: string) {
+export async function lockMember(tx: Db, userId: string) {
   await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
   const user = await tx.user.findUnique({ where: { id: userId }, select: { id: true, deletedAt: true, canDeposit: true, canWithdraw: true } });
   if (!user || user.deletedAt) throw new AppError(404, "USER_NOT_FOUND", "User not found");

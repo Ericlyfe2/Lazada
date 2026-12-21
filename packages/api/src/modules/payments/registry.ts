@@ -117,7 +117,7 @@ function detailFor(provider: PaymentProvider, cfg: PaymentConfig, now: Date): Pr
 
   if (provider === "ZAZAPAY") {
     if (!cfg.zazapay.config) return off(`ZazaPay is not configured. Missing: ${cfg.zazapay.missing.join(", ")}.`);
-    return { ...base, configured: true, available: true, detail: "ZazaPay is configured with real money: USDT or USDC on orders of $50 or more. It keeps 1% plus 4 USDT of each payment. Refunds are sent by hand." };
+    return { ...base, configured: true, available: true, detail: "ZazaPay is configured with real money: USDT or USDC on orders of $50 or more, and for deposits to member wallets. It keeps 1% plus 4 USDT of each payment. Refunds are sent by hand." };
   }
 
   // Flashcoin: the gate is the source of truth.

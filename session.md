@@ -42,12 +42,12 @@ reports, photo credits, price sources). `member-profile-panel.html` at the root 
 - `convertMinor` (`shared/money.ts`) is the only display conversion. Shoppers can see **USD or GHS**
   (`DISPLAY_CURRENCIES`); a cedi price is a view of the dollar price. GBP is accepted in old data only.
 - An order freezes its display currency and rate when placed and is always shown at that rate; the charge stays in dollars.
-- The **member wallet** (section 6) is a separate ledger in Ghana pesewas. It is a record only: it moves no money and
-  cannot pay at checkout.
+- The **member wallet** (section 6) is a separate ledger in Ghana pesewas. Staff record what they confirm; crypto deposits
+  are credited once ZazaPay confirms them. It cannot pay at checkout.
 - Paystack (a Ghanaian account) charges cedis: the dollar total is converted once with a fresh, sane rate and that
   exact cedi amount is stored on the attempt and checked against what Paystack collected.
 
-## 4. Data model (`packages/api/prisma/schema.prisma`, 35 migrations)
+## 4. Data model (`packages/api/prisma/schema.prisma`, 36 migrations)
 
 - **People:** User (Neon Auth `authId`, `facebookId`, phone sign-in `phoneKey`/`passwordHash`, staff `isAdmin`+`adminRole`,
   status ACTIVE/SUSPENDED/DISABLED, soft delete, `sessionVersion`, login lockout, `username`, `walletCode` `LZD-WAL-…`,
@@ -64,7 +64,7 @@ reports, photo credits, price sources). `member-profile-panel.html` at the root 
   Shipment (one per shop, frozen commission), Delivery/Courier/DeliveryEvent (tracking), Review, WishlistItem.
 - **Money:** Payment (one per order, `invoiceNo`), PaymentEvent, PaymentAttempt (one try at a provider), its events,
   PaymentWebhookEvent, FinancialLedgerEntry (append-only), Refund, Payout, CommissionRate, FxRate,
-  WalletTransaction and WalletRequest (member wallet), Flashcoin tables.
+  WalletTransaction, WalletRequest, WalletDeposit and WalletDepositEvent (member wallet), Flashcoin tables.
 - **Sourcing:** Supplier, SupplierProduct/Variant/Offer, price calcs, FX, category map, duplicates, sync jobs and
   events, supplier orders and shipments, feed uploads, settings.
 - **Audit:** AdminAction (every staff change: who, role, what was sent, the values before, result).
@@ -84,7 +84,7 @@ NUL-byte refusal, `optionalAuth` (Neon bearer token or our `lz_session` cookie, 
 | Account | `/auth/session`, `/auth/logout`, `/auth/providers`, `/auth/phone/*`, `/auth/facebook/*`, `/auth/password-reset/confirm`, `/me`, `/me/preferences`, `/auth/profile`, `/me/addresses` |
 | Shopping | `/cart`, `/cart/items`, `/orders`, `/orders/:id`, `/orders/:id/cancel`, `/orders/:id/receipt`, `/wishlist`, `/reviews` |
 | Payments | `/payments/methods`, `/orders/:id/payments`, `/payments/attempts/:id` (+ refresh, cancel, USDT txid), webhooks for MTN, Telecel, Stripe, PayPal, Paystack, ZazaPay |
-| Members | `/wallet`, `/wallet/requests` |
+| Members | `/wallet`, `/wallet/requests`, `/wallet/deposits` (+ `:id`, refresh, cancel) |
 | Support | `/support/config`, `/support/conversations` (+ `:id`, messages, attachments, read, typing, close, reopen, rating), `/support/recover` (guests), `/support/whatsapp/webhook`, `/support/voice/*`, `/notifications` (+ read, push keys and subscriptions); staff `/admin/support/*` (overview, conversations, notes, context, agents, settings, replies, channels, deliveries) |
 | Sellers, delivery | `/seller/*` (apply, products, uploads, orders, earnings), tracking, courier jobs |
 | Admin | `/admin/*`: overview, orders, shipments, deliveries, couriers, payments (records, attempts, providers, summary, reconciliation, CSV), invoices, finance, commission, payouts, users (detail, profile, status, sessions, reset, role, permissions, note, wallet, conversations read-only), products (+ pricing, verify, image, uploads), categories, sellers, FX, activity, sourcing (~45 routes) |
@@ -1565,3 +1565,21 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
   its request limits (an open payment page asks every 15 seconds).
 - Still for the owner: ZazaPay account and approval, Tron payout address (24 hours to take effect), key and secret in Vercel,
   webhook URL in ZazaPay, then one real payment of at least $50.
+
+### 2026-12-21 — ZazaPay: crypto deposits to the member wallet
+- Asked (pasted brief): finish ZazaPay end to end, including automatic wallet credits. Orders were already done; this adds
+  deposits. CI passed on the earlier release, `2ed72c4`.
+- `modules/members/deposits.ts`, tables `wallet_deposits` and `wallet_deposit_events` (migration `20270404000000_wallet_deposits`,
+  additive). Status: PENDING, PROCESSING (part arrived), SUCCESSFUL; FAILED, CANCELLED, EXPIRED, REVIEW, REJECTED. ZazaPay has no
+  reversal, so there is no such status: staff use Adjust wallet.
+- **No conversion rule of ours:** ZazaPay prices the deposit in cedis (`amount_currency: GHS`) and the wallet gains exactly those
+  cedis. Credited once: member row locked, ledger key `deposit:<id>` unique. `canDeposit` applies. Smallest: 50 coins, about $50.
+- Only ZazaPay's own answer to our server credits. Late (24 hours), cancelled, short, or another price, currency or coin goes to
+  REVIEW: super admins are notified and decide in the member panel, Money tab. A partly paid one cannot be approved.
+- The daily payments job checks open deposits and looks back 30 days. `wallet.deposits_checked` in the log with `unreadable` above
+  0 means ZazaPay's answer was not understood: look at once, somebody may have paid.
+- ZazaPay takes 1% plus 4 USDT of a deposit, but the member is credited in full, and may ask to withdraw it: the shop bears that.
+- Account: sign-up needs the owner's email code, password, two-factor app and ZazaPay's approval. Not started. No keys, no
+  payout address, no webhook setting, no real payment. Vercel variables are not set.
+- **Not verified:** the cedi price in a real ZazaPay answer. The PDF guide documents it, the public docs show an older shape.
+- Checks on scratch `lazaada_fresh`: API 792 (27 new), Playwright 91 (1 new), shared 62, web unit 13, types, source lint and build, all clean.
