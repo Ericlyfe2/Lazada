@@ -37,10 +37,11 @@ import { userManagementRouter } from "./userManagement.js";
 import { pricingView, savePricing, setProductImage, verifyPricing } from "../catalog/pricing.js";
 import { presignPhotoUpload } from "../uploads/storage.js";
 import { membersRouter } from "./members.js";
+import { supportAdminRouter } from "../support/admin.js";
 import { deliveryAdminRouter } from "../delivery/admin.js";
 
 export const adminRouter = Router();
-adminRouter.use(operationsRouter, paymentsRouter, invoicesRouter, sourcingRouter, userManagementRouter, membersRouter, deliveryAdminRouter);
+adminRouter.use(operationsRouter, paymentsRouter, invoicesRouter, sourcingRouter, userManagementRouter, membersRouter, supportAdminRouter, deliveryAdminRouter);
 
 /** Maps Prisma "record not found" / FK errors to stable API errors. */
 function notFoundOn(err: unknown, code: string, message: string): never {

@@ -5,6 +5,8 @@ import { PageNav, SiteFooter, ToTop } from "../components/ui/PageNav";
 import { CookieBanner } from "../components/ui/CookieBanner";
 import { useCart } from "../lib/hooks";
 import { CurrencyNote } from "../components/ui/CurrencySwitcher";
+import { SupportWidget } from "../components/support/SupportWidget";
+import { NotificationBell } from "../components/support/NotificationBell";
 
 const TABS: { to: string; label: string; icon: IconName }[] = [
   { to: "/", label: "Home", icon: "home" },
@@ -38,6 +40,7 @@ export function AppShell() {
           <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-lg bg-pink text-white">L</span>
           Lazaada
         </Link>
+        <div className="hidden items-center pr-2 md:order-last md:flex"><NotificationBell /></div>
         <ul className="flex flex-1 md:justify-end">
           {TABS.map((t) => (
             <li key={t.to} className="flex-1 md:flex-none">
@@ -74,6 +77,7 @@ export function AppShell() {
       <ScrollRestoration />
       <ScrollReveal />
       <CookieBanner />
+      <SupportWidget />
     </div>
   );
 }

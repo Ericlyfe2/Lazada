@@ -1,11 +1,11 @@
 /** What staff may do on one member's account, beyond status and recovery (see userManagement.ts). */
 import { Router, type Request } from "express";
-import { memberNoteSchema, memberPermissionsSchema, ticketReplySchema, ticketStatusSchema, walletAdjustSchema, walletDecisionSchema } from "@lazaada/shared";
+import { memberNoteSchema, memberPermissionsSchema, walletAdjustSchema, walletDecisionSchema } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { AppError, param, parse, requireUser } from "../../lib/errors.js";
 import { requirePermission } from "../../middleware/admin.js";
 import { adjustWallet, decideRequest, toRequest, toTx, walletSummary } from "../members/wallet.js";
-import { replyToTicket, setTicketStatus, ticketsOf } from "../members/support.js";
+import { listForCustomer } from "../support/service.js";
 
 export const membersRouter = Router();
 
@@ -68,13 +68,5 @@ membersRouter.post("/users/:id/wallet/requests/:requestId/decision", requirePerm
 });
 
 membersRouter.get("/users/:id/tickets", requirePermission("customers:view"), async (req, res) => {
-  res.json({ items: await ticketsOf(await member(req)) });
-});
-membersRouter.post("/users/:id/tickets/:ticketId/messages", requirePermission("support:manage"), async (req, res) => {
-  const { body } = parse(ticketReplySchema, req.body);
-  res.status(201).json(await replyToTicket(await member(req), param(req, "ticketId"), requireUser(req), true, body));
-});
-membersRouter.patch("/users/:id/tickets/:ticketId", requirePermission("support:manage"), async (req, res) => {
-  const { status } = parse(ticketStatusSchema, req.body);
-  res.json(await setTicketStatus(await member(req), param(req, "ticketId"), status));
+  res.json({ items: await listForCustomer({ kind: "customer", userId: await member(req), guestTicketId: null }) });
 });

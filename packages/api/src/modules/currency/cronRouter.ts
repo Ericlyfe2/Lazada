@@ -3,6 +3,8 @@ import type { Request, RequestHandler } from "express";
 import { AppError } from "../../lib/errors.js";
 import { fetchRatesOnce } from "../../jobs/fetchRates.js";
 import { runPaymentsMaintenance } from "../../jobs/paymentsMaintenance.js";
+import { processDeliveries } from "../notifications/service.js";
+import { escalate } from "../support/service.js";
 import { generateProducts, rng } from "../../db/catalog.js";
 import { bumpFeedVersion } from "../../db/redis.js";
 import { prisma } from "../../db/prisma.js";
@@ -44,7 +46,11 @@ export const newArrivalsHandler: RequestHandler = async (req, res) => {
 /** Reconciles payments, closes abandoned attempts and reports discrepancies. Safe to call as often as wanted. */
 export const paymentsMaintenanceHandler: RequestHandler = async (req, res) => {
   assertCron(req);
-  res.json({ ok: true, ...(await runPaymentsMaintenance()) });
+  const payments = await runPaymentsMaintenance();
+  // the same daily run retries notifications that could not be delivered and raises support conversations left waiting
+  const notifications = await processDeliveries({ limit: 200 });
+  const escalated = await escalate();
+  res.json({ ok: true, ...payments, notifications, escalated });
 };
 
 /** Queues the scheduled supplier syncs that are due, then works the job queue for up to ~45 seconds. Safe to call as often as wanted. */

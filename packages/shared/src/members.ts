@@ -48,14 +48,3 @@ export interface WalletView {
   transactions: WalletTx[];
   requests: WalletRequestDto[];
 }
-
-export type TicketStatus = "OPEN" | "ANSWERED" | "CLOSED";
-
-export interface TicketDto {
-  id: string;
-  subject: string;
-  status: TicketStatus;
-  createdAt: string;
-  updatedAt: string;
-  messages: { id: string; fromStaff: boolean; body: string; at: string }[];
-}

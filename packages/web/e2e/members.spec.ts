@@ -73,7 +73,7 @@ test("staff run a member's account and the member sees their side of it", async 
   const member = await memberContext(browser);
   const memberProblems = watch(member);
 
-  // the member asks for a deposit and opens a ticket
+  // the member asks for a deposit and starts a support conversation
   await member.getByLabel("Amount (GH₵)").fill("40");
   await member.getByLabel("Your payment reference").fill("MoMo 998877");
   await member.getByRole("button", { name: "Send request" }).click();
@@ -81,10 +81,12 @@ test("staff run a member's account and the member sees their side of it", async 
   await expect(member.getByTestId("wallet-balance")).toHaveText("GH₵ 0.00");
   await noSidewaysScroll(member);
   await member.goto("/support");
-  await member.getByLabel("Subject").fill("Where is my parcel");
-  await member.getByLabel("How can we help?").fill("It has not come yet.");
-  await member.getByRole("button", { name: "Open ticket" }).click();
-  await expect(member.getByRole("article", { name: "Where is my parcel" })).toContainText("open");
+  const chat = member.locator("#support-chat");
+  await chat.getByRole("button", { name: "Start a new conversation" }).click();
+  await chat.getByLabel("Subject").fill("Where is my parcel");
+  await chat.getByLabel("Message").fill("It has not come yet.");
+  await chat.getByRole("button", { name: "Send message" }).click();
+  await expect(chat.getByTestId("support-thread")).toContainText(/Your reference is LZD-SUP-\d{6}/);
 
   await signIn(page, adminEmail, "/admin/users");
   await expect(page.getByRole("heading", { name: "User Management & Security" })).toBeVisible();
@@ -127,10 +129,10 @@ test("staff run a member's account and the member sees their side of it", async 
   await expect(panel.getByRole("row", { name: /Opening credit/ })).toContainText("+GH₵ 150.50");
   await expect(panel.getByRole("row", { name: /Deposit/ })).toHaveCount(0);
 
+  // the member's conversations are listed read-only; replies happen in the Support Centre
   await panel.getByRole("tab", { name: "Tickets" }).click();
-  await panel.getByLabel("Reply to Where is my parcel").fill("It ships today.");
-  await panel.getByRole("button", { name: "Send reply" }).click();
-  await expect(panel.getByRole("article", { name: "Where is my parcel" })).toContainText("answered");
+  await expect(panel.getByText("Where is my parcel")).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Open in Support Centre" })).toHaveAttribute("href", /\/admin\/support\?c=/);
 
   // permissions are saved, and the member is refused by the server
   await panel.getByRole("checkbox", { name: "Can request withdrawals" }).uncheck();

@@ -32,6 +32,7 @@ export const router = createBrowserRouter([
       { path: "cart", ...lazyPage(() => import("../features/cart/CartPage"), "CartPage") },
       { path: "checkout", ...lazyPage(() => import("../features/checkout/CheckoutPage"), "CheckoutPage") },
       { path: "pay/usdt", ...lazyPage(() => import("../features/checkout/UsdtPayPage"), "UsdtPayPage") },
+      { path: "support", ...lazyPage(() => import("../features/account/SupportPage"), "SupportPage") },
       { path: "pay/bank", ...lazyPage(() => import("../features/checkout/BankTransferPage"), "BankTransferPage") },
       {
         // Signed-out visitors are sent to sign in and returned here afterwards.
@@ -45,7 +46,6 @@ export const router = createBrowserRouter([
           { path: "wishlist", ...lazyPage(() => import("../features/orders/WishlistPage"), "WishlistPage") },
           { path: "sell", ...lazyPage(() => import("../features/seller/SellerPage"), "SellerPage") },
           { path: "wallet", ...lazyPage(() => import("../features/account/WalletPage"), "WalletPage") },
-          { path: "support", ...lazyPage(() => import("../features/account/SupportPage"), "SupportPage") },
         ],
       },
       { path: "login", element: <GuestOnly />, children: [
@@ -100,6 +100,8 @@ export const router = createBrowserRouter([
           { path: "sourcing/orders", ...lazyPage(() => import("../features/admin/sourcing/SourcingOrders"), "SourcingOrders") },
           { path: "sourcing/jobs", ...lazyPage(() => import("../features/admin/sourcing/SourcingJobs"), "SourcingJobs") },
           { path: "sourcing/settings", ...lazyPage(() => import("../features/admin/sourcing/SourcingSettings"), "SourcingSettings") },
+          { path: "support", ...lazyPage(() => import("../features/admin/support/SupportCentre"), "SupportCentre") },
+          { path: "support/settings", ...lazyPage(() => import("../features/admin/support/SupportSettings"), "SupportSettings") },
         ],
       },
       { path: "*", element: <NotFoundPage /> },

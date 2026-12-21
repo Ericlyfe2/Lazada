@@ -28,8 +28,3 @@ export const memberPermissionsSchema = z
   .refine((v) => v.canDeposit !== undefined || v.canWithdraw !== undefined, { message: "Send a permission to change" });
 
 export const memberNoteSchema = z.object({ note: z.string().max(5000, "Keep the note under 5,000 characters") });
-
-const message = z.string().trim().min(1, "Write a message").max(4000);
-export const ticketCreateSchema = z.object({ subject: z.string().trim().min(3, "Add a subject").max(120), body: message });
-export const ticketReplySchema = z.object({ body: message });
-export const ticketStatusSchema = z.object({ status: z.enum(["OPEN", "CLOSED"]) });

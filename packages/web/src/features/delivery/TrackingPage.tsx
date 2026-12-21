@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DELIVERY_STATUS_LABELS, IN_TRANSIT, type DeliveryStatus, type OrderTracking, type TrackedParcel } from "@lazaada/shared";
 import { api } from "../../lib/api";
@@ -130,6 +130,7 @@ export function TrackingPage() {
       <header>
         <h1 className="t-display">Track order {t.number}</h1>
         {t.address ? <p className="t-meta text-ink-600">To {t.address.name}, {t.address.line1}, {t.address.city}, {t.address.region} {t.address.postalCode}</p> : null}
+        <Link to={`/support?order=${encodeURIComponent(id)}`} className="t-meta font-semibold text-pink underline underline-offset-2">Problem with this delivery? Contact support</Link>
       </header>
       {waiting ? (
         <div className="rounded-card bg-surface p-3">

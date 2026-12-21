@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { looksLikeEmail, normalizePhone, type MePayload } from "@lazaada/shared";
 import { api, ApiError, setSignedIn } from "../lib/api";
@@ -332,7 +333,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await api("/auth/logout", { method: "POST" }).catch(() => undefined);
         setSignedIn(false);
         localStorage.removeItem("hasSession");
-        setUser(null);
+        // Render signed-out first, so queries that need a sign-in are switched off before everything is refetched
+        // (otherwise they fetch once more with no session and log a 401).
+        flushSync(() => setUser(null));
         await qc.invalidateQueries();
       },
     }),

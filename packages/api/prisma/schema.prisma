@@ -155,6 +155,11 @@ model User {
   walletRequests     WalletRequest[]
   adminNote          UserAdminNote?
   tickets            SupportTicket[]
+  assignedTickets    SupportTicket[]      @relation("SupportAssignee")
+  notifications      Notification[]
+  pushSubscriptions  PushSubscription[]
+  /// last time this staff member had the support inbox open; shoppers see "online" only shortly after
+  supportSeenAt      DateTime?            @map("support_seen_at")
   shop               Seller?
   paymentAttempts    PaymentAttempt[]
   courier            Courier?
@@ -1337,33 +1342,244 @@ model UserAdminNote {
 
 enum TicketStatus {
   OPEN
-  ANSWERED
+  ANSWERED // no longer written; migrated to WAITING_CUSTOMER
   CLOSED
+  IN_PROGRESS
+  WAITING_CUSTOMER
+  WAITING_SUPPORT
+  RESOLVED
 }
 
+enum SupportPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum SupportChannel {
+  CHAT
+  WHATSAPP
+  PHONE
+}
+
+enum SupportMessageKind {
+  MESSAGE
+  AUTO
+  SYSTEM
+  NOTE
+}
+
+/// One support conversation (a ticket). The reference is given by the database (support_ref_seq).
 model SupportTicket {
-  id        String           @id @default(uuid())
-  userId    String           @map("user_id")
-  subject   String
-  status    TicketStatus     @default(OPEN)
-  createdAt DateTime         @default(now()) @map("created_at")
-  updatedAt DateTime         @updatedAt @map("updated_at")
-  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  messages  SupportMessage[]
+  id                  String           @id @default(uuid())
+  reference           String           @unique @default(dbgenerated("('LZD-SUP-'::text || lpad((nextval('support_ref_seq'::regclass))::text, 6, '0'::text))"))
+  /// null for a guest or an unlinked WhatsApp contact
+  userId              String?          @map("user_id")
+  subject             String
+  category            String           @default("OTHER")
+  status              TicketStatus     @default(OPEN)
+  priority            SupportPriority  @default(NORMAL)
+  channel             SupportChannel   @default(CHAT)
+  assigneeId          String?          @map("assignee_id")
+  orderId             String?          @map("order_id")
+  guestName           String?          @map("guest_name")
+  guestEmail          String?          @map("guest_email")
+  /// sha-256 of the guest's secret; the secret itself is only ever in the guest's cookie or recovery code
+  guestTokenHash      String?          @map("guest_token_hash")
+  /// WhatsApp: the customer's number as WhatsApp sends it (digits only)
+  waId                String?          @map("wa_id")
+  waOptedOut          Boolean          @default(false) @map("wa_opted_out")
+  lastInboundAt       DateTime?        @map("last_inbound_at")
+  firstResponseAt     DateTime?        @map("first_response_at")
+  resolvedAt          DateTime?        @map("resolved_at")
+  closedAt            DateTime?        @map("closed_at")
+  lastActivityAt      DateTime         @default(now()) @map("last_activity_at")
+  rating              Int?
+  ratingComment       String?          @map("rating_comment")
+  customerTypingAt    DateTime?        @map("customer_typing_at")
+  staffTypingAt       DateTime?        @map("staff_typing_at")
+  customerFetchedAt   DateTime?        @map("customer_fetched_at")
+  customerReadAt      DateTime?        @map("customer_read_at")
+  staffFetchedAt      DateTime?        @map("staff_fetched_at")
+  staffReadAt         DateTime?        @map("staff_read_at")
+  escalatedAt         DateTime?        @map("escalated_at")
+  createdAt           DateTime         @default(now()) @map("created_at")
+  updatedAt           DateTime         @updatedAt @map("updated_at")
+  user                User?            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignee            User?            @relation("SupportAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  messages            SupportMessage[]
+  attachments         SupportAttachment[]
+  events              SupportEvent[]
+  calls               SupportCall[]
 
   @@index([userId, updatedAt])
+  @@index([status, lastActivityAt])
+  @@index([assigneeId, status])
+  @@index([waId])
   @@map("support_tickets")
 }
 
 model SupportMessage {
+  id             String             @id @default(uuid())
+  ticketId       String             @map("ticket_id")
+  /// null for automatic and system messages and for WhatsApp customers without an account
+  authorId       String?            @map("author_id")
+  fromStaff      Boolean            @default(false) @map("from_staff")
+  kind           SupportMessageKind @default(MESSAGE)
+  body           String
+  /// from the sending screen: the same id twice is the same message
+  clientId       String?            @map("client_id")
+  /// WhatsApp message id
+  externalId     String?            @unique @map("external_id")
+  externalStatus String?            @map("external_status")
+  externalError  String?            @map("external_error")
+  createdAt      DateTime           @default(now()) @map("created_at")
+  ticket         SupportTicket      @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  attachment     SupportAttachment?
+
+  @@unique([ticketId, clientId])
+  @@index([ticketId, createdAt])
+  @@map("support_messages")
+}
+
+/// Kept in the database, not the public photo bucket, so only the conversation's people can open it.
+model SupportAttachment {
+  id          String         @id @default(uuid())
+  ticketId    String         @map("ticket_id")
+  messageId   String         @unique @map("message_id")
+  fileName    String         @map("file_name")
+  contentType String         @map("content_type")
+  size        Int
+  data        Bytes
+  createdAt   DateTime       @default(now()) @map("created_at")
+  ticket      SupportTicket  @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  message     SupportMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId])
+  @@map("support_attachments")
+}
+
+/// What happened to a conversation: assignment, status and priority changes, ratings. Only ever added to.
+model SupportEvent {
   id        String        @id @default(uuid())
   ticketId  String        @map("ticket_id")
-  authorId  String        @map("author_id")
-  fromStaff Boolean       @default(false) @map("from_staff")
-  body      String
+  actorId   String?       @map("actor_id")
+  type      String
+  data      Json?
   createdAt DateTime      @default(now()) @map("created_at")
   ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
 
   @@index([ticketId, createdAt])
-  @@map("support_messages")
+  @@map("support_events")
+}
+
+model SupportSavedReply {
+  id        String   @id @default(uuid())
+  title     String
+  body      String
+  createdBy String   @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("support_saved_replies")
+}
+
+model SupportSetting {
+  id        Int      @id @default(1)
+  data      Json
+  updatedBy String?  @map("updated_by")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("support_settings")
+}
+
+/// A browser call to support through the voice provider. Written only from the provider's signed callbacks.
+model SupportCall {
+  id          String         @id @default(uuid())
+  callSid     String         @unique @map("call_sid")
+  userId      String?        @map("user_id")
+  ticketId    String?        @map("ticket_id")
+  status      String
+  durationSec Int?           @map("duration_sec")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+  ticket      SupportTicket? @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+
+  @@map("support_calls")
+}
+
+/// A WhatsApp webhook event, kept so the same event is never processed twice.
+model WhatsAppEvent {
+  id         String   @id
+  kind       String
+  receivedAt DateTime @default(now()) @map("received_at")
+
+  @@map("whatsapp_events")
+}
+
+// ---- Notifications ----
+
+model Notification {
+  id         String                 @id @default(uuid())
+  userId     String                 @map("user_id")
+  kind       String
+  title      String
+  body       String
+  sender     String
+  link       String
+  ticketId   String?                @map("ticket_id")
+  readAt     DateTime?              @map("read_at")
+  createdAt  DateTime               @default(now()) @map("created_at")
+  user       User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries NotificationDelivery[]
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+enum NotificationChannel {
+  PUSH
+  EMAIL
+}
+
+enum NotificationStatus {
+  PENDING
+  PROCESSING
+  SENT
+  DELIVERED
+  FAILED
+  RETRYING
+  EXPIRED
+}
+
+/// One try to tell someone about a notification outside the app. SENT means the provider accepted it.
+model NotificationDelivery {
+  id             String              @id @default(uuid())
+  notificationId String              @map("notification_id")
+  channel        NotificationChannel
+  status         NotificationStatus     @default(PENDING)
+  attempts       Int                 @default(0)
+  nextAttemptAt  DateTime            @default(now()) @map("next_attempt_at")
+  lastError      String?             @map("last_error")
+  createdAt      DateTime            @default(now()) @map("created_at")
+  updatedAt      DateTime            @updatedAt @map("updated_at")
+  notification   Notification        @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt])
+  @@map("notification_deliveries")
+}
+
+model PushSubscription {
+  id            String    @id @default(uuid())
+  userId        String    @map("user_id")
+  endpoint      String    @unique
+  p256dh        String
+  auth          String
+  userAgent     String?   @map("user_agent")
+  lastSuccessAt DateTime? @map("last_success_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscriptions")
 }

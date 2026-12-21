@@ -15,7 +15,8 @@ export const SLOGAN = "Find it. Love it. Get it.";
 /** TODO: replace with real support contact details. The `.example` address makes the placeholder obvious. */
 export const CONTACT = {
   email: "support@lazaada.example",
-  phone: "+1 (555) 000-0000",
+  /** The one support number lives in @lazaada/shared (SUPPORT_PHONE_DISPLAY); this mirrors it for older imports. */
+  phone: "+1 (571) 504-1126",
   /** A short city/country line, or empty to hide it. */
   address: "«City, Country»",
 } as const;

@@ -6,6 +6,7 @@ import { EmptyState } from "../../components/ui/States";
 import { Icon, type IconName } from "../../components/ui/Icon";
 import { useBack } from "../../lib/useBack";
 import { AdminBackdrop } from "./AdminBackdrop";
+import { NotificationBell } from "../../components/support/NotificationBell";
 
 type Section = [to: string, label: string, permission: AdminPermission, icon: IconName];
 const GROUPS: [title: string, sections: Section[]][] = [
@@ -14,6 +15,7 @@ const GROUPS: [title: string, sections: Section[]][] = [
   ["Sales", [["orders", "Orders", "orders:view", "box"], ["deliveries", "Deliveries", "orders:view", "truck"]]],
   ["Money", [["payments", "Payments", "payments:view", "pay"], ["invoices", "Invoices", "payments:view", "list"], ["finance", "Finance", "finance:view", "chart"], ["payouts", "Payouts", "payouts:view", "wallet"], ["fx", "FX rates", "finance:view", "globe"]]],
   ["People", [["users", "User Management & Security", "customers:view", "users"]]],
+  ["Support", [["support", "Customer Support Centre", "support:manage", "headset"], ["support/settings", "Support settings", "support:manage", "gear"]]],
   ["Sourcing", [
     ["sourcing", "Sourcing overview", "sourcing:view", "layers"], ["sourcing/suppliers", "Suppliers", "sourcing:view", "store"], ["sourcing/catalogue", "Catalogue and imports", "sourcing:view", "list"],
     ["sourcing/review", "Mapping and duplicates", "sourcing:view", "link"], ["sourcing/pricing", "Pricing and rates", "sourcing:view", "coin"], ["sourcing/stock", "Stock sync", "sourcing:view", "refresh"],
@@ -37,7 +39,7 @@ function Sections({ role, onPick }: { role: AdminRole | null | undefined; onPick
             <ul>
               {visible.map(([to, label, , icon], i) => (
                 <li key={to} className="admin-nav-item" style={{ "--i": i } as CSSProperties}>
-                  <NavLink to={`/admin/${to}`} end={to === "sourcing"} onClick={onPick} className={({ isActive }) => `admin-nav-link t-body flex items-center gap-2 rounded-card px-3 py-2 md:py-1.5 ${isActive ? "is-active font-semibold text-pink" : "text-ink-600"}`}><Icon name={icon} size={16} className="shrink-0" />{label}</NavLink>
+                  <NavLink to={`/admin/${to}`} end={to === "sourcing" || to === "support"} onClick={onPick} className={({ isActive }) => `admin-nav-link t-body flex items-center gap-2 rounded-card px-3 py-2 md:py-1.5 ${isActive ? "is-active font-semibold text-pink" : "text-ink-600"}`}><Icon name={icon} size={16} className="shrink-0" />{label}</NavLink>
                 </li>
               ))}
             </ul>
@@ -107,6 +109,7 @@ export function AdminLayout() {
               <span className="max-md:hidden">Back</span>
             </button>
             <h1 className="t-display">Admin</h1>
+            <span className="ml-auto md:order-last"><NotificationBell staff /></span>
             <p className="admin-crumb t-meta min-w-0 truncate text-ink-600">
               {detail === "sellers" ? "Sellers · Shop details" : detail ? "Invoices · Invoice" : current?.[1]}
               {/* the phone has no room for both, and the page name matters more there */}

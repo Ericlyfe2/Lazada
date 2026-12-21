@@ -95,6 +95,7 @@ export function OrdersPage() {
               </Link>
             ) : null}
             <Link to={`/orders/${open.id}/receipt`} className="t-meta mt-1 inline-block underline underline-offset-2">View receipt</Link>
+            <Link to={`/support?order=${open.id}`} className="t-meta ml-3 mt-1 inline-block underline underline-offset-2" data-testid="order-help">Get help with this order</Link>
             <ul className="t-meta mt-1 text-ink-600">
               {open.shipments.map((s, i) => <li key={i}>{s.seller}: {s.status.toLowerCase()}</li>)}
             </ul>

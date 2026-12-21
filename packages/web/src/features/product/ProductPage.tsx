@@ -114,7 +114,7 @@ export function ProductPage() {
         <h1 className="t-body">
           {p.seller.isMall ? <span className="t-badge mr-1 rounded-badge bg-mall px-1 py-0.5 text-white">LazMall</span> : null}{p.title}
         </h1>
-        <div className="flex items-center justify-between"><RatingStars rating={p.rating} sold={p.soldCount} /></div>
+        <div className="flex items-center justify-between"><RatingStars rating={p.rating} sold={p.soldCount} /><Link to="/support" className="t-meta text-ink-600 underline">Questions? Ask support</Link></div>
         {p.coinSavings ? <p className="t-meta text-accent-orange">Coins save {p.coinSavings.formatted}</p> : null}
         <p className="t-meta text-accent-green">{p.freeShipping ? "Free shipping" : "Shipping calculated at checkout"}</p>
         {p.brand ? <p className="t-meta text-ink-600">Brand: <Link to={`/search?brand=${encodeURIComponent(p.brand)}`} className="underline">{p.brand}</Link></p> : null}

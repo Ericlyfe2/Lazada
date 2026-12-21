@@ -1,4 +1,5 @@
 /** A member's own wallet record, and asking staff to record a deposit or pay a withdrawal. */
+import { Link } from "react-router";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { WalletRequestKind, WalletView } from "@lazaada/shared";
@@ -43,7 +44,7 @@ export function WalletPage() {
       <Section>
         <div className="space-y-2 p-3">
           <h1 className="t-display">My wallet</h1>
-          <p className="t-meta text-ink-600">Wallet ID {w.walletCode}. This is a record kept by our team; it cannot be used to pay at checkout.</p>
+          <p className="t-meta text-ink-600">Wallet ID {w.walletCode}. This is a record kept by our team; it cannot be used to pay at checkout. Questions? <Link to="/support" className="underline">Contact support</Link>.</p>
           <div className="grid grid-cols-2 gap-2">
             <div className={card}><p className="t-meta text-ink-600">Balance</p><p className="t-title" data-testid="wallet-balance">{cedis(w.summary.balanceMinor)}</p>{w.summary.heldMinor ? <p className="t-meta text-ink-600">{cedis(w.summary.heldMinor)} held for withdrawal</p> : null}</div>
             <div className={card}><p className="t-meta text-ink-600">Promo credit</p><p className="t-title">{cedis(w.summary.promoMinor)}</p><p className="t-meta text-ink-600">Not withdrawable</p></div>

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router";
 import { formatPhone, normalizePhone } from "@lazaada/shared";
 import { useAuth } from "../../providers/AuthProvider";
 import { TextField } from "../../components/ui/TextField";
@@ -51,6 +52,7 @@ export function ProfileSection() {
           <h2 className="t-title">{fullName(user)}</h2>
           {user.email ? <p className="t-meta text-ink-600">{user.email}</p> : null}
           <p className="t-meta text-ink-600">{user.phone ? formatPhone(user.phone) : "No phone number saved"}</p>
+          <Link to="/support" className="t-meta text-pink underline underline-offset-2">Help with your account</Link>
         </div>
         {!editing ? (
           <button type="button" onClick={open} className="t-body font-semibold text-pink">

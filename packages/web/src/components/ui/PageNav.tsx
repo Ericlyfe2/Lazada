@@ -7,6 +7,8 @@ import { api } from "../../lib/api";
 import { BRAND, CONTACT, SOCIALS, TAGLINE } from "../../lib/contact";
 import { Icon, type IconName } from "./Icon";
 import { CurrencySwitcher } from "./CurrencySwitcher";
+import { NotificationBell } from "../support/NotificationBell";
+import { SUPPORT_PHONE_DISPLAY, SUPPORT_TEL_URL, SUPPORT_WHATSAPP_URL } from "@lazaada/shared";
 
 type Crumb = { label: string; to?: string };
 /** Where a page sits, and where "Back" goes when there is no history to go back through. */
@@ -33,11 +35,11 @@ export function placeOf(pathname: string): Place {
     case "/search": return page("Search");
     case "/account": return page("Account");
     case "/messages": return page("Messages");
+    case "/support": return page("Customer support");
     case "/orders": return page("My orders", "/account", ACCOUNT);
     case "/wishlist": return page("Wishlist", "/account", ACCOUNT);
     case "/sell": return page("Sell", "/account", ACCOUNT);
     case "/wallet": return page("Wallet", "/account", ACCOUNT);
-    case "/support": return page("Support", "/account", ACCOUNT);
     case "/deliveries": return page("My deliveries", "/account", ACCOUNT);
     case "/pay/return": return page("Payment", "/orders", ORDERS);
     case "/login": return page("Sign in");
@@ -54,6 +56,7 @@ export function placeOf(pathname: string): Place {
 // Home and Cart already live in the main bar, so they are not repeated here — only shortcuts the main bar lacks.
 const SHORTCUTS: { to: string; label: string; aria: string; icon: IconName }[] = [
   { to: "/search", label: "Search", aria: "Search the shop", icon: "search" },
+  { to: "/support", label: "Help", aria: "Customer support", icon: "headset" },
   { to: "/orders", label: "Orders", aria: "Go to my orders", icon: "box" },
   { to: "/wishlist", label: "Wishlist", aria: "Go to my wishlist", icon: "heart" },
 ];
@@ -93,10 +96,11 @@ export function PageNav() {
         </ol>
       </nav>
       <CurrencySwitcher />
+      <span className="md:hidden"><NotificationBell /></span>
       <ul className="flex shrink-0 items-center gap-1">
         {SHORTCUTS.map((s) => (
           // Search stays visible on phones; Orders and Wishlist appear on wider screens.
-          <li key={s.to} className={s.to === "/search" ? "" : "hidden md:block"}>
+          <li key={s.to} className={s.to === "/search" || s.to === "/support" ? "" : "hidden md:block"}>
             <Link to={s.to} aria-label={s.aria} className={`${button} w-8 justify-center md:w-auto md:px-3 ${pathname === s.to ? "border-pink bg-pink-soft text-pink" : ""}`}>
               <Icon name={s.icon} size={16} />
               <span className="hidden t-meta font-semibold md:inline">{s.label}</span>
@@ -139,7 +143,9 @@ export function SiteFooter({ lift }: { lift: boolean }) {
             <p className="mt-3 max-w-xs t-body leading-5 text-ink-600">{TAGLINE}</p>
             <ul className="mt-4 space-y-1.5 t-meta text-ink-600">
               <li><a href={`mailto:${CONTACT.email}`} className="hover:text-pink">{CONTACT.email}</a></li>
-              <li><a href={`tel:${CONTACT.phone.replace(/[^+\d]/g, "")}`} className="hover:text-pink">{CONTACT.phone}</a></li>
+              <li><a href={SUPPORT_TEL_URL} className="hover:text-pink">Call {SUPPORT_PHONE_DISPLAY}</a></li>
+              <li><a href={SUPPORT_WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="hover:text-pink">WhatsApp {SUPPORT_PHONE_DISPLAY}</a></li>
+              <li><Link to="/support" className="hover:text-pink">Customer support centre</Link></li>
               {CONTACT.address ? <li>{CONTACT.address}</li> : null}
             </ul>
             {socials.length > 0 ? (

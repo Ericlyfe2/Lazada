@@ -626,6 +626,7 @@ export function CheckoutPage() {
       <header className="sticky top-[var(--page-top)] z-30 flex items-center justify-between overflow-hidden px-3 py-3" style={{ background: "var(--brand-pink-grad)" }}>
         <HeroFx />
         <h1 className="t-display relative">Checkout</h1>
+        <Link to="/support" className="relative t-meta font-semibold underline" data-testid="help-link">Need help?</Link>
       </header>
       <Stepper step={step} />
 

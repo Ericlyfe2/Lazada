@@ -36,6 +36,7 @@ export function ReceiptPage() {
       <header className="px-3 py-3" style={{ background: "var(--brand-pink-grad)" }}>
         <h1 className="t-display">Receipt</h1>
         <p className="t-meta">Order {r.number} · {new Date(r.placedAt).toLocaleDateString()}</p>
+        <Link to={`/support?order=${encodeURIComponent(id)}`} className="t-meta mt-1 inline-block font-semibold underline underline-offset-2">Get help with this order</Link>
       </header>
 
       {shops.map((shop) => (

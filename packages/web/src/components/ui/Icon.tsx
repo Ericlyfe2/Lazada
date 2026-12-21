@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 export type IconName =
   | "home" | "mall" | "chat" | "cart" | "user" | "search" | "camera" | "heart" | "star" | "coin" | "ticket"
   | "wallet" | "box" | "truck" | "review" | "return" | "gear" | "chevron" | "plus" | "minus" | "check" | "close"
-  | "menu" | "pay" | "gift" | "back" | "next" | "up" | "store" | "grid" | "chart" | "activity" | "users" | "tag" | "layers" | "globe" | "link" | "list" | "refresh" | "ban" | "pencil";
+  | "menu" | "pay" | "gift" | "back" | "next" | "up" | "store" | "grid" | "chart" | "activity" | "users" | "tag" | "layers" | "globe" | "link" | "list" | "refresh" | "ban" | "pencil" | "phone" | "whatsapp" | "send" | "clip" | "bell" | "mic" | "headset";
 
 const P: Record<IconName, ReactElement> = {
   home: <path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10" />,
@@ -25,6 +25,13 @@ const P: Record<IconName, ReactElement> = {
   gear: <path d="M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1.3l2-1.6-2-3.4-2.4 1a7 7 0 00-2.2-1.3L14 3h-4l-.4 2.5a7 7 0 00-2.2 1.3l-2.4-1-2 3.4 2 1.6A7 7 0 005 12c0 .4 0 .9.1 1.3l-2 1.6 2 3.4 2.4-1a7 7 0 002.2 1.3L10 21h4l.4-2.5a7 7 0 002.2-1.3l2.4 1 2-3.4-2-1.6c.1-.4.1-.9.1-1.2z" />,
   ban: <path d="M12 21a9 9 0 100-18 9 9 0 000 18zM5.6 5.6l12.8 12.8" />,
   pencil: <path d="M4 20l1-4L16 5l3 3L8 19l-4 1zM14 7l3 3" />,
+  phone: <path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z" />,
+  whatsapp: <path d="M4 20l1.3-4A8 8 0 1112 20a8 8 0 01-3.9-1L4 20zM9 9c0 3 2.5 6 6 6l1-1.5-2-1-1 1c-1-.5-2-1.5-2.5-2.5l1-1-1-2L9 9z" />,
+  send: <path d="M4 12l16-8-6 16-2-7-8-1zM12 13l8-9" />,
+  clip: <path d="M8 12l6-6a3 3 0 014 4l-8 8a5 5 0 01-7-7l7-7" />,
+  bell: <path d="M6 16V11a6 6 0 0112 0v5l2 2H4l2-2zM10 20a2 2 0 004 0" />,
+  mic: <path d="M12 15a3 3 0 003-3V6a3 3 0 00-6 0v6a3 3 0 003 3zM6 11a6 6 0 0012 0M12 17v4" />,
+  headset: <path d="M4 14v-2a8 8 0 0116 0v2M4 14h3v6H5a1 1 0 01-1-1v-5zM20 14h-3v6h2a1 1 0 001-1v-5zM17 20c0 1-2 2-4 2" />,
   chevron: <path d="M9 5l7 7-7 7" />,
   plus: <path d="M12 5v14M5 12h14" />,
   minus: <path d="M5 12h14" />,

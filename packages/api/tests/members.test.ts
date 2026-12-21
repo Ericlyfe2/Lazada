@@ -197,24 +197,18 @@ describe("internal note", () => {
     expect((await asAdmin("get", `/users/${member.id}/note`).expect(200)).body.note).toBe(secret);
     await asAdmin("get", `/users/${member.id}/note`, support).expect(403);
     await asMember("get", `/admin/users/${member.id}/note`).expect(403);
-    for (const path of ["/me", "/wallet", "/support/tickets"]) expect(JSON.stringify((await asMember("get", path).expect(200)).body)).not.toContain(secret);
+    for (const path of ["/me", "/wallet", "/support/conversations"]) expect(JSON.stringify((await asMember("get", path).expect(200)).body)).not.toContain(secret);
     expect(JSON.stringify((await asAdmin("get", `/users/${member.id}`, support).expect(200)).body)).not.toContain(secret);
     const logged = await prisma.adminAction.findMany({ where: { actorId: adminId, entityId: member.id } });
     expect(JSON.stringify(logged)).not.toContain(secret);
   });
 });
 
-describe("support tickets", () => {
-  it("runs a conversation between the member and staff, private to that member", async () => {
-    const t = (await asMember("post", "/support/tickets").send({ subject: "Where is my order", body: "It has not arrived." }).expect(201)).body;
-    expect(t).toMatchObject({ status: "OPEN", messages: [{ fromStaff: false, body: "It has not arrived." }] });
-    await asMember("post", `/support/tickets/${t.id}/messages`, other).send({ body: "mine now" }).expect(404);
-    expect((await asMember("get", "/support/tickets", other).expect(200)).body.items).toEqual([]);
-    await asAdmin("post", `/users/${other.id}/tickets/${t.id}/messages`).send({ body: "wrong member" }).expect(404);
-    const answered = (await asAdmin("post", `/users/${member.id}/tickets/${t.id}/messages`, support).send({ body: "It ships today." }).expect(201)).body;
-    expect(answered.status).toBe("ANSWERED");
-    expect((await asAdmin("patch", `/users/${member.id}/tickets/${t.id}`, support).send({ status: "CLOSED" }).expect(200)).body.status).toBe("CLOSED");
-    const mine = (await asMember("get", "/support/tickets").expect(200)).body.items[0];
-    expect(mine.messages.map((m: { fromStaff: boolean }) => m.fromStaff)).toEqual([false, true]);
+describe("support conversations in the member panel", () => {
+  it("lists only this member's conversations, read-only", async () => {
+    const t = (await asMember("post", "/support/conversations").send({ subject: "Where is my order", body: "It has not arrived.", clientId: randomUUID() }).expect(201)).body;
+    const list = (await asAdmin("get", `/users/${member.id}/tickets`, support).expect(200)).body.items;
+    expect(list.map((c: { id: string }) => c.id)).toEqual([t.conversation.id]);
+    expect((await asAdmin("get", `/users/${other.id}/tickets`, support).expect(200)).body.items).toEqual([]);
   });
 });

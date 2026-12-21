@@ -58,6 +58,14 @@ export function redactSecrets(v: unknown, depth = 0): unknown {
   return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, SECRET_FIELD.test(k) ? "[redacted]" : redactSecrets(x, depth + 1)]));
 }
 
+/** What a change sent, without secrets, member notes, support message text or file bytes. */
+function auditChanges(req: Request): Prisma.InputJsonValue {
+  if (Buffer.isBuffer(req.body)) return { file: `[${req.body.length} bytes]` };
+  if (/\/note$/.test(req.path)) return { note: "[internal note updated]" };
+  if (/^\/support\/conversations\/[^/]+\/(messages|notes)$/.test(req.path)) return { body: "[support message]" };
+  return redactSecrets(req.body) as Prisma.InputJsonValue;
+}
+
 /** Logs every admin change. The row is written first, so nothing can change without one. */
 export const auditAdmin: RequestHandler = async (req, res, next) => {
   if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return next();
@@ -73,7 +81,7 @@ export const auditAdmin: RequestHandler = async (req, res, next) => {
       entityType: type,
       entityId,
       // an internal note is for those who may read notes, not for everyone who may read the activity log
-      ...(req.body ? { changes: (/\/note$/.test(req.path) ? { note: "[internal note updated]" } : redactSecrets(req.body)) as Prisma.InputJsonValue } : {}),
+      ...(req.body ? { changes: auditChanges(req) } : {}),
       ...(before ? { before } : {}),
     },
   });

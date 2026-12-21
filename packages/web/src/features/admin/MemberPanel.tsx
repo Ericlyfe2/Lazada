@@ -1,9 +1,9 @@
 /** One member's account, as staff work on it. Every figure is read from that member's own records. */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useBlocker } from "react-router";
+import { Link, useBlocker } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createPortal } from "react-dom";
-import { ADMIN_ROLES, ROLE_LABELS, can, type AdminUserDetail, type TicketDto, type WalletRequestDto, type WalletSummary, type WalletTx } from "@lazaada/shared";
+import { ADMIN_ROLES, ROLE_LABELS, can, type AdminUserDetail, type SupportConversationDto, type WalletRequestDto, type WalletSummary, type WalletTx } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { cedis } from "../../lib/cedis";
 import { useAuth } from "../../providers/AuthProvider";
@@ -70,14 +70,13 @@ export function MemberPanel({ id, onClose }: { id: string; onClose: () => void }
   const role = me?.adminRole ?? null;
   const mayManage = can(role, "customers:manage");
   const mayMoney = can(role, "wallet:manage");
-  const maySupport = can(role, "support:manage");
   const mayRoles = can(role, "admins:manage");
 
   const detail = useQuery({ queryKey: ["admin", "users", "detail", id], queryFn: () => api<AdminUserDetail>(`/admin/users/${id}`) });
   const d = detail.data;
   const [tab, setTab] = useState<Tab>("Profile");
   const wallet = useQuery({ queryKey: ["admin", "users", "wallet", id], queryFn: () => api<MemberWallet>(`/admin/users/${id}/wallet`), enabled: tab === "Money" || tab === "Adjustments" });
-  const tickets = useQuery({ queryKey: ["admin", "users", "tickets", id], queryFn: () => api<{ items: TicketDto[] }>(`/admin/users/${id}/tickets`), enabled: tab === "Tickets" });
+  const tickets = useQuery({ queryKey: ["admin", "users", "tickets", id], queryFn: () => api<{ items: SupportConversationDto[] }>(`/admin/users/${id}/tickets`), enabled: tab === "Tickets" });
   const note = useQuery({ queryKey: ["admin", "users", "note", id], queryFn: () => api<{ note: string; updatedAt: string | null }>(`/admin/users/${id}/note`), enabled: mayManage });
 
   const [msg, setMsg] = useState<string | null>(null);
@@ -112,7 +111,6 @@ export function MemberPanel({ id, onClose }: { id: string; onClose: () => void }
   const openWallet = () => { setMoney({ direction: "CREDIT", bucket: "CASH", amount: "", reason: "", key: crypto.randomUUID(), review: false }); setOpen("wallet"); };
   const [edit, setEdit] = useState({ firstName: "", lastName: "", username: "", phone: "", locale: "" });
   const openEdit = () => { if (d) setEdit({ firstName: d.firstName ?? "", lastName: d.lastName ?? "", username: d.username, phone: d.phone ?? "", locale: d.locale }); setOpen("edit"); };
-  const [reply, setReply] = useState<Record<string, string>>({});
   const [roleDraft, setRoleDraft] = useState<string | null>(null);
   // a box shows what was just clicked while the server saves it, and the saved truth afterwards
   const [saving, setSaving] = useState<{ canDeposit?: boolean; canWithdraw?: boolean }>({});
@@ -188,32 +186,20 @@ export function MemberPanel({ id, onClose }: { id: string; onClose: () => void }
 
   const ticketsTab = () => {
     if (tickets.isError) return <ErrorCard onRetry={() => void tickets.refetch()} />;
-    if (!tickets.data) return <p className="text-sm text-gray-600">Loading tickets…</p>;
-    if (tickets.data.items.length === 0) return <p className="text-sm text-gray-500">This member has not opened a support ticket.</p>;
-    return tickets.data.items.map((t) => (
-      <article key={t.id} className={`${box} space-y-2 p-4`} aria-label={t.subject}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h4 className="break-words font-semibold">{t.subject}</h4>
-          <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold">{t.status.toLowerCase()}</span>
-        </div>
-        {t.messages.map((m) => (
-          <p key={m.id} className={`whitespace-pre-wrap break-words rounded-lg px-3 py-2 text-sm ${m.fromStaff ? "ml-6 bg-[#FEF9C3]" : "mr-6 bg-gray-100"}`}>
-            <span className="block text-[11px] text-gray-500">{m.fromStaff ? "Staff" : d?.username} · {when(m.at)}</span>
-            {m.body}
-          </p>
+    if (!tickets.data) return <p className="text-sm text-gray-600">Loading conversations…</p>;
+    if (tickets.data.items.length === 0) return <p className="text-sm text-gray-500">This member has not contacted support.</p>;
+    return (
+      <ul className="divide-y divide-[#E5E7EB] rounded-xl border border-[#E5E7EB]">
+        {tickets.data.items.map((t) => (
+          <li key={t.id} className="flex flex-wrap items-center gap-2 p-3 text-sm">
+            <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{t.subject}</span><span className="block truncate text-xs text-gray-500">{t.reference} · {t.status.toLowerCase().replace(/_/g, " ")} · {t.lastMessage}</span></span>
+            <Link to={`/admin/support?c=${t.id}`} className="rounded-lg border border-[#E5E7EB] px-3 py-1.5 font-semibold hover:bg-gray-50">Open in Support Centre</Link>
+          </li>
         ))}
-        {maySupport ? (
-          <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); void act("Reply sent.", () => send(`/tickets/${t.id}/messages`, "POST", { body: reply[t.id] })).then((ok) => ok && setReply((r) => ({ ...r, [t.id]: "" }))); }}>
-            <textarea aria-label={`Reply to ${t.subject}`} rows={2} required maxLength={4000} className={`${inputCls} w-full bg-white`} value={reply[t.id] ?? ""} onChange={(e) => setReply((r) => ({ ...r, [t.id]: e.target.value }))} />
-            <div className="flex gap-2">
-              <button type="submit" disabled={busy || !(reply[t.id] ?? "").trim()} className={dark}>Send reply</button>
-              <button type="button" disabled={busy} className={plain} onClick={() => void act(t.status === "CLOSED" ? "Ticket reopened." : "Ticket closed.", () => send(`/tickets/${t.id}`, "PATCH", { status: t.status === "CLOSED" ? "OPEN" : "CLOSED" }))}>{t.status === "CLOSED" ? "Reopen" : "Close ticket"}</button>
-            </div>
-          </form>
-        ) : null}
-      </article>
-    ));
+      </ul>
+    );
   };
+
 
   const profileTab = (u: AdminUserDetail) => (
     <>

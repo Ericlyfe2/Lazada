@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { RequestHandler } from "express";
 import { env } from "../config/env.js";
+import { voiceConfig } from "../modules/support/voice.js";
 
 /**
  * Browser protections sent on every answer, API and page alike. None of these can change how a correct page behaves:
@@ -12,8 +13,9 @@ export const securityHeaders: RequestHandler = (_req, res, next) => {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "strict-origin-when-cross-origin",
-    // this site alone may ask for the location: a delivery person sharing where they are, a buyer pinning their door
-    "Permissions-Policy": "camera=(), microphone=(), geolocation=(self), payment=(), usb=()",
+    // this site alone may ask for the location (delivery tracking) and, only once calling from the website is set up,
+    // the microphone (calling support)
+    "Permissions-Policy": `camera=(), microphone=(${voiceConfig() ? "self" : ""}), geolocation=(self), payment=(), usb=()`,
   });
   next();
 };
@@ -46,6 +48,8 @@ export function inlineScriptHashes(html: string): string[] {
  */
 export function contentSecurityPolicy(html: string): string {
   const connect = ["'self'", originOf(env.NEON_AUTH_BASE_URL), originOf(env.S3_ENDPOINT ?? env.AWS_ENDPOINT_URL_S3)].filter((x): x is string => !!x);
+  // the browser call to support talks to Twilio's servers directly
+  if (voiceConfig()) connect.push("https://*.twilio.com", "wss://*.twilio.com");
   const directives = [
     "default-src 'self'",
     `script-src 'self' ${inlineScriptHashes(html).join(" ")}`.trim(),

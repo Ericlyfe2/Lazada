@@ -63,6 +63,7 @@ export function CartPage() {
       <header className="sticky top-[var(--page-top)] z-30 flex items-center justify-between overflow-hidden px-3 py-3" style={{ background: "var(--brand-pink-grad)" }}>
         <HeroFx />
         <h1 className="t-display relative">Cart {d ? `(${d.itemCount})` : ""}</h1>
+        <Link to="/support" className="relative t-meta font-semibold underline" data-testid="help-link">Need help?</Link>
       </header>
       {cart.isError ? <ErrorCard onRetry={() => void cart.refetch()} message="Couldn't load your cart." /> : null}
       {cart.isPending ? (
