@@ -10,6 +10,7 @@ import type { walletAdjustSchema } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { AppError, parse, requireUser } from "../../lib/errors.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
+import { notify } from "../notifications/service.js";
 
 type Db = Prisma.TransactionClient;
 const MAX_PENDING = 5;
@@ -111,7 +112,7 @@ export async function createRequest(userId: string, input: z.infer<typeof wallet
 /** Approving is the statement that the money really moved; it is recorded once. */
 export async function decideRequest(userId: string, requestId: string, actorId: string, approve: boolean, note: string | null): Promise<WalletRequest> {
   if (userId === actorId) throw new AppError(409, "OWN_ACCOUNT", "You cannot decide your own request.");
-  return prisma.$transaction(async (tx) => {
+  const decided = await prisma.$transaction(async (tx) => {
     const user = await lockMember(tx, userId);
     const request = await tx.walletRequest.findFirst({ where: { id: requestId, userId } });
     if (!request) throw new AppError(404, "REQUEST_NOT_FOUND", "Request not found");
@@ -129,6 +130,15 @@ export async function decideRequest(userId: string, requestId: string, actorId: 
     }
     return tx.walletRequest.update({ where: { id: request.id }, data: { status: approve ? "APPROVED" : "REJECTED", decidedBy: actorId, decidedAt: new Date(), decisionNote: note } });
   });
+  // told after the decision is saved; a notification problem never undoes it
+  const what = decided.kind === "DEPOSIT" ? "deposit" : "withdrawal";
+  await notify([userId], {
+    kind: approve ? "WALLET_APPROVED" : "WALLET_REJECTED",
+    title: `Your ${what} request was ${approve ? "approved" : "not approved"}`,
+    body: `Request ${decided.reference}${!approve && note ? `: ${note}` : ""}`,
+    sender: "Lazaada Wallet", link: "/wallet",
+  }).catch(() => undefined);
+  return decided;
 }
 
 export const walletRouter = Router();

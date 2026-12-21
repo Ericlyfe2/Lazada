@@ -15,7 +15,7 @@ const GROUPS: [title: string, sections: Section[]][] = [
   ["Sales", [["orders", "Orders", "orders:view", "box"], ["deliveries", "Deliveries", "orders:view", "truck"]]],
   ["Money", [["payments", "Payments", "payments:view", "pay"], ["invoices", "Invoices", "payments:view", "list"], ["finance", "Finance", "finance:view", "chart"], ["payouts", "Payouts", "payouts:view", "wallet"], ["fx", "FX rates", "finance:view", "globe"]]],
   ["People", [["users", "User Management & Security", "customers:view", "users"]]],
-  ["Support", [["support", "Customer Support Centre", "support:manage", "headset"], ["support/settings", "Support settings", "support:manage", "gear"]]],
+  ["Support", [["support", "Customer Support Centre", "support:manage", "headset"], ["support/settings", "Support settings", "support:manage", "gear"], ["communications", "Communications", "support:manage", "bell"]]],
   ["Sourcing", [
     ["sourcing", "Sourcing overview", "sourcing:view", "layers"], ["sourcing/suppliers", "Suppliers", "sourcing:view", "store"], ["sourcing/catalogue", "Catalogue and imports", "sourcing:view", "list"],
     ["sourcing/review", "Mapping and duplicates", "sourcing:view", "link"], ["sourcing/pricing", "Pricing and rates", "sourcing:view", "coin"], ["sourcing/stock", "Stock sync", "sourcing:view", "refresh"],

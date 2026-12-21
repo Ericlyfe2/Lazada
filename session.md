@@ -1501,3 +1501,32 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - Read-only live check: `/support/config` gives the official number and links and says calling and push are not set
   up; `/support`, `/admin/support`, `/sw.js` open; staff and notification APIs refuse signed-out callers (401).
 
+
+### 2026-12-21 — Communications: WhatsApp Business, website calling, browser push, scheduled retries (built locally; NOT committed or deployed)
+- Every outside channel is now off until three things hold: its server settings exist, a check against the real provider
+  passed in the last 15 minutes, and staff with `settings:manage` switch it on (`communication_channels` table,
+  `modules/communications/channels.ts`). Checks: Meta Graph (phone number, WABA name, matches +1 571-504-1126), Twilio
+  (account and TwiML app with the API key; the app's Voice URL must be this site's), VAPID (public key must belong to the
+  private key), CRON_SECRET present. A failed check switches the channel off.
+- WhatsApp sends go through `whatsapp_outbound`: atomic claim, retry only when Meta clearly did not send (unreachable,
+  429, 5xx, transient codes), Retry-After honoured; a time-out or a send cut off half-way is marked "may have been sent"
+  and never repeated by itself. Tests use the approved template (`hello_world` when none is set). Webhook statuses update
+  the ledger. Receiving keeps working while sending is off.
+- Notification retries: waits come from Support settings (default 1, 5, 15, 30, 60 minutes; the number of waits is the
+  most retries), Retry-After honoured, stuck PROCESSING marked failed (not resent), new CANCELLED status.
+- Scheduled run `/api/v1/internal/communications` (CRON_SECRET): one at a time via a lease, every run recorded in
+  `communication_runs`; daily Vercel cron (Hobby limit), a GitHub Actions workflow every 5 minutes
+  (`communications-retries.yml`, needs repo secrets SITE_URL and CRON_SECRET, does nothing without them), and while staff
+  have the support inbox open.
+- Calling: 10-minute tokens, 20 calls per person per day, calls end after 30 minutes (`timeLimit`), `answerOnBridge` so
+  "Connected" and the timer start when support answers, "No one answered" when nobody does, no recording.
+- New notifications: wallet request approved/rejected, payment confirmed by the provider, password changed.
+- Admin > Communications (`/admin/communications`): four cards, checks, switches, WhatsApp and push tests, the retry
+  queue (send again, cancel) and run history. Support settings now link there and edit the retry waits.
+- Vercel (names only): added VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (production, preview, development) and
+  APP_ORIGIN (production). Generated values kept in the scratchpad, never printed. NOT added yet: CRON_SECRET (waits for
+  the owner: it also starts the dormant fx, payments-maintenance and sourcing crons; read-only check found nothing for
+  them to act on today except the daily FX refresh). WhatsApp and Twilio keys: none exist; the owner adds them.
+- Checks on scratch `lazaada_fresh` (dropped after): lint clean, types clean, shared 62, web unit 13, API 739 (9 new),
+  Playwright 88 (1 new), build.
+- `.gitignore`: `.vercel` and `.env*` from `vercel link`, plus `!.env.example`.

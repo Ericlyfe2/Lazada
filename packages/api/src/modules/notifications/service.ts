@@ -7,9 +7,11 @@ import webpush from "web-push";
 import type { NotificationChannel } from "@prisma/client";
 import { isPlaceholderEmail } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
+import { activePush, recordResult } from "../communications/channels.js";
+import { getSettings } from "../support/settings.js";
 
-const BACKOFF_MS = [60_000, 5 * 60_000, 30 * 60_000, 2 * 3_600_000];
-const MAX_ATTEMPTS = BACKOFF_MS.length + 1;
+/** A try left in PROCESSING this long belonged to a function that was stopped mid-send. */
+const STALE_PROCESSING_MS = 5 * 60_000;
 const EXPIRE_AFTER_MS = 24 * 3_600_000;
 const text = (v: string | undefined): string | null => (v && v.trim() ? v.trim() : null);
 
@@ -42,7 +44,7 @@ export async function notify(userIds: string[], input: NotifyInput): Promise<str
   const ids = [...new Set(userIds)];
   if (ids.length === 0) return [];
   const users = await prisma.user.findMany({ where: { id: { in: ids }, deletedAt: null }, select: { id: true, email: true, _count: { select: { pushSubscriptions: true } } } });
-  const push = pushConfig() !== null;
+  const push = (await activePush()) !== null;
   const mail = emailConfig() !== null;
   const deliveries: string[] = [];
   for (const u of users) {
@@ -70,7 +72,15 @@ const emailSubjects = new Map<string, string>();
 const escapeHtml = (v: string): string => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const origin = (): string => (process.env["APP_ORIGIN"] ?? process.env["WEB_ORIGIN"] ?? "").replace(/\/$/, "");
 
-type Outcome = { ok: true } | { ok: false; retry: boolean; error: string };
+/** `retryAfterMs`: the provider said when to come back (Retry-After); the next try is never sooner. */
+type Outcome = { ok: true } | { ok: false; retry: boolean; error: string; retryAfterMs?: number };
+
+export function retryAfterMs(value: string | null | undefined): number | undefined {
+  if (!value) return undefined;
+  const secs = Number(value);
+  const ms = Number.isFinite(secs) ? secs * 1000 : Date.parse(value) - Date.now();
+  return Number.isFinite(ms) && ms > 0 ? Math.min(ms, 3_600_000) : undefined;
+}
 
 /** Sends one email through Resend. Used for notifications and for guests, who have no account to notify. */
 export async function sendEmail(to: string, subject: string, heading: string, body: string, link: string): Promise<Outcome> {
@@ -92,19 +102,21 @@ ${origin() ? `<p><a href="${escapeHtml(url)}" style="background:#f5006e;color:#f
       signal: AbortSignal.timeout(8_000),
     });
     if (res.ok) return { ok: true };
-    return { ok: false, retry: res.status === 429 || res.status >= 500, error: `Email provider answered HTTP ${res.status}` };
+    const after = retryAfterMs(res.headers.get("retry-after"));
+    return { ok: false, retry: res.status === 429 || res.status >= 500, error: `Email provider answered HTTP ${res.status}`, ...(after ? { retryAfterMs: after } : {}) };
   } catch {
     return { ok: false, retry: true, error: "Email provider could not be reached" };
   }
 }
 
 async function sendPush(userId: string, payload: { title: string; body: string; url: string; tag: string }): Promise<Outcome> {
-  const cfg = pushConfig();
-  if (!cfg) return { ok: false, retry: false, error: "Browser push is not set up (VAPID keys)" };
+  const cfg = await activePush();
+  if (!cfg) return { ok: false, retry: false, error: "Browser push is not set up or is switched off" };
   const subs = await prisma.pushSubscription.findMany({ where: { userId } });
   if (subs.length === 0) return { ok: false, retry: false, error: "No browser has push switched on" };
   let delivered = 0;
   let temporary = "";
+  let wait: number | undefined;
   for (const s of subs) {
     try {
       await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(payload), {
@@ -119,16 +131,26 @@ async function sendPush(userId: string, payload: { title: string; body: string; 
       const status = (e as { statusCode?: number }).statusCode;
       // 404 and 410: the browser withdrew the subscription (permission revoked, site data cleared). Forget it.
       if (status === 404 || status === 410) await prisma.pushSubscription.deleteMany({ where: { id: s.id } });
-      else temporary = status ? `Push service answered HTTP ${status}` : "Push service could not be reached";
+      else {
+        temporary = status ? `Push service answered HTTP ${status}` : "Push service could not be reached";
+        const headers = (e as { headers?: Record<string, string> }).headers;
+        wait = retryAfterMs(headers?.["retry-after"]) ?? wait;
+      }
     }
   }
   if (delivered > 0) return { ok: true };
-  return temporary ? { ok: false, retry: true, error: temporary } : { ok: false, retry: false, error: "Every subscription had expired and was removed" };
+  return temporary ? { ok: false, retry: true, error: temporary, ...(wait ? { retryAfterMs: wait } : {}) } : { ok: false, retry: false, error: "Every subscription had expired and was removed" };
 }
 
 /** Works the queue: the given deliveries, or every one that is due. Safe to run from several places at once. */
-export async function processDeliveries(opts: { ids?: string[]; limit?: number } = {}): Promise<{ sent: number; failed: number; retrying: number; expired: number }> {
+export async function processDeliveries(opts: { ids?: string[]; limit?: number } = {}): Promise<{ sent: number; failed: number; retrying: number; expired: number; unconfirmed: number }> {
   const now = new Date();
+  const schedule = (await getSettings()).retryMinutes;
+  // a try stuck in PROCESSING may already have gone out: it is marked failed for a person to look at, never resent by itself
+  const stale = await prisma.notificationDelivery.updateMany({
+    where: { status: "PROCESSING", updatedAt: { lt: new Date(now.getTime() - STALE_PROCESSING_MS) } },
+    data: { status: "FAILED", lastError: "Stopped while sending; it may or may not have been delivered" },
+  });
   const expired = await prisma.notificationDelivery.updateMany({
     where: { status: { in: ["PENDING", "RETRYING"] }, createdAt: { lt: new Date(now.getTime() - EXPIRE_AFTER_MS) } },
     data: { status: "EXPIRED", lastError: "Not delivered within 24 hours" },
@@ -139,10 +161,10 @@ export async function processDeliveries(opts: { ids?: string[]; limit?: number }
     take: opts.limit ?? 50,
     include: { notification: { include: { user: { select: { email: true } } } } },
   });
-  const out = { sent: 0, failed: 0, retrying: 0, expired: expired.count };
+  const out = { sent: 0, failed: 0, retrying: 0, expired: expired.count, unconfirmed: stale.count };
   for (const d of due) {
     // claim it, so two workers never send the same try
-    const claimed = await prisma.notificationDelivery.updateMany({ where: { id: d.id, status: d.status }, data: { status: "PROCESSING", attempts: { increment: 1 } } });
+    const claimed = await prisma.notificationDelivery.updateMany({ where: { id: d.id, status: d.status, attempts: d.attempts }, data: { status: "PROCESSING", attempts: { increment: 1 } } });
     if (claimed.count === 0) continue;
     const n = d.notification;
     const result = d.channel === "PUSH"
@@ -150,12 +172,14 @@ export async function processDeliveries(opts: { ids?: string[]; limit?: number }
       : await sendEmail(n.user.email, emailSubjects.get(n.id) ?? n.title, n.title, n.body, n.link);
     emailSubjects.delete(n.id);
     const attempts = d.attempts + 1;
+    if (d.channel === "PUSH") await recordResult("PUSH", result.ok ? { ok: true } : { ok: false, error: result.error });
     if (result.ok) {
       out.sent++;
       await prisma.notificationDelivery.update({ where: { id: d.id }, data: { status: "SENT", lastError: null } });
-    } else if (result.retry && attempts < MAX_ATTEMPTS) {
+    } else if (result.retry && attempts <= schedule.length) {
       out.retrying++;
-      await prisma.notificationDelivery.update({ where: { id: d.id }, data: { status: "RETRYING", lastError: result.error, nextAttemptAt: new Date(Date.now() + BACKOFF_MS[attempts - 1]!) } });
+      const wait = Math.max(schedule[attempts - 1]! * 60_000, result.retryAfterMs ?? 0);
+      await prisma.notificationDelivery.update({ where: { id: d.id }, data: { status: "RETRYING", lastError: result.error, nextAttemptAt: new Date(Date.now() + wait) } });
     } else {
       out.failed++;
       await prisma.notificationDelivery.update({ where: { id: d.id }, data: { status: "FAILED", lastError: result.error } });

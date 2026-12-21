@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { createECDH } from "node:crypto";
 
 // Tests use an in-memory stand-in, so they never create accounts in the real Neon Auth.
 const env = { NEON_AUTH_BASE_URL: "http://localhost:9998/neondb/auth" };
@@ -34,7 +35,14 @@ const usdtEnv = {
   TRON_RISK_REVIEW: "completed",
   TRON_API_BASE_URL: "http://localhost:9994",
 };
-const apiEnv = { ...env, ...stripeEnv, ...paypalEnv, ...paystackEnv, ...usdtEnv, RATE_LIMIT_OFF: "1", FLASH_P2P_PROBE: "off", SUPPLIER_CREDENTIAL_KEY: "browser-test-credential-key-0123" };
+// A throwaway VAPID pair and cron secret for the Communications page; made fresh for each run, never real keys.
+let vapid = createECDH("prime256v1");
+for (vapid.generateKeys(); vapid.getPrivateKey().length !== 32; vapid.generateKeys()) vapid = createECDH("prime256v1");
+const commsEnv = {
+  VAPID_PUBLIC_KEY: vapid.getPublicKey("base64url"), VAPID_PRIVATE_KEY: vapid.getPrivateKey("base64url"),
+  VAPID_SUBJECT: "https://lazaada.test", CRON_SECRET: "browser-test-cron-secret",
+};
+const apiEnv = { ...env, ...stripeEnv, ...paypalEnv, ...paystackEnv, ...usdtEnv, ...commsEnv, RATE_LIMIT_OFF: "1", FLASH_P2P_PROBE: "off", SUPPLIER_CREDENTIAL_KEY: "browser-test-credential-key-0123" };
 
 export default defineConfig({
   testDir: "./e2e",

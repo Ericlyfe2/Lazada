@@ -16,7 +16,8 @@ const unknown = randomUUID();
 type Verb = "get" | "post" | "patch" | "put" | "delete";
 // Bodies are deliberately empty or unknown ids: a permitted caller is stopped by validation or a 404,
 // so this test never changes real data.
-const ROUTES: { verb: Verb; path: string; needs: AdminPermission }[] = [
+/** `also`: another answer an allowed caller may get from that route (e.g. 409 when a channel is switched off). */
+const ROUTES: { verb: Verb; path: string; needs: AdminPermission; also?: number }[] = [
   { verb: "get", path: "/overview", needs: "overview:view" },
   { verb: "get", path: "/products", needs: "products:view" },
   { verb: "get", path: "/products/sellers", needs: "products:view" },
@@ -88,6 +89,16 @@ const ROUTES: { verb: Verb; path: string; needs: AdminPermission }[] = [
   { verb: "get", path: `/support/channels`, needs: "support:manage" },
   { verb: "get", path: `/support/deliveries`, needs: "support:manage" },
   { verb: "post", path: `/support/deliveries/run`, needs: "support:manage" },
+  { verb: "get", path: `/communications/channels`, needs: "support:manage" },
+  { verb: "post", path: `/communications/channels/${unknown}/verify`, needs: "settings:manage" },
+  { verb: "put", path: `/communications/channels/${unknown}`, needs: "settings:manage" },
+  { verb: "post", path: `/communications/whatsapp/test`, needs: "settings:manage" },
+  { verb: "post", path: `/communications/push/test`, needs: "settings:manage", also: 409 },
+  { verb: "get", path: `/communications/jobs`, needs: "support:manage" },
+  { verb: "post", path: `/communications/jobs/${unknown}/retry`, needs: "settings:manage" },
+  { verb: "post", path: `/communications/jobs/${unknown}/cancel`, needs: "settings:manage" },
+  { verb: "get", path: `/communications/runs`, needs: "support:manage" },
+  { verb: "post", path: `/communications/runs`, needs: "settings:manage" },
   { verb: "get", path: "/activity", needs: "activity:view" },
   { verb: "get", path: "/payouts", needs: "payouts:view" },
   { verb: "post", path: "/payouts", needs: "payouts:manage" },
@@ -228,7 +239,7 @@ describe("admin permission matrix", () => {
       const res = await call(role, r);
       const label = `${role} ${r.verb} ${r.path}`;
       if (can(role, r.needs)) {
-        expect([200, 204, 400, 404], label).toContain(res.status);
+        expect([200, 204, 400, 404, ...(r.also ? [r.also] : [])], label).toContain(res.status);
       } else {
         expect(res.status, label).toBe(403);
         expect(res.body.error.code, label).toBe("FORBIDDEN_PERMISSION");

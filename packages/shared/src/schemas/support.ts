@@ -56,7 +56,16 @@ export const supportSettingsSchema = z.object({
   emailAgents: z.boolean(),
   emailCustomers: z.boolean(),
   escalateAfterMinutes: z.number().int().min(0).max(10_080),
+  retryMinutes: z.array(z.number().int().min(1).max(1440)).min(1).max(8),
 });
+
+export const commToggleSchema = z.object({ enabled: z.boolean() });
+export const whatsappTestSchema = z.object({ to: z.string().trim().regex(/^\+?[1-9]\d{7,14}$/, "Enter the number with its country code, for example +15715041126") });
+export const commJobsQuerySchema = z.object({
+  status: z.enum(["all", "waiting", "failed", "sent", "cancelled"]).default("all"),
+  source: z.enum(["all", "NOTIFICATION", "WHATSAPP"]).default("all"),
+});
+export const commJobActionSchema = z.object({ source: z.enum(["NOTIFICATION", "WHATSAPP"]) });
 
 export const savedReplySchema = z.object({ title: z.string().trim().min(2).max(80), body: z.string().trim().min(1).max(4000) });
 

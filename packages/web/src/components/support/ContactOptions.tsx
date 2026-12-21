@@ -55,6 +55,7 @@ function CallPanel({ onClose }: { onClose: () => void }) {
   const [muted, setMuted] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const call = useRef<VoiceCall | null>(null);
+  const ended = useRef(false);
   const device = useRef<{ destroy(): void } | null>(null);
 
   useEffect(() => {
@@ -79,13 +80,19 @@ function CallPanel({ onClose }: { onClose: () => void }) {
       setState("connecting");
       const { token } = await api<{ token: string }>("/support/voice/token", { method: "POST" });
       const { Device } = await import("@twilio/voice-sdk");
-      const d = new Device(token, { logLevel: "error" });
+      // ringing state + answerOnBridge on our side: "Connected" and the timer start only when support picks up
+      const d = new Device(token, { logLevel: "error", enableRingingState: true } as ConstructorParameters<typeof Device>[1]);
       device.current = d;
       const c = (await d.connect()) as unknown as VoiceCall;
       call.current = c;
       c.on("ringing", () => setState("ringing"));
-      c.on("accept", () => setState("connected"));
-      c.on("disconnect", () => setState("ended"));
+      let answered = false;
+      ended.current = false;
+      c.on("accept", () => { answered = true; setState("connected"); });
+      c.on("disconnect", () => {
+        if (answered || ended.current) setState("ended");
+        else { setState("failed"); setError("No one answered. Please try again later, or call from your phone."); }
+      });
       c.on("cancel", () => setState("ended"));
       c.on("reject", () => { setState("failed"); setError("The call was not answered."); });
       c.on("error", () => { setState("failed"); setError("The call could not be connected."); });
@@ -103,7 +110,7 @@ function CallPanel({ onClose }: { onClose: () => void }) {
       <div className="flex flex-wrap gap-2">
         {!live ? <button type="button" onClick={() => void start()} className="rounded-pill bg-green-600 px-4 py-2 t-body font-semibold text-white">Call support</button> : null}
         {state === "connected" ? <button type="button" onClick={() => { call.current?.mute(!muted); setMuted(!muted); }} className="rounded-pill border border-hairline px-4 py-2 t-body"><Icon name="mic" size={16} className="mr-1 inline" />{muted ? "Unmute" : "Mute"}</button> : null}
-        {live ? <button type="button" onClick={() => { call.current?.disconnect(); setState("ended"); }} className="rounded-pill bg-red-600 px-4 py-2 t-body font-semibold text-white">End call</button> : null}
+        {live ? <button type="button" onClick={() => { ended.current = true; call.current?.disconnect(); setState("ended"); }} className="rounded-pill bg-red-600 px-4 py-2 t-body font-semibold text-white">End call</button> : null}
         {!live ? <button type="button" onClick={onClose} className="rounded-pill border border-hairline px-4 py-2 t-body">Close</button> : null}
       </div>
     </div>

@@ -8,11 +8,11 @@ import {
 import { prisma } from "../../db/prisma.js";
 import { AppError, param, parse, requireUser } from "../../lib/errors.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
-import { pushConfig } from "../notifications/service.js";
+import { activePush, activeVoice } from "../communications/channels.js";
 import { checkUpload, sendAttachment } from "./attachments.js";
 import { customerAction, getThread, hashCode, listForCustomer, markRead, postMessage, rate, setTyping, startConversation, ticketFor, type Viewer } from "./service.js";
 import { availability } from "./settings.js";
-import { dialTwiml, validTwilioRequest, voiceConfig, voiceToken } from "./voice.js";
+import { dialTwiml, MAX_CALLS_PER_DAY, unavailableTwiml, validTwilioRequest, voiceConfig, voiceToken } from "./voice.js";
 import { handleWebhook, verifySignature, whatsappConfig } from "./whatsapp.js";
 
 export const supportRouter = Router();
@@ -43,10 +43,10 @@ async function viewerOf(req: Request): Promise<Viewer & { kind: "customer" }> {
 
 /** What every support screen needs to draw itself: the one number, availability, and which extras are set up. */
 supportRouter.get("/support/config", async (_req, res) => {
-  const cfg = pushConfig();
+  const [cfg, voice] = await Promise.all([activePush(), activeVoice()]);
   const body: SupportConfigDto = {
     phoneDisplay: SUPPORT_PHONE_DISPLAY, telUrl: SUPPORT_TEL_URL, whatsappUrl: SUPPORT_WHATSAPP_URL,
-    availability: await availability(), voice: voiceConfig() !== null,
+    availability: await availability(), voice: voice !== null,
     push: { configured: cfg !== null, publicKey: cfg?.publicKey ?? null },
   };
   res.json(body);
@@ -143,7 +143,10 @@ supportRouter.post("/support/webhooks/whatsapp", rateLimit(600, 60_000), async (
 
 supportRouter.post("/support/voice/token", rateLimit(10, 60_000), async (req, res) => {
   const userId = requireUser(req);
-  if (!voiceConfig()) throw new AppError(409, "VOICE_NOT_CONFIGURED", `Calling from the website is not set up. Call ${SUPPORT_PHONE_DISPLAY} from your phone instead.`);
+  if (!(await activeVoice())) throw new AppError(409, "VOICE_NOT_CONFIGURED", `Calling from the website is not available right now. Call ${SUPPORT_PHONE_DISPLAY} from your phone instead.`);
+  // a cap per person per day, on top of the per-address rate limit, so the paid line cannot be run up
+  const today = await prisma.supportCall.count({ where: { userId, createdAt: { gte: new Date(Date.now() - 86_400_000) } } });
+  if (today >= MAX_CALLS_PER_DAY) throw new AppError(429, "TOO_MANY_CALLS", `You have reached today's limit for website calls. Call ${SUPPORT_PHONE_DISPLAY} from your phone instead.`);
   res.json(await voiceToken(userId));
 });
 
@@ -156,6 +159,11 @@ supportRouter.post("/support/voice/twiml", twilioForm, async (req, res) => {
   const cfg = voiceConfig();
   const params = twilioParams(req);
   if (!cfg || !validTwilioRequest(req.header("x-twilio-signature"), `${cfg.origin}${req.originalUrl}`, params)) throw new AppError(401, "BAD_SIGNATURE", "Signature does not match");
+  // switched off after the token was given out: tell the caller, place no call
+  if (!(await activeVoice())) {
+    res.type("text/xml").send(unavailableTwiml());
+    return;
+  }
   const userId = params["From"]?.startsWith("client:user-") ? params["From"].slice("client:user-".length) : null;
   if (params["CallSid"]) {
     await prisma.supportCall.upsert({ where: { callSid: params["CallSid"] }, create: { callSid: params["CallSid"], userId, status: "initiated" }, update: {} });

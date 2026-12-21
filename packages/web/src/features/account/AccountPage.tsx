@@ -19,7 +19,8 @@ const ORDER_STATUS: { label: string; icon: IconName }[] = [
   { label: "To Review", icon: "review" }, { label: "Returns", icon: "return" },
 ];
 const GAMES = ["Save More", "Merge Boss", "Candy Block", "GoGo Match", "Lazland"];
-const CHANNELS = [
+const CHANNELS: { name: string; sub: string; to?: string }[] = [
+  { name: "Sell on Lazaada", sub: "Open your shop", to: "/sell" },
   { name: "Vouchers", sub: "Collect and save" }, { name: "Rewards", sub: "More rewards" }, { name: "Flash", sub: "Deals every hour" },
   { name: "Live", sub: "Watch live now" }, { name: "Affiliates", sub: "Share links, earn" }, { name: "Mall", sub: "100% original" },
 ];
@@ -67,9 +68,6 @@ export function AccountPage() {
       ) : null}
 
       <Section className="mt-2">
-        <Link to="/sell" className="t-body flex items-center justify-between px-3 pt-3 font-semibold">
-          Sell on Lazaada <Icon name="chevron" size={14} />
-        </Link>
         {courier.data?.courier ? (
           <Link to="/deliveries" className="t-body flex items-center justify-between px-3 pt-3 font-semibold">
             My deliveries <Icon name="chevron" size={14} />
@@ -115,9 +113,10 @@ export function AccountPage() {
       <Section>
         <div className="flex items-center justify-between px-3 pt-3"><h2 className="t-display">My Channels</h2></div>
         <ul className="grid grid-cols-3 gap-2 p-3">
-          {(more ? CHANNELS : CHANNELS.slice(0, 3)).map((c) => (
-            <li key={c.name} className="rounded-card bg-pink-soft p-2"><p className="t-body font-semibold">{c.name}</p><p className="t-meta text-ink-600">{c.sub}</p></li>
-          ))}
+          {(more ? CHANNELS : CHANNELS.slice(0, 3)).map((c) => {
+            const body = <><p className="t-body font-semibold">{c.name}</p><p className="t-meta text-ink-600">{c.sub}</p></>;
+            return <li key={c.name} className="rounded-card bg-pink-soft">{c.to ? <Link to={c.to} className="block p-2">{body}</Link> : <div className="p-2">{body}</div>}</li>;
+          })}
         </ul>
         <button type="button" onClick={() => setMore((m) => !m)} aria-expanded={more} className="t-body flex w-full items-center justify-center gap-1 pb-3">
           {more ? "Show less" : "Show more"}<Icon name="chevron" size={14} className={more ? "-rotate-90" : "rotate-90"} />

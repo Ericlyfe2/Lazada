@@ -8,6 +8,7 @@ import { createApp } from "../src/createApp.js";
 import { prisma } from "../src/db/prisma.js";
 import { redis } from "../src/db/redis.js";
 import { escalate } from "../src/modules/support/service.js";
+import { processWhatsAppQueue } from "../src/modules/support/whatsapp.js";
 import { twilioSignature } from "../src/modules/support/voice.js";
 import { signUp } from "./signUp.js";
 
@@ -40,6 +41,10 @@ let fake: Server;
 let fakePort = 0;
 const received: { path: string; body: string; headers: Record<string, string | string[] | undefined> }[] = [];
 let pushAnswer = 201;
+let graphAnswer: { status: number; body: object } | null = null;
+/** A channel works only when set up and switched on; tests switch it on directly, as staff would after a check. */
+const switchOn = (channel: "WHATSAPP" | "VOICE" | "PUSH") =>
+  prisma.communicationChannelState.upsert({ where: { channel }, create: { channel, enabled: true }, update: { enabled: true } });
 
 beforeAll(async () => {
   for (const [i, n] of names.entries()) tok[n] = await signUp(emails[i]!);
@@ -55,6 +60,7 @@ beforeAll(async () => {
     req.on("end", () => {
       received.push({ path: req.url ?? "", body, headers: req.headers });
       if (req.url?.startsWith("/push/")) { res.writeHead(pushAnswer).end(); return; }
+      if (graphAnswer) { res.writeHead(graphAnswer.status, { "content-type": "application/json" }).end(JSON.stringify(graphAnswer.body)); return; }
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ messages: [{ id: `wamid.${randomUUID()}` }] }));
     });
   });
@@ -62,17 +68,20 @@ beforeAll(async () => {
   fakePort = (fake.address() as { port: number }).port;
 });
 
-afterEach(() => {
+afterEach(async () => {
   for (const k of Object.keys(env)) if (!(k in saved)) delete env[k];
   Object.assign(env, saved);
   received.length = 0;
   pushAnswer = 201;
+  graphAnswer = null;
+  await prisma.communicationChannelState.deleteMany({});
 });
 
 afterAll(async () => {
   const people = Object.values(ids);
   await prisma.supportTicket.deleteMany({ where: { OR: [{ userId: { in: people } }, { guestEmail: { contains: stamp } }, { waId: { startsWith: `1555${stamp.slice(0, 3)}` } }] } });
   await prisma.whatsAppEvent.deleteMany({ where: { id: { contains: stamp } } });
+  await prisma.whatsAppOutbound.deleteMany({ where: { to: { startsWith: `1555${stamp.slice(0, 3)}` } } });
   await prisma.adminAction.deleteMany({ where: { actorId: { in: people } } });
   await prisma.user.deleteMany({ where: { id: { in: people } } });
   await new Promise((r) => fake.close(r));
@@ -271,6 +280,9 @@ describe("browser push (SIMULATED push service)", () => {
   it("sends an encrypted alert to each of the person's browsers, records it, and forgets a withdrawn one", async () => {
     const keys = webpush.generateVAPIDKeys();
     Object.assign(env, { VAPID_PUBLIC_KEY: keys.publicKey, VAPID_PRIVATE_KEY: keys.privateKey, VAPID_SUBJECT: "mailto:support@lazaada.test" });
+    // keys alone are not enough: until staff switch push on, it is reported as unavailable
+    expect((await request(app).get(api("/notifications/push")).set(as("customer")).expect(200)).body).toMatchObject({ configured: false, publicKey: null });
+    await switchOn("PUSH");
     expect((await request(app).get(api("/notifications/push")).set(as("customer")).expect(200)).body).toMatchObject({ configured: true, publicKey: keys.publicKey });
     await request(app).post(api("/notifications/push-subscriptions")).set(as("customer")).send({ endpoint: "http://insecure.example/x", keys: { p256dh: "x".repeat(40), auth: "y".repeat(12) } }).expect(400);
     // a real browser's subscription keys, made here because no browser runs in this test
@@ -302,6 +314,7 @@ describe("browser push (SIMULATED push service)", () => {
   it("retries a push service that is down, then gives up and says so", async () => {
     const keys = webpush.generateVAPIDKeys();
     Object.assign(env, { VAPID_PUBLIC_KEY: keys.publicKey, VAPID_PRIVATE_KEY: keys.privateKey, VAPID_SUBJECT: "mailto:support@lazaada.test" });
+    await switchOn("PUSH");
     const ecdh = (await import("node:crypto")).createECDH("prime256v1");
     ecdh.generateKeys();
     await prisma.pushSubscription.create({ data: { userId: ids["other"], endpoint: `http://localhost:${fakePort}/push/${stamp}-c`, p256dh: ecdh.getPublicKey("base64url"), auth: Buffer.alloc(16, 3).toString("base64url") } });
@@ -311,6 +324,9 @@ describe("browser push (SIMULATED push service)", () => {
     const d = await prisma.notificationDelivery.findFirstOrThrow({ where: { notification: { userId: ids["other"], ticketId: id } } });
     expect(d).toMatchObject({ status: "RETRYING", attempts: 1 });
     expect(d.lastError).toContain("503");
+    // the first wait of the default schedule (1, 5, 15, 30, 60 minutes)
+    expect(d.nextAttemptAt.getTime() - d.updatedAt.getTime()).toBeGreaterThan(55_000);
+    expect(d.nextAttemptAt.getTime() - d.updatedAt.getTime()).toBeLessThan(65_000);
     expect(await prisma.pushSubscription.count({ where: { userId: ids["other"] } })).toBe(1);
   });
 });
@@ -339,12 +355,17 @@ describe("WhatsApp Cloud API (SIMULATED Graph API)", () => {
 
   it("brings messages into the inbox once, sends replies, follows statuses forward only, and respects opt-out and the 24-hour window", async () => {
     configure();
+    await switchOn("WHATSAPP");
     await hook(inbound(`wamid.${stamp}.1`, "Hello from WhatsApp"), "wrong-secret").expect(401);
     expect(await prisma.supportTicket.count({ where: { waId } })).toBe(0);
     expect((await hook(inbound(`wamid.${stamp}.1`, "Hello from WhatsApp")).expect(200)).body).toMatchObject({ messages: 1 });
     expect((await hook(inbound(`wamid.${stamp}.1`, "Hello from WhatsApp")).expect(200)).body).toMatchObject({ messages: 0, duplicates: 1 });
     const t = await prisma.supportTicket.findFirstOrThrow({ where: { waId } });
     expect(t).toMatchObject({ channel: "WHATSAPP", userId: null, guestName: "Kofi" });
+    // receiving works whether or not sending is switched on; sending needs the switch
+    await prisma.communicationChannelState.update({ where: { channel: "WHATSAPP" }, data: { enabled: false } });
+    expect((await reply(t.id, "Not yet").expect(409)).body.error.code).toBe("WHATSAPP_NOT_CONFIGURED");
+    await switchOn("WHATSAPP");
     const inboxRow = (await request(app).get(api("/admin/support/conversations?channel=WHATSAPP")).set(as("agent")).expect(200)).body.items.find((c: { id: string }) => c.id === t.id);
     expect(inboxRow.customer.phone).toBe(`+${waId}`);
 
@@ -354,6 +375,7 @@ describe("WhatsApp Cloud API (SIMULATED Graph API)", () => {
     expect(sent.headers["authorization"]).toBe("Bearer test-token");
     const row = await prisma.supportMessage.findUniqueOrThrow({ where: { id: r.id } });
     expect(row.externalStatus).toBe("sent");
+    expect(await prisma.whatsAppOutbound.findUniqueOrThrow({ where: { supportMessageId: r.id } })).toMatchObject({ status: "sent", attempts: 1, waMessageId: row.externalId });
     await hook(statusOf(row.externalId!, "read")).expect(200);
     await hook(statusOf(row.externalId!, "delivered")).expect(200);
     expect((await prisma.supportMessage.findUniqueOrThrow({ where: { id: r.id } })).externalStatus).toBe("read");
@@ -374,19 +396,54 @@ describe("WhatsApp Cloud API (SIMULATED Graph API)", () => {
     expect(late.error ?? (await prisma.supportMessage.findUniqueOrThrow({ where: { id: late.id } })).externalError).toContain("template");
   });
 
-  it("records a reply WhatsApp refused, and a failed delivery report", async () => {
+  it("retries a reply only when Meta could not be reached or said 'later', and leaves a refused one for a person", async () => {
     configure();
-    env["WHATSAPP_API_BASE_URL"] = "http://localhost:1"; // nothing listens there
+    await switchOn("WHATSAPP");
+    env["WHATSAPP_API_BASE_URL"] = "http://localhost:1"; // nothing listens there: nothing was sent, so trying again is safe
     const t = await prisma.supportTicket.findFirstOrThrow({ where: { waId } });
     await prisma.supportTicket.update({ where: { id: t.id }, data: { lastInboundAt: new Date() } });
     const r = (await reply(t.id, "Will this arrive?").expect(201)).body;
-    expect(r).toMatchObject({ state: "failed", error: "WhatsApp could not be reached" });
+    const queued = await prisma.whatsAppOutbound.findUniqueOrThrow({ where: { supportMessageId: r.id } });
+    expect(queued).toMatchObject({ status: "retrying", attempts: 1, lastError: "WhatsApp could not be reached" });
+    expect(queued.nextAttemptAt.getTime()).toBeGreaterThan(Date.now() + 50_000);
+    // not due yet: the queue leaves it alone
     configure();
-    const again = (await request(app).post(api(`/admin/support/conversations/${t.id}/messages/${r.id}/retry`)).set(as("agent")).expect(200)).body;
+    await processWhatsAppQueue();
+    expect((await prisma.whatsAppOutbound.findUniqueOrThrow({ where: { id: queued.id } })).status).toBe("retrying");
+    await prisma.whatsAppOutbound.update({ where: { id: queued.id }, data: { nextAttemptAt: new Date() } });
+    await processWhatsAppQueue();
+    expect(await prisma.whatsAppOutbound.findUniqueOrThrow({ where: { id: queued.id } })).toMatchObject({ status: "sent", attempts: 2 });
+    expect((await prisma.supportMessage.findUniqueOrThrow({ where: { id: r.id } })).externalStatus).toBe("sent");
+    expect(received.filter((x) => x.path.endsWith("/messages"))).toHaveLength(1);
+
+    // Meta rate limit with Retry-After: waits at least that long
+    graphAnswer = { status: 429, body: { error: { message: "Too many messages", code: 130429 } } };
+    const slow = (await reply(t.id, "Busy?").expect(201)).body;
+    const slowRow = await prisma.whatsAppOutbound.findUniqueOrThrow({ where: { supportMessageId: slow.id } });
+    expect(slowRow.status).toBe("retrying");
+
+    // a refusal (bad number, policy) is final: no automatic retry, a person decides
+    graphAnswer = { status: 400, body: { error: { message: "Recipient phone number not in allowed list", code: 131030 } } };
+    const bad = (await reply(t.id, "Refused?").expect(201)).body;
+    expect(bad).toMatchObject({ state: "failed" });
+    const badRow = await prisma.whatsAppOutbound.findUniqueOrThrow({ where: { supportMessageId: bad.id } });
+    expect(badRow).toMatchObject({ status: "failed", attempts: 1 });
+    expect(badRow.lastError).toContain("not in allowed list");
+    graphAnswer = null;
+    const again = (await request(app).post(api(`/admin/support/conversations/${t.id}/messages/${bad.id}/retry`)).set(as("agent")).expect(200)).body;
     expect(again.externalStatus).toBe("sent");
-    const m = await prisma.supportMessage.findUniqueOrThrow({ where: { id: r.id } });
+    const m = await prisma.supportMessage.findUniqueOrThrow({ where: { id: bad.id } });
     await hook(statusOf(m.externalId!, "failed")).expect(200);
-    expect((await prisma.supportMessage.findUniqueOrThrow({ where: { id: r.id } })).externalError).toBe("Re-engagement message");
+    expect((await prisma.supportMessage.findUniqueOrThrow({ where: { id: bad.id } })).externalError).toBe("Re-engagement message");
+    expect((await prisma.whatsAppOutbound.findUniqueOrThrow({ where: { id: badRow.id } })).status).toBe("failed");
+
+    // a send cut off half-way may have reached the customer: it is never repeated by itself
+    await prisma.whatsAppOutbound.update({ where: { id: slowRow.id }, data: { status: "processing" } });
+    await prisma.$executeRaw`UPDATE whatsapp_outbound SET updated_at = now() - interval '10 minutes' WHERE id = ${slowRow.id}`;
+    received.length = 0;
+    expect((await processWhatsAppQueue()).unconfirmed).toBe(1);
+    expect((await prisma.whatsAppOutbound.findUniqueOrThrow({ where: { id: slowRow.id } })).status).toBe("failed");
+    expect(received).toHaveLength(0);
   });
 });
 
@@ -396,17 +453,23 @@ describe("calling support from the website (SIMULATED Twilio)", () => {
     TWILIO_AUTH_TOKEN: "auth-token", TWILIO_CALLER_ID: "+15550001111", APP_ORIGIN: "https://shop.example.test",
   });
 
-  it("is unavailable until set up, and the microphone stays blocked", async () => {
+  it("is unavailable until set up and switched on, and the microphone stays blocked", async () => {
     expect((await request(app).post(api("/support/voice/token")).set(as("customer")).expect(409)).body.error.code).toBe("VOICE_NOT_CONFIGURED");
+
     expect((await request(app).get(api("/support/config")).expect(200)).headers["permissions-policy"]).toContain("microphone=()");
+    configure();
+    expect((await request(app).post(api("/support/voice/token")).set(as("customer")).expect(409)).body.error.code).toBe("VOICE_NOT_CONFIGURED");
+    expect((await request(app).get(api("/support/config")).expect(200)).body.voice).toBe(false);
   });
 
   it("gives a signed-in person a token that can only call through our app, and rings only the support number", async () => {
     configure();
+    await switchOn("VOICE");
     await request(app).post(api("/support/voice/token")).expect(401);
     const { token, identity } = (await request(app).post(api("/support/voice/token")).set(as("customer")).expect(200)).body;
     const [header, payload] = token.split(".").slice(0, 2).map((p: string) => JSON.parse(Buffer.from(p, "base64url").toString()));
     expect(header).toMatchObject({ alg: "HS256", cty: "twilio-fpa;v=1" });
+    expect(payload.exp - payload.iat).toBeLessThanOrEqual(600);
     expect(payload).toMatchObject({ iss: "SK_test", sub: "AC_test", grants: { identity, voice: { outgoing: { application_sid: "AP_test" }, incoming: { allow: false } } } });
     expect((await request(app).get(api("/support/config")).expect(200)).headers["permissions-policy"]).toContain("microphone=(self)");
 
@@ -417,6 +480,9 @@ describe("calling support from the website (SIMULATED Twilio)", () => {
     expect(twiml).toContain("<Number");
     expect(twiml).toContain("+15715041126</Number>");
     expect(twiml).not.toContain("+19999999999");
+    expect(twiml).toContain('timeLimit="1800"');
+    expect(twiml).toContain('answerOnBridge="true"');
+    expect(twiml).not.toMatch(/record/i);
     const status = { CallSid: `CA${stamp}`, CallStatus: "completed", CallDuration: "42" };
     await request(app).post(api("/support/voice/status")).type("form").set("x-twilio-signature", twilioSignature("auth-token", "https://shop.example.test/api/v1/support/voice/status", status)).send(status).expect(200);
     expect(await prisma.supportCall.findUniqueOrThrow({ where: { callSid: `CA${stamp}` } })).toMatchObject({ status: "completed", durationSec: 42, userId: ids["customer"] });

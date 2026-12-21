@@ -1550,6 +1550,7 @@ enum NotificationStatus {
   FAILED
   RETRYING
   EXPIRED
+  CANCELLED
 }
 
 /// One try to tell someone about a notification outside the app. SENT means the provider accepted it.
@@ -1582,4 +1583,66 @@ model PushSubscription {
 
   @@index([userId])
   @@map("push_subscriptions")
+}
+
+/// The four outside communication systems. A channel is offered only when its settings exist AND staff switched it on,
+/// which is allowed only right after a successful check against the provider.
+enum CommunicationChannel {
+  WHATSAPP
+  VOICE
+  PUSH
+  RETRIES
+}
+
+model CommunicationChannelState {
+  channel       CommunicationChannel @id
+  enabled       Boolean              @default(false)
+  verifiedAt    DateTime?            @map("verified_at")
+  lastSuccessAt DateTime?            @map("last_success_at")
+  lastError     String?              @map("last_error")
+  lastErrorAt   DateTime?            @map("last_error_at")
+  /// What the provider reported at the last check (display number, account name). Never a secret.
+  details       Json?
+  /// Held by the one retry run allowed at a time (RETRIES row only).
+  leaseUntil    DateTime?            @map("lease_until")
+  updatedBy     String?              @map("updated_by")
+  updatedAt     DateTime             @updatedAt @map("updated_at")
+
+  @@map("communication_channels")
+}
+
+/// One run of the retry worker: who started it, how long it took, what it did.
+model CommunicationRun {
+  id         String    @id @default(uuid())
+  trigger    String
+  startedAt  DateTime  @default(now()) @map("started_at")
+  finishedAt DateTime? @map("finished_at")
+  ok         Boolean?
+  summary    Json?
+  error      String?
+
+  @@index([startedAt])
+  @@map("communication_runs")
+}
+
+/// Every message this shop sends on WhatsApp, with its delivery status and retry state.
+model WhatsAppOutbound {
+  id               String    @id @default(uuid())
+  to               String
+  kind             String
+  supportMessageId String?   @unique @map("support_message_id")
+  ticketId         String?   @map("ticket_id")
+  body             String
+  waMessageId      String?   @unique @map("wa_message_id")
+  status           String    @default("pending")
+  attempts         Int       @default(0)
+  nextAttemptAt    DateTime  @default(now()) @map("next_attempt_at")
+  lastError        String?   @map("last_error")
+  createdBy        String?   @map("created_by")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  @@index([status, nextAttemptAt])
+  @@index([createdAt])
+  @@map("whatsapp_outbound")
 }

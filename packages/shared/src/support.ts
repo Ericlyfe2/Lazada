@@ -143,6 +143,8 @@ export interface SupportSettings {
   emailCustomers: boolean;
   /** Minutes an unassigned conversation may wait before it is raised to high priority. 0 turns escalation off. */
   escalateAfterMinutes: number;
+  /** Minutes to wait before each automatic retry of a failed push, email or WhatsApp message; its length is the retry count. */
+  retryMinutes: number[];
 }
 
 export const DEFAULT_SUPPORT_SETTINGS: SupportSettings = {
@@ -157,7 +159,50 @@ export const DEFAULT_SUPPORT_SETTINGS: SupportSettings = {
   emailAgents: true,
   emailCustomers: true,
   escalateAfterMinutes: 120,
+  retryMinutes: [1, 5, 15, 30, 60],
 };
+
+/** The four outside communication systems managed in Admin > Communications. */
+export const COMM_CHANNELS = ["WHATSAPP", "VOICE", "PUSH", "RETRIES"] as const;
+export type CommChannel = (typeof COMM_CHANNELS)[number];
+export const COMM_CHANNEL_LABELS: Record<CommChannel, string> = {
+  WHATSAPP: "WhatsApp Business", VOICE: "Website voice calling", PUSH: "Browser push notifications", RETRIES: "Scheduled retries",
+};
+
+export interface CommChannelDto {
+  channel: CommChannel;
+  label: string;
+  /** Every required server setting is present (names only are ever reported). */
+  configured: boolean;
+  missing: string[];
+  enabled: boolean;
+  /** Switching on is allowed only within this many minutes of a successful provider check. */
+  canEnable: boolean;
+  verifiedAt: string | null;
+  lastSuccessAt: string | null;
+  lastError: string | null;
+  lastErrorAt: string | null;
+  details: Record<string, string | number | boolean | null>;
+  stats: Record<string, number>;
+}
+
+export interface CommRunDto { id: string; trigger: string; startedAt: string; finishedAt: string | null; ok: boolean | null; summary: Record<string, unknown> | null; error: string | null }
+
+export interface CommJobDto {
+  id: string;
+  source: "NOTIFICATION" | "WHATSAPP";
+  channel: string;
+  status: string;
+  attempts: number;
+  nextAttemptAt: string;
+  lastError: string | null;
+  reference: string;
+  to: string;
+  createdAt: string;
+  updatedAt: string;
+  canRetry: boolean;
+  canCancel: boolean;
+}
 
 /** Is `at` inside the business hours of `s`? Uses the configured time zone, not the server's. */
 export function withinHours(s: SupportSettings, at: Date): boolean {

@@ -15,7 +15,8 @@ import { prisma } from "../../db/prisma.js";
 import { AppError } from "../../lib/errors.js";
 import { notify, sendEmail } from "../notifications/service.js";
 import { getSettings, availability } from "./settings.js";
-import { sendWhatsAppReply, whatsappConfig } from "./whatsapp.js";
+import { sendWhatsAppReply } from "./whatsapp.js";
+import { activeWhatsApp } from "../communications/channels.js";
 
 export type Viewer = { kind: "customer"; userId: string | null; guestTicketId: string | null } | { kind: "staff"; userId: string };
 
@@ -285,8 +286,8 @@ export async function postMessage(viewer: Viewer, id: string, input: NewMessage)
 }
 
 async function assertWhatsAppCanSend(t: SupportTicket): Promise<void> {
-  const cfg = whatsappConfig();
-  if (!cfg) throw new AppError(409, "WHATSAPP_NOT_CONFIGURED", "WhatsApp Business is not connected, so this reply cannot reach WhatsApp. Reply from the WhatsApp app instead.");
+  const cfg = await activeWhatsApp();
+  if (!cfg) throw new AppError(409, "WHATSAPP_NOT_CONFIGURED", "WhatsApp Business is not connected or is switched off, so this reply cannot reach WhatsApp. Reply from the WhatsApp app instead.");
   if (t.waOptedOut) throw new AppError(409, "WHATSAPP_OPTED_OUT", "This customer opted out of WhatsApp messages.");
   const open = t.lastInboundAt && Date.now() - t.lastInboundAt.getTime() < 24 * 3_600_000;
   if (!open && !cfg.templateName) {

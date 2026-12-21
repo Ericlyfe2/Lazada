@@ -10,6 +10,7 @@ import { rateLimit } from "../../middleware/rateLimit.js";
 import { mergeGuestCart } from "../cart/service.js";
 import { clearSession, sessionClaim } from "./session.js";
 import { phoneAuthRouter } from "./phone.js";
+import { notify } from "../notifications/service.js";
 
 // Sign-up, sign-in, verification and password reset happen in Neon Auth; these routes cover
 // the shop's side of an account: its profile, display currency and guest-cart merge.
@@ -124,6 +125,8 @@ authRouter.post("/auth/password-reset/confirm", rateLimit(10, 60_000), async (re
   if (problem) throw new AppError(400, "WEAK_PASSWORD", problem);
   const { consumePasswordResetToken } = await import("../admin/userManagement.js");
   const { hashPassword } = await import("../../lib/passwordHash.js");
-  await consumePasswordResetToken(body.token, await hashPassword(body.password));
+  const { userId } = await consumePasswordResetToken(body.token, await hashPassword(body.password));
+  // an account alert on the member's other signed-in devices; never blocks the reset
+  await notify([userId], { kind: "ACCOUNT_PASSWORD_CHANGED", title: "Your password was changed", body: "If this was not you, contact Lazaada support straight away.", sender: "Lazaada Account", link: "/support" }).catch(() => undefined);
   res.json({ ok: true });
 });

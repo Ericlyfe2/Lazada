@@ -12,6 +12,7 @@ import { checkUpload, sendAttachment } from "./attachments.js";
 import { customerContext, escalate, getThread, inbox, markRead, postMessage, setTyping, staffUpdate, stats, supportAgents, ticketFor } from "./service.js";
 import { availability, getSettings, markStaffSeen, saveSettings } from "./settings.js";
 import { voiceConfig } from "./voice.js";
+import { maybeRunInBackground } from "../communications/runner.js";
 import { retryWhatsApp, whatsappConfig } from "./whatsapp.js";
 
 export const supportAdminRouter = Router();
@@ -22,6 +23,7 @@ supportAdminRouter.get("/support/overview", manage, async (req, res) => {
   const me = requireUser(req);
   await markStaffSeen(me);
   await escalate();
+  maybeRunInBackground();
   const [s, avail] = await Promise.all([stats(), availability()]);
   res.json({ stats: s, availability: avail });
 });

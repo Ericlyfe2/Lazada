@@ -102,6 +102,7 @@ export const router = createBrowserRouter([
           { path: "sourcing/settings", ...lazyPage(() => import("../features/admin/sourcing/SourcingSettings"), "SourcingSettings") },
           { path: "support", ...lazyPage(() => import("../features/admin/support/SupportCentre"), "SupportCentre") },
           { path: "support/settings", ...lazyPage(() => import("../features/admin/support/SupportSettings"), "SupportSettings") },
+          { path: "communications", ...lazyPage(() => import("../features/admin/communications/Communications"), "Communications") },
         ],
       },
       { path: "*", element: <NotFoundPage /> },

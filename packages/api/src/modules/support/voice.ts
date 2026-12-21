@@ -21,7 +21,14 @@ export function voiceConfig() {
   return { accountSid, apiKeySid, apiKeySecret, appSid, authToken, callerId, origin: origin.replace(/\/$/, "") };
 }
 
-/** A Twilio Access Token with one Voice grant: outgoing calls through our app only, no incoming calls. One hour. */
+/** Website calls one person may start in 24 hours. */
+export const MAX_CALLS_PER_DAY = Number(process.env["VOICE_MAX_CALLS_PER_DAY"] ?? 20) || 20;
+/** The longest a website call may last; Twilio ends it then. */
+export const MAX_CALL_SECONDS = Math.min(Number(process.env["VOICE_MAX_CALL_SECONDS"] ?? 1800) || 1800, 4 * 3600);
+/** Token lifetime: long enough to place a call, short enough that a leaked token is soon useless. */
+const TOKEN_TTL = 600;
+
+/** A Twilio Access Token with one Voice grant: outgoing calls through our app only, no incoming calls. Ten minutes. */
 export async function voiceToken(userId: string): Promise<{ token: string; identity: string; expiresIn: number }> {
   const cfg = voiceConfig()!;
   const now = Math.floor(Date.now() / 1000);
@@ -32,9 +39,9 @@ export async function voiceToken(userId: string): Promise<{ token: string; ident
     .setIssuer(cfg.apiKeySid)
     .setSubject(cfg.accountSid)
     .setIssuedAt(now)
-    .setExpirationTime(now + 3600)
+    .setExpirationTime(now + TOKEN_TTL)
     .sign(new TextEncoder().encode(cfg.apiKeySecret));
-  return { token, identity, expiresIn: 3600 };
+  return { token, identity, expiresIn: TOKEN_TTL };
 }
 
 /** Twilio's request signature: HMAC-SHA1 over the full URL followed by each POST field name and value, sorted by name. */
@@ -53,8 +60,14 @@ export function validTwilioRequest(signature: string | undefined, url: string, p
 
 const xml = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/** What Twilio does with the call: ring the support line, report progress to us. */
+/** What Twilio does with the call: ring the support line for 30 seconds, end it after the time limit, report progress
+ *  to us. No record attribute: calls are never recorded. */
 export function dialTwiml(statusUrl: string): string {
   const cfg = voiceConfig()!;
-  return `<?xml version="1.0" encoding="UTF-8"?><Response><Dial callerId="${xml(cfg.callerId)}" timeout="30"><Number statusCallback="${xml(statusUrl)}" statusCallbackEvent="initiated ringing answered completed">${SUPPORT_PHONE_E164}</Number></Dial></Response>`;
+  return `<?xml version="1.0" encoding="UTF-8"?><Response><Dial callerId="${xml(cfg.callerId)}" timeout="30" answerOnBridge="true" timeLimit="${MAX_CALL_SECONDS}"><Number statusCallback="${xml(statusUrl)}" statusCallbackEvent="initiated ringing answered completed">${SUPPORT_PHONE_E164}</Number></Dial></Response>`;
+}
+
+/** Said when website calling was switched off after the caller got a token. */
+export function unavailableTwiml(): string {
+  return `<?xml version="1.0" encoding="UTF-8"?><Response><Say>Website calling is not available right now. Please call Lazaada support from your phone.</Say><Hangup/></Response>`;
 }

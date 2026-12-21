@@ -1,0 +1,36 @@
+# Runs the communication retry queue every 5 minutes. Vercel's Hobby plan allows only daily cron jobs, so this
+# calls the same protected endpoint more often. It needs two repository secrets: SITE_URL (https://...) and
+# CRON_SECRET (the same value as in Vercel). Without them it does nothing.
+name: Communication retries
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: communication-retries
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Call the retry endpoint
+        env:
+          SITE_URL: ${{ secrets.SITE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$SITE_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "SITE_URL or CRON_SECRET is not set; nothing to do."
+            exit 0
+          fi
+          code=$(curl -sS -o /tmp/out.json -w '%{http_code}' --max-time 60 \
+            -H "Authorization: Bearer $CRON_SECRET" "${SITE_URL%/}/api/v1/internal/communications")
+          echo "HTTP $code"
+          # the body holds only counts, never message contents
+          cat /tmp/out.json; echo
+          [ "$code" = "200" ]

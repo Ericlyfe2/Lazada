@@ -4,7 +4,8 @@ import { notificationsReadSchema, pushSubscriptionSchema, type NotificationDto }
 import { prisma } from "../../db/prisma.js";
 import { AppError, parse, requireUser } from "../../lib/errors.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
-import { notify, pushConfig } from "./service.js";
+import { activePush } from "../communications/channels.js";
+import { notify } from "./service.js";
 
 export const notificationsRouter = Router();
 
@@ -32,14 +33,14 @@ notificationsRouter.post("/notifications/read", rateLimit(120, 60_000), async (r
 
 /** The public half of the push key: browsers need it to subscribe. Without keys, push is reported as unavailable. */
 notificationsRouter.get("/notifications/push", async (req, res) => {
-  const cfg = pushConfig();
+  const cfg = await activePush();
   const devices = req.userId ? await prisma.pushSubscription.count({ where: { userId: req.userId } }) : 0;
   res.json({ configured: cfg !== null, publicKey: cfg?.publicKey ?? null, devices });
 });
 
 notificationsRouter.post("/notifications/push-subscriptions", rateLimit(20, 60_000), async (req, res) => {
   const userId = requireUser(req);
-  if (!pushConfig()) throw new AppError(409, "PUSH_NOT_CONFIGURED", "Browser notifications are not set up on this site yet");
+  if (!(await activePush())) throw new AppError(409, "PUSH_NOT_CONFIGURED", "Browser notifications are not switched on for this site yet");
   const b = parse(pushSubscriptionSchema, req.body);
   const userAgent = (req.header("user-agent") ?? "").slice(0, 200) || null;
   // one browser is one subscription; if it was signed in as someone else before, it now belongs to this account

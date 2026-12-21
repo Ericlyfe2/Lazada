@@ -17,7 +17,7 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 /** Vercel sends `Authorization: Bearer $CRON_SECRET`; with no secret configured every cron route refuses. */
-function assertCron(req: Request): void {
+export function assertCron(req: Request): void {
   const secret = process.env["CRON_SECRET"];
   if (!secret) throw new AppError(503, "CRON_DISABLED", "CRON_SECRET is not configured");
   if (!safeEqual(req.header("authorization") ?? "", `Bearer ${secret}`)) throw new AppError(401, "UNAUTHORIZED", "Invalid cron credentials");

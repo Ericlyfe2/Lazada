@@ -10,3 +10,6 @@ playwright-report
 packages/api/public
 .neon
 .turbo
+.vercel
+.env*
+!.env.example

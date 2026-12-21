@@ -32,50 +32,146 @@ export function verifySignature(raw: Buffer | undefined, header: string | undefi
   return got.length === expected.length && timingSafeEqual(got, expected);
 }
 
-type Sent = { ok: true; id: string } | { ok: false; error: string };
+/** `retry`: Meta clearly refused for a passing reason (busy, rate limit), so nothing was sent and trying again is safe. */
+type Sent = { ok: true; id: string } | { ok: false; error: string; retry: boolean; retryAfterMs?: number };
+
+// Meta error codes that mean "not now" rather than "never": rate limits and temporary outages.
+const TRANSIENT_CODES = new Set([4, 17, 32, 80007, 130429, 131000, 131016, 131048, 131056, 133004]);
 
 async function callGraph(body: object): Promise<Sent> {
   const cfg = whatsappConfig()!;
+  let res: Response;
   try {
-    const res = await fetch(`${cfg.baseUrl}/${cfg.version}/${cfg.phoneNumberId}/messages`, {
+    res = await fetch(`${cfg.baseUrl}/${cfg.version}/${cfg.phoneNumberId}/messages`, {
       method: "POST",
       headers: { authorization: `Bearer ${cfg.token}`, "content-type": "application/json" },
       body: JSON.stringify({ messaging_product: "whatsapp", ...body }),
       signal: AbortSignal.timeout(10_000),
     });
-    const data = (await res.json().catch(() => null)) as { messages?: { id?: string }[]; error?: { message?: string; code?: number } } | null;
-    const id = data?.messages?.[0]?.id;
-    if (res.ok && id) return { ok: true, id };
-    return { ok: false, error: data?.error?.message ? `WhatsApp: ${data.error.message}` : `WhatsApp answered HTTP ${res.status}` };
-  } catch {
-    return { ok: false, error: "WhatsApp could not be reached" };
+  } catch (e) {
+    // a time-out may mean Meta sent it and the answer was lost: never repeat it by itself, or the customer gets it twice
+    if ((e as Error).name === "TimeoutError" || (e as Error).name === "AbortError") return { ok: false, retry: false, error: "Meta did not answer in time; the message may or may not have been sent. Check WhatsApp before sending it again." };
+    return { ok: false, retry: true, error: "WhatsApp could not be reached" };
   }
+  const data = (await res.json().catch(() => null)) as { messages?: { id?: string }[]; error?: { message?: string; code?: number } } | null;
+  const id = data?.messages?.[0]?.id;
+  if (res.ok && id) return { ok: true, id };
+  const code = data?.error?.code;
+  const retry = res.status === 429 || res.status >= 500 || (code !== undefined && TRANSIENT_CODES.has(code));
+  const after = Number(res.headers.get("retry-after"));
+  return {
+    ok: false, retry,
+    ...(Number.isFinite(after) && after > 0 ? { retryAfterMs: Math.min(after, 3600) * 1000 } : {}),
+    error: data?.error?.message ? `WhatsApp: ${data.error.message}` : `WhatsApp answered HTTP ${res.status}`,
+  };
+}
+
+const WINDOW_MS = 24 * 3_600_000;
+const STALE_PROCESSING_MS = 5 * 60_000;
+
+/** Copies an outbound row's state onto the support message it carries, so the conversation shows it. */
+async function mirror(o: { supportMessageId: string | null; status: string; waMessageId: string | null; lastError: string | null }): Promise<void> {
+  if (!o.supportMessageId) return;
+  const externalStatus = o.status === "retrying" || o.status === "pending" || o.status === "processing" ? "pending" : o.status;
+  await prisma.supportMessage.update({ where: { id: o.supportMessageId }, data: { externalStatus, externalError: o.lastError, ...(o.waMessageId ? { externalId: o.waMessageId } : {}) } });
 }
 
 /**
- * Sends a staff reply that is already saved. Inside the 24-hour window it goes as written; outside it, only the approved
- * template may be sent, and the message says so. The result is written on the message either way.
+ * One try at one outbound message. The row is claimed first, so two workers never send it twice. Replies inside the
+ * customer's 24-hour window go as written; outside it only the approved template may be sent.
  */
-export async function sendWhatsAppReply(t: SupportTicket, m: SupportMessage): Promise<SupportMessage> {
-  const cfg = whatsappConfig();
-  if (!cfg || !t.waId) return prisma.supportMessage.update({ where: { id: m.id }, data: { externalStatus: "failed", externalError: "WhatsApp is not connected" } });
-  const open = t.lastInboundAt && Date.now() - t.lastInboundAt.getTime() < 24 * 3_600_000;
-  const sent = open
-    ? await callGraph({ to: t.waId, type: "text", text: { body: m.body, preview_url: false } })
-    : await callGraph({ to: t.waId, type: "template", template: { name: cfg.templateName, language: { code: cfg.templateLanguage } } });
-  return prisma.supportMessage.update({
-    where: { id: m.id },
-    data: sent.ok
-      ? { externalId: sent.id, externalStatus: "sent", externalError: open ? null : "Outside WhatsApp's 24-hour window: the approved template was sent instead of this text." }
-      : { externalStatus: "failed", externalError: sent.error },
-  });
+async function attempt(id: string): Promise<void> {
+  const row = await prisma.whatsAppOutbound.findUnique({ where: { id } });
+  if (!row) return;
+  if (!["pending", "retrying"].includes(row.status)) return;
+  // the claim: only one caller can move it from waiting to processing
+  const claimed = await prisma.whatsAppOutbound.updateMany({ where: { id, status: row.status, attempts: row.attempts }, data: { status: "processing", attempts: { increment: 1 } } });
+  if (claimed.count === 0) return;
+  const attempts = row.attempts + 1;
+  const done = async (data: { status: string; waMessageId?: string; lastError: string | null; nextAttemptAt?: Date }) => {
+    const o = await prisma.whatsAppOutbound.update({ where: { id }, data });
+    await mirror(o);
+    const { recordResult } = await import("../communications/channels.js");
+    if (data.status === "sent") await recordResult("WHATSAPP", { ok: true });
+    else if (data.lastError) await recordResult("WHATSAPP", { ok: false, error: data.lastError });
+  };
+  const { activeWhatsApp } = await import("../communications/channels.js");
+  const cfg = await activeWhatsApp();
+  if (!cfg) return done({ status: "failed", lastError: "WhatsApp Business is not connected or is switched off" });
+  let payload: object;
+  let note: string | null = null;
+  if (row.kind === "REPLY") {
+    const t = row.ticketId ? await prisma.supportTicket.findUnique({ where: { id: row.ticketId } }) : null;
+    if (!t) return done({ status: "failed", lastError: "The conversation no longer exists" });
+    if (t.waOptedOut) return done({ status: "failed", lastError: "The customer opted out of WhatsApp messages" });
+    const open = t.lastInboundAt && Date.now() - t.lastInboundAt.getTime() < WINDOW_MS;
+    if (!open && !cfg.templateName) return done({ status: "failed", lastError: "Outside WhatsApp's 24-hour window and no approved template is set up" });
+    payload = open
+      ? { to: row.to, type: "text", text: { body: row.body, preview_url: false } }
+      : { to: row.to, type: "template", template: { name: cfg.templateName, language: { code: cfg.templateLanguage } } };
+    if (!open) note = "Outside WhatsApp's 24-hour window: the approved template was sent instead of this text.";
+  } else {
+    // a test (or any message we start) must be an approved template: Meta refuses free text to someone who has not written
+    payload = { to: row.to, type: "template", template: { name: cfg.templateName ?? "hello_world", language: { code: cfg.templateName ? cfg.templateLanguage : "en_US" } } };
+  }
+  const sent = await callGraph(payload);
+  if (sent.ok) return done({ status: "sent", waMessageId: sent.id, lastError: note });
+  const { getSettings } = await import("./settings.js");
+  const schedule = (await getSettings()).retryMinutes;
+  if (sent.retry && attempts <= schedule.length) {
+    const wait = Math.max(schedule[attempts - 1]! * 60_000, sent.retryAfterMs ?? 0);
+    return done({ status: "retrying", lastError: sent.error, nextAttemptAt: new Date(Date.now() + wait) });
+  }
+  return done({ status: "failed", lastError: sent.error });
 }
 
-/** Sends a saved reply again after a failure. */
+/** Sends a staff reply that is already saved, through the outbound queue. Returns the message with its new state. */
+export async function sendWhatsAppReply(t: SupportTicket, m: SupportMessage): Promise<SupportMessage> {
+  const o = await prisma.whatsAppOutbound.upsert({
+    where: { supportMessageId: m.id },
+    create: { to: t.waId ?? "", kind: "REPLY", supportMessageId: m.id, ticketId: t.id, body: m.body, createdBy: m.authorId },
+    update: {},
+  });
+  await attempt(o.id);
+  return prisma.supportMessage.findUniqueOrThrow({ where: { id: m.id } });
+}
+
+/** A test message to a number staff typed: the approved template (Meta's hello_world when none is set). */
+export async function sendWhatsAppTest(to: string, actorId: string) {
+  const o = await prisma.whatsAppOutbound.create({ data: { to: to.replace(/\D/g, ""), kind: "TEST", body: "Test message from Lazaada admin", createdBy: actorId } });
+  await attempt(o.id);
+  return prisma.whatsAppOutbound.findUniqueOrThrow({ where: { id: o.id } });
+}
+
+/** Sends a failed reply again, by hand. */
 export async function retryWhatsApp(ticketId: string, messageId: string): Promise<SupportMessage> {
   const t = await prisma.supportTicket.findUniqueOrThrow({ where: { id: ticketId } });
   const m = await prisma.supportMessage.findFirstOrThrow({ where: { id: messageId, ticketId, fromStaff: true, externalStatus: "failed" } });
+  await prisma.whatsAppOutbound.updateMany({ where: { supportMessageId: m.id, status: "failed" }, data: { status: "retrying", nextAttemptAt: new Date() } });
   return sendWhatsAppReply(t, m);
+}
+
+/** Works the WhatsApp queue: due retries, and tries left half-done by a function that was stopped. */
+export async function processWhatsAppQueue(limit = 50): Promise<{ sent: number; retrying: number; failed: number; unconfirmed: number }> {
+  // a "processing" row left behind may already have been sent; it is marked for a person to check, never resent blindly
+  const stuck = await prisma.whatsAppOutbound.findMany({ where: { status: "processing", updatedAt: { lt: new Date(Date.now() - STALE_PROCESSING_MS) } }, select: { id: true } });
+  for (const { id } of stuck) {
+    const done = await prisma.whatsAppOutbound.updateMany({
+      where: { id, status: "processing" },
+      data: { status: "failed", lastError: "Stopped while sending; it may or may not have been sent. Check WhatsApp before sending it again." },
+    });
+    if (done.count) await mirror(await prisma.whatsAppOutbound.findUniqueOrThrow({ where: { id } }));
+  }
+  const stale = { count: stuck.length };
+  const due = await prisma.whatsAppOutbound.findMany({ where: { status: { in: ["pending", "retrying"] }, nextAttemptAt: { lte: new Date() } }, orderBy: { createdAt: "asc" }, take: limit, select: { id: true } });
+  for (const d of due) await attempt(d.id);
+  const after = await prisma.whatsAppOutbound.findMany({ where: { id: { in: due.map((d) => d.id) } }, select: { status: true } });
+  return {
+    sent: after.filter((r) => r.status === "sent").length,
+    retrying: after.filter((r) => r.status === "retrying").length,
+    failed: after.filter((r) => r.status === "failed").length,
+    unconfirmed: stale.count,
+  };
 }
 
 const RANK: Record<string, number> = { pending: 0, sent: 1, delivered: 2, read: 3, failed: 4 };
@@ -99,6 +195,10 @@ export async function handleWebhook(payload: unknown): Promise<{ messages: numbe
     }
     for (const s of v.statuses ?? []) {
       if (!(await firstTime(`${s.id}:${s.status}`, "status"))) { out.duplicates++; continue; }
+      const o = await prisma.whatsAppOutbound.findUnique({ where: { waMessageId: s.id } });
+      if (o && (RANK[s.status] ?? -1) > (RANK[o.status] ?? 0)) {
+        await prisma.whatsAppOutbound.update({ where: { id: o.id }, data: { status: s.status, ...(s.status === "failed" ? { lastError: s.errors?.[0]?.message ?? s.errors?.[0]?.title ?? "WhatsApp could not deliver it" } : {}) } });
+      }
       const m = await prisma.supportMessage.findUnique({ where: { externalId: s.id } });
       // statuses can arrive out of order; never step back from read to delivered
       if (m && (RANK[s.status] ?? -1) > (RANK[m.externalStatus ?? "pending"] ?? 0)) {
