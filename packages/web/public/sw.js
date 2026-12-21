@@ -1,3 +1,4 @@
+/* global self, URL */
 /* Lazaada service worker: shows push alerts and opens the right page when one is tapped. It caches nothing. */
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
