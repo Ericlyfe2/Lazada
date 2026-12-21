@@ -1492,3 +1492,12 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
   renders signed-out before refetching (`AuthProvider.tsx`, `flushSync`), which stops the 401s it caused (bell and the
   existing `/me/courier`); browser test now covers the agent's alert, sign out/in restore and a second customer refused.
   Rechecked on a recreated `lazaada_fresh` (dropped after): web unit 13, build, Playwright 87.
+
+### 2026-12-21 — Support released (owner: "commit and push all")
+- Pushed `9178e59` (support system) and `ac149fb` (CI lint: the service worker's globals). CI green; Vercel deployed
+  and applied the two support migrations.
+- `member-profile-panel.html` left uncommitted: it is a mock-up naming a real member account; it stays local until
+  the owner says otherwise.
+- Read-only live check: `/support/config` gives the official number and links and says calling and push are not set
+  up; `/support`, `/admin/support`, `/sw.js` open; staff and notification APIs refuse signed-out callers (401).
+
