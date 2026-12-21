@@ -85,6 +85,9 @@ export function OrdersPage() {
             {open.payment && isHostedProvider(open.payment.method) && open.payment.status === "PENDING" && open.paymentAttempt ? (
               <Link to={`/pay/return?attempt=${open.paymentAttempt.id}&cancelled=1`} className="mt-2 inline-block rounded-pill bg-accent-orange px-4 py-1.5 t-body font-semibold text-white" data-testid="pay-now">Pay now</Link>
             ) : null}
+            {open.payment?.method === "ZAZAPAY" && open.payment.status === "PENDING" && open.paymentAttempt ? (
+              <Link to={`/pay/return?attempt=${open.paymentAttempt.id}`} className="mt-2 inline-block rounded-pill bg-accent-orange px-4 py-1.5 t-body font-semibold text-white" data-testid="zaza-pay">Pay with crypto</Link>
+            ) : null}
             {open.payment?.method === "USDT_TRC20" && open.payment.status === "PENDING" && open.paymentAttempt ? (
               <Link to={`/pay/return?attempt=${open.paymentAttempt.id}`} className="mt-2 inline-block rounded-pill bg-accent-orange px-4 py-1.5 t-body font-semibold text-white" data-testid="usdt-pay">Pay or confirm USDT</Link>
             ) : null}

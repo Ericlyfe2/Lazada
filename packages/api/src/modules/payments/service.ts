@@ -17,6 +17,10 @@ import {
   type PayPalMethod,
   type StripeMethod,
   type UsdtPaymentView,
+  type ZazapayCoin,
+  type ZazapayPaymentView,
+  ZAZAPAY_COINS,
+  ZAZAPAY_MIN_MINOR,
 } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { AppError } from "../../lib/errors.js";
@@ -30,6 +34,7 @@ import { ProviderError, type ChainExpectation, type ProviderClient, type Provide
 import { tronscanTxUrl, usdtUnitsForUsdMinor } from "./providers/tron.js";
 import { isTronTxHash } from "./providers/tronscan.js";
 import { USDT_NETWORK_LABEL, usdtAmount } from "./providers/usdt.js";
+import { coinText, coinUnits } from "./providers/zazapay.js";
 import type { PaymentInitiateInput } from "@lazaada/shared";
 
 export type AttemptSource = "CUSTOMER" | "PROVIDER" | "SYSTEM" | "ADMIN";
@@ -39,6 +44,12 @@ type AttemptRow = Prisma.PaymentAttemptGetPayload<{ include: typeof attemptInclu
 
 const ACTIVE: PaymentAttemptStatus[] = ["CREATED", "REQUIRES_ACTION", "PENDING", "UNDER_REVIEW"];
 const TERMINAL: PaymentAttemptStatus[] = ["SUCCEEDED", "FAILED", "CANCELLED", "EXPIRED", "REORGED"];
+
+/**
+ * Payments a customer may give up on while they are still open: those on a provider's page, and a ZazaPay address. The provider
+ * is asked first, and money that still arrives afterwards goes to review.
+ */
+const canGiveUp = (provider: PaymentProvider): boolean => isHostedProvider(provider) || provider === "ZAZAPAY";
 
 const rateString = (scaled: bigint): string => minorToDecimalString(scaled, 8);
 
@@ -76,6 +87,36 @@ export function toAttemptView(a: AttemptRow): PaymentAttemptView {
         }
       : null,
     usdt: a.provider === "USDT_TRC20" ? usdtView(a) : null,
+    zazapay: a.provider === "ZAZAPAY" ? zazapayView(a) : null,
+  };
+}
+
+/** What a ZazaPay attempt keeps: the coin from the start, the address and amount once ZazaPay gave them. */
+interface ZazapayMeta {
+  coin: ZazapayCoin;
+  address?: string;
+  amount?: string;
+  received?: string;
+}
+const zazapayMeta = (metadata: unknown): ZazapayMeta | null => {
+  const m = (typeof metadata === "object" && metadata !== null ? metadata : {}) as Partial<ZazapayMeta>;
+  return m.coin && m.coin in ZAZAPAY_COINS ? (m as ZazapayMeta) : null;
+};
+
+function zazapayView(a: AttemptRow): ZazapayPaymentView | null {
+  const m = zazapayMeta(a.metadata);
+  if (!m) return null;
+  const { asset, network } = ZAZAPAY_COINS[m.coin];
+  const amount = coinUnits(m.amount) ?? a.amountMinor * 10_000n;
+  const received = coinUnits(m.received) ?? 0n;
+  return {
+    coin: m.coin,
+    asset,
+    network,
+    address: a.status === "PENDING" ? (m.address ?? null) : null,
+    amount: coinText(amount),
+    received: coinText(received),
+    remaining: coinText(received >= amount ? 0n : amount - received),
   };
 }
 
@@ -142,6 +183,9 @@ const PAGE_ATTEMPT_MIN_MINUTES = 60;
 /** How long one request has to finish collecting an approved PayPal payment before another may try. */
 const CAPTURE_LEASE_MS = 30_000;
 
+/** Buying coins, or moving them out of an exchange, can take hours, and a ZazaPay address stays open. */
+const ZAZAPAY_ATTEMPT_MIN_MINUTES = 24 * 60;
+
 /** Stripe refuses a payment page shorter than 30 minutes, so a Stripe attempt always lives at least that long (plus a margin). */
 const STRIPE_ATTEMPT_MIN_MINUTES = 35;
 /** The Stripe page closes this long before our attempt does, so a payment can never land after we gave up on it. */
@@ -165,6 +209,9 @@ export async function listMethods(): Promise<PaymentMethodsPayload> {
       ...(await paystackOptions()),
       ...(byProvider.get("USDT_TRC20")!.available
         ? [online("USDT_TRC20", "usdt", "Pay with USDT on the Tron (TRC-20) network. You'll get an address to send to, then paste your transaction ID to confirm.")]
+        : []),
+      ...(byProvider.get("ZAZAPAY")!.available
+        ? [{ ...online("ZAZAPAY", "zazapay", "Send USDT or USDC from your crypto wallet or exchange. Priced in US dollars."), label: "Crypto (USDT or USDC)", minAmountMinor: ZAZAPAY_MIN_MINOR }]
         : []),
       ...(cedis ? [online("MTN_MOMO", "mtn", "Approve a prompt on your MTN MoMo phone."), online("TELECEL_CASH", "telecel", "Approve a prompt on your Telecel Cash phone.")] : []),
       online("FLASH", "flash", "Pay from a Flashcoin wallet (available only once the network is verified)."),
@@ -277,6 +324,10 @@ export async function initiatePayment(
     throw new AppError(409, "PROVIDER_UNAVAILABLE", "Crypto payments are not available right now. Pay with PayPal instead.", { provider: input.provider });
   }
 
+  if (input.provider === "ZAZAPAY" && amountMinor < BigInt(ZAZAPAY_MIN_MINOR)) {
+    throw new AppError(409, "PROVIDER_UNAVAILABLE", "Crypto payments start at $50. Choose another way to pay.", { provider: input.provider });
+  }
+
   // Worked out once, here: the attempt keeps this amount and rate whatever the rate does afterwards.
   const quote = input.provider === "PAYSTACK" ? await paystackQuote(amountMinor, order.user.email) : null;
   if (quote && "problem" in quote) throw new AppError(409, "PROVIDER_UNAVAILABLE", quote.problem, { provider: input.provider });
@@ -288,8 +339,11 @@ export async function initiatePayment(
     const same = a.provider === input.provider;
     const inTime = a.expiresAt.getTime() >= Date.now();
     const busy = (): AppError => new AppError(409, "ATTEMPT_IN_PROGRESS", "A payment for this order is already in progress", { attemptId: a.id });
-    if (isHostedProvider(a.provider)) {
+    if (canGiveUp(a.provider)) {
       if (a.status === "UNDER_REVIEW") throw busy();
+      const deposit = a.provider === "ZAZAPAY" ? zazapayMeta(a.metadata) : null;
+      // The same address again. One that already holds part of the money is never replaced, however old it is.
+      if (same && deposit?.address && deposit.coin === input.coin && (inTime || (coinUnits(deposit.received) ?? 0n) > 0n)) return toAttemptView(a);
       const samePage = a.provider === "STRIPE" ? stripeMethodOf(a.metadata) === stripeMethod : a.provider === "PAYPAL" ? paypalMethodOf(a.metadata) === paypalMethod : true;
       // Back to checkout with a payment page still open: hand the same page back rather than make a second one.
       if (same && samePage && inTime && a.redirectUrl && !a.captureStartedAt) return toAttemptView(a);
@@ -307,7 +361,7 @@ export async function initiatePayment(
       }
       continue;
     }
-    if (!same && !hosted) continue;
+    if (!same && !canGiveUp(input.provider)) continue;
     if (a.status === "UNDER_REVIEW" || inTime) throw busy();
     await expireAttempt(a.id);
   }
@@ -322,7 +376,7 @@ export async function initiatePayment(
   }
 
   const now = new Date();
-  const minMinutes = input.provider === "STRIPE" ? STRIPE_ATTEMPT_MIN_MINUTES : hosted || input.provider === "USDT_TRC20" ? PAGE_ATTEMPT_MIN_MINUTES : 0;
+  const minMinutes = input.provider === "STRIPE" ? STRIPE_ATTEMPT_MIN_MINUTES : input.provider === "ZAZAPAY" ? ZAZAPAY_ATTEMPT_MIN_MINUTES : hosted || input.provider === "USDT_TRC20" ? PAGE_ATTEMPT_MIN_MINUTES : 0;
   const ttlMinutes = Math.max(paymentConfig().attemptTtlMinutes, minMinutes);
   const expiresAt = new Date(now.getTime() + ttlMinutes * 60_000);
   const internalReference = `PAY-${randomUUID()}`;
@@ -344,6 +398,7 @@ export async function initiatePayment(
         expiresAt,
         ...(input.provider === "STRIPE" ? { metadata: { stripeMethod } } : {}),
         ...(input.provider === "PAYPAL" ? { metadata: { paypalMethod } } : {}),
+        ...(input.provider === "ZAZAPAY" && input.coin ? { metadata: { coin: input.coin } } : {}),
         ...(quote ? { chargeMinor: quote.chargeMinor, chargeCurrency: quote.rate.currency, chargeRateScaled: quote.rate.rateScaled } : {}),
         ...(usdtUnits !== null ? { metadata: { usdtUnits: String(usdtUnits) } } : {}),
       },
@@ -374,6 +429,7 @@ export async function initiatePayment(
       phone: phone ?? "",
       description: `Lazaada order ${orderId.slice(0, 8)}`,
       ...(usdtUnits !== null ? { usdtUnits } : {}),
+      ...(input.coin ? { coin: input.coin } : {}),
       ...(quote ? { charge: { amountMinor: quote.chargeMinor, currency: quote.rate.currency } } : {}),
       ...(hosted
         ? {
@@ -430,7 +486,8 @@ async function acceptInitiation(attemptId: string, result: ProviderResult): Prom
     const a = await tx.paymentAttempt.findUniqueOrThrow({ where: { id: attemptId } });
     const moved = await tx.paymentAttempt.updateMany({
       where: { id: attemptId, status: "CREATED" },
-      data: { status: "PENDING", providerReference: result.providerReference, instructions: result.instructions, redirectUrl: result.redirectUrl ?? null },
+      data: { status: "PENDING", providerReference: result.providerReference, instructions: result.instructions, redirectUrl: result.redirectUrl ?? null,
+        ...(result.deposit ? { metadata: { ...zazapayMeta(a.metadata), ...result.deposit, received: result.received ?? "0.00" } } : {}) },
     });
     if (moved.count === 0) return;
     await tx.paymentAttemptEvent.create({ data: { attemptId, status: "PENDING", source: "PROVIDER", detail: { ...(result.detail ?? {}) } as Prisma.InputJsonValue } });
@@ -485,16 +542,17 @@ async function closeStripePage(attemptId: string): Promise<boolean> {
 }
 
 /**
- * Gives up on a PayPal or Paystack payment that has not been paid. Same answer as `closeStripePage`: true when the attempt
+ * Gives up on a PayPal, Paystack or ZazaPay payment that has not been paid. Same answer as `closeStripePage`: true when the attempt
  * ended in some other state than cancelled.
  *
- * Neither has a call to close its page. For a PayPal wallet or card payment that does not matter: approving it takes
- * nothing until we capture, and we never capture a cancelled attempt. PayPal crypto and Paystack collect by themselves, so
+ * None has a call to close its page or address. For a PayPal wallet or card payment that does not matter: approving it takes
+ * nothing until we capture, and we never capture a cancelled attempt. PayPal crypto, Paystack and ZazaPay collect by themselves, so
  * the provider must be asked first, and money that still arrives afterwards goes to review.
  */
 async function giveUpPage(attemptId: string): Promise<boolean> {
   const row = await prisma.paymentAttempt.findUniqueOrThrow({ where: { id: attemptId }, include: attemptInclude });
-  const inFlight = (): AppError => new AppError(409, "PAYMENT_IN_FLIGHT", "This payment is being taken right now. Wait a moment and check it again.");
+  const inFlight = (): AppError =>
+    new AppError(409, "PAYMENT_IN_FLIGHT", row.provider === "ZAZAPAY" ? "Part of this payment has arrived. Send the rest to the same address, or contact us for help." : "This payment is being taken right now. Wait a moment and check it again.");
   if (row.providerReference) {
     let now: ProviderResult | null = null;
     try {
@@ -651,7 +709,7 @@ export async function submitUsdtTxid(userId: string, attemptId: string, txid: st
 export async function cancelAttempt(userId: string, attemptId: string): Promise<PaymentAttemptView> {
   const row = await prisma.paymentAttempt.findFirst({ where: { id: attemptId, userId }, include: attemptInclude });
   if (!row) throw new AppError(404, "ATTEMPT_NOT_FOUND", "Payment attempt not found");
-  if (row.status === "PENDING" && !isHostedProvider(row.provider)) {
+  if (row.status === "PENDING" && !canGiveUp(row.provider)) {
     throw new AppError(409, "PAYMENT_IN_FLIGHT", "A prompt is already with your provider; wait for it to finish");
   }
   if (!ACTIVE.includes(row.status)) return toAttemptView(row);
@@ -659,7 +717,7 @@ export async function cancelAttempt(userId: string, attemptId: string): Promise<
   if (row.status === "UNDER_REVIEW") return toAttemptView(row);
   // A hosted page can be given up on, but only if it has not been paid. Ask the provider first; if it was paid in the
   // meantime, that wins and the attempt settles instead of being cancelled.
-  if (isHostedProvider(row.provider)) {
+  if (canGiveUp(row.provider)) {
     await closeHostedPage(row);
     return view(attemptId);
   }
@@ -685,6 +743,10 @@ export async function applyProviderResult(attemptId: string, result: ProviderRes
       include: { order: { include: { shipments: true } } },
     });
     const now = new Date();
+    const zaza = result.received !== undefined ? zazapayMeta(a.metadata) : null;
+    if (zaza && zaza.received !== result.received) {
+      await tx.paymentAttempt.update({ where: { id: attemptId }, data: { metadata: { ...zaza, received: result.received } as Prisma.InputJsonValue } });
+    }
 
     if (result.status === "SUCCEEDED") {
       // One transfer pays for one order, whoever quotes it and however often.
@@ -747,6 +809,12 @@ export async function applyProviderResult(attemptId: string, result: ProviderRes
       return;
     }
 
+    // Part of the money came to a payment we had already closed.
+    if (result.holdsMoney && (a.status === "FAILED" || a.status === "CANCELLED" || a.status === "EXPIRED")) {
+      await moveAttempt(tx, a, "UNDER_REVIEW", source, { latePartPayment: true, ...(result.detail ?? {}) });
+      return;
+    }
+
     // PENDING: expire a prompt that has run out of time, otherwise leave it alone.
     // Unless the provider already has the money: then the time limit no longer matters, only its final answer does.
     if (!TERMINAL.includes(a.status) && a.status !== "UNDER_REVIEW" && !result.inFlight && a.expiresAt.getTime() < now.getTime()) {
@@ -757,7 +825,7 @@ export async function applyProviderResult(attemptId: string, result: ProviderRes
       await tx.paymentAttempt.updateMany({ where: { id: attemptId }, data: { status: "PENDING", instructions: result.instructions } });
     }
     // The customer has paid on the provider's page and a delayed method (a crypto transfer) is still confirming.
-    if ((isHostedProvider(a.provider) || a.provider === "USDT_TRC20") && a.status === "PENDING" && result.instructions && result.instructions !== a.instructions) {
+    if ((canGiveUp(a.provider) || a.provider === "USDT_TRC20") && a.status === "PENDING" && result.instructions && result.instructions !== a.instructions) {
       await tx.paymentAttempt.updateMany({ where: { id: attemptId, status: "PENDING" }, data: { instructions: result.instructions } });
     }
   }, TX_BUDGET);
@@ -849,6 +917,12 @@ async function moveAttempt(
   });
 }
 
+/** Adds a line to an attempt's history without changing its state. */
+export async function noteOnAttempt(attemptId: string, detail: Record<string, unknown>): Promise<void> {
+  const { status } = await prisma.paymentAttempt.findUniqueOrThrow({ where: { id: attemptId }, select: { status: true } });
+  await prisma.paymentAttemptEvent.create({ data: { attemptId, status, source: "PROVIDER", detail: detail as Prisma.InputJsonValue } });
+}
+
 /**
  * Closes attempts whose time ran out and that the provider never accepted (no provider reference), so a
  * customer who abandoned the screen does not leave a "live" attempt behind. Attempts the provider did accept are
@@ -894,20 +968,23 @@ export async function reconcilePending(limit = 50): Promise<{ checked: number; s
   return { checked: rows.length, settled, failed };
 }
 
-/** Every attempt of ours starts with this, so payments made elsewhere on the same Paystack account are left alone. */
+/** A ZazaPay address can be paid long after it was made, and its list goes by when it was made. */
+const LOOK_BACK_DAYS = { PAYSTACK: 3, ZAZAPAY: 30 } as const;
+
+/** Every attempt of ours starts with this, so payments made elsewhere on the same Paystack or ZazaPay account are left alone. */
 const OUR_REFERENCE = /^PAY-/;
 
 /**
- * Looks back over what Paystack says was paid and applies anything we missed: a callback that never arrived for a payment
+ * Looks back over what Paystack or ZazaPay says was paid and applies anything we missed: a callback that never arrived for a payment
  * the customer had cancelled or that had run out of time. Those attempts are closed here, so nothing else would ever ask
  * about them again. Each one is verified in the usual way, so late money goes to review rather than straight to paid.
  */
-export async function recoverMissedPayments(days = 3): Promise<{ checked: number; recovered: number; unknown: number; complete: boolean }> {
-  const client = clientFor("PAYSTACK");
+export async function recoverMissedPayments(provider: "PAYSTACK" | "ZAZAPAY" = "PAYSTACK", days = LOOK_BACK_DAYS[provider]): Promise<{ checked: number; recovered: number; unknown: number; complete: boolean }> {
+  const client = clientFor(provider);
   if (!client?.listPaid) return { checked: 0, recovered: 0, unknown: 0, complete: true };
   const { references, complete } = await client.listPaid(new Date(Date.now() - days * 24 * 60 * 60_000));
   const ours = [...new Set(references.filter((r) => OUR_REFERENCE.test(r)))];
-  const rows = await prisma.paymentAttempt.findMany({ where: { provider: "PAYSTACK", internalReference: { in: ours } }, select: { id: true, provider: true, internalReference: true, status: true } });
+  const rows = await prisma.paymentAttempt.findMany({ where: { provider, internalReference: { in: ours } }, select: { id: true, provider: true, internalReference: true, status: true } });
   let recovered = 0;
   for (const row of rows) {
     if (row.status === "SUCCEEDED" || row.status === "UNDER_REVIEW") continue;
@@ -915,7 +992,7 @@ export async function recoverMissedPayments(days = 3): Promise<{ checked: number
       const { status } = await syncAttempt({ id: row.id, provider: row.provider, providerReference: row.internalReference });
       if (status === "SUCCEEDED") recovered += 1;
     } catch {
-      // Paystack could not confirm this one now; tomorrow's run looks at it again
+      // The provider could not confirm this one now; tomorrow's run looks at it again
     }
   }
   return { checked: ours.length, recovered, unknown: ours.length - rows.length, complete };

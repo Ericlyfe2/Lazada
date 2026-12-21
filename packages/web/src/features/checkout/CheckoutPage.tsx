@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Link, Navigate } from "react-router";
+import { Link, Navigate, useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BASE_CURRENCY,
   US_STATES,
+  ZAZAPAY_COINS,
   convertMinor,
   formatAddress,
   formatMinor,
@@ -18,11 +19,13 @@ import {
   type PaymentMethodsPayload,
   type SavedAddress,
   type ShippingMethod,
+  type ZazapayCoin,
 } from "@lazaada/shared";
 import { addressComplete, addressProblems, fromSaved, validPhone, type Address } from "./addressCheck";
 import { clearDraft, loadDraft, saveDraft } from "./checkoutDraft";
 import { UsdtCheckoutPanel } from "./UsdtCheckoutPanel";
-import { api } from "../../lib/api";
+import { CoinPicker } from "./ZazapayPanel";
+import { ApiError, api } from "../../lib/api";
 import { useCart } from "../../lib/hooks";
 import { useAuth } from "../../providers/AuthProvider";
 import { useCurrency } from "../../providers/CurrencyProvider";
@@ -98,6 +101,9 @@ function ProviderMark({ provider, methodId }: { provider: NonNullable<PaymentMet
   if (provider === "PAYSTACK") {
     return <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#011b33] t-badge font-bold text-white">PS</span>;
   }
+  if (provider === "ZAZAPAY") {
+    return <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0f766e] t-badge font-bold text-white">USDT</span>;
+  }
   if (provider === "MTN_MOMO") {
     return <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-yellow t-badge font-bold text-ink-900">MTN</span>;
   }
@@ -168,6 +174,8 @@ export function CheckoutPage() {
   const [method, setMethod] = useState<ShippingMethod>("standard");
   const [payment, setPayment] = useState<PaymentMethodOption["id"]>("cod");
   const [phone, setPhone] = useState("");
+  const [coin, setCoin] = useState<ZazapayCoin>("USDT_TRON");
+  const navigate = useNavigate();
   const [contact, setContact] = useState({ name: "", phone: "" });
   const [addr, setAddr] = useState<Address>(emptyAddress);
   const [savedId, setSavedId] = useState<string | "new">("new");
@@ -245,8 +253,12 @@ export function CheckoutPage() {
   });
 
   const methods = methodsQuery.data;
+  // Some ways to pay start at a minimum. Below it they are left out. Once an order exists its total is fixed, and the cart is empty.
+  const totalMinor = orderId ? null : (cart.data?.shippingOptions.find((o) => o.method === method)?.charged.baseMinor ?? null);
   const selected = useMemo(() => methods?.methods.find((m) => m.id === payment) ?? null, [methods, payment]);
-  const online = useMemo(() => methods?.methods.filter((m) => m.online) ?? [], [methods]);
+  const tooSmall = (m: PaymentMethodOption): boolean => totalMinor !== null && totalMinor < (m.minAmountMinor ?? 0);
+  const online = methods?.methods.filter((m) => m.online && !tooSmall(m)) ?? [];
+  const selectedTooSmall = selected !== null && tooSmall(selected);
   const offline = useMemo(() => methods?.methods.filter((m) => !m.online) ?? [], [methods]);
 
   // Default to the first available online method, otherwise cash on delivery.
@@ -255,9 +267,15 @@ export function CheckoutPage() {
     pickedDefault.current = true;
     // The method they had picked before leaving, if it can still be used.
     const back = draftPayment.current ? methods.methods.find((m) => m.id === draftPayment.current && m.available) : undefined;
-    const first = back ?? methods.methods.find((m) => m.online && m.available);
+    // Crypto is never chosen for them: it cannot be taken back once sent.
+    const first = back ?? methods.methods.find((m) => m.online && m.available && m.provider !== "ZAZAPAY");
     setPayment(first?.id ?? "cod");
   }, [methods]);
+
+  // The cart or the delivery option changed and the total fell below what the chosen method takes.
+  useEffect(() => {
+    if (selectedTooSmall) setPayment("cod");
+  }, [selectedTooSmall]);
 
   // The wallet number defaults to the contact phone the first time a wallet is chosen.
   useEffect(() => {
@@ -281,6 +299,13 @@ export function CheckoutPage() {
   const attempt = poll.data ?? attemptInitial;
   const attemptStatus = attempt?.status;
 
+  // A crypto payment lives on the payment page, which My orders also opens.
+  const showCrypto = (id: string): void => {
+    void qc.invalidateQueries({ queryKey: ["cart"] });
+    void qc.invalidateQueries({ queryKey: ["orders"] });
+    void navigate(`/pay/return?attempt=${id}`, { replace: true });
+  };
+
   const place = useMutation({
     mutationFn: async (): Promise<{ order: OrderPayload; attempt: PaymentAttemptView | null }> => {
       const order = await api<OrderPayload>("/orders", {
@@ -294,6 +319,7 @@ export function CheckoutPage() {
           provider: selected.provider,
           ...(needsWalletNumber(selected.provider) ? { phone } : {}),
           ...pageChoice(selected.id),
+          ...(selected.provider === "ZAZAPAY" ? { coin } : {}),
           idempotencyKey: idem.current,
         },
       });
@@ -301,6 +327,7 @@ export function CheckoutPage() {
     },
     onSuccess: ({ order, attempt: created }) => {
       if (user) clearDraft(user.id); // the order exists now; the next checkout starts clean
+      if (created?.zazapay) return showCrypto(created.id);
       setPlaced(order);
       setOrderId(order.id);
       setAttemptInitial(created);
@@ -309,6 +336,14 @@ export function CheckoutPage() {
       openPaymentPage(created);
       void qc.invalidateQueries({ queryKey: ["cart"] });
       void qc.invalidateQueries({ queryKey: ["saved-addresses"] });
+    },
+    onError: (e) => {
+      // The order was made but the crypto payment did not start. Its own page lets them try again, on another network if they like.
+      const failed = e instanceof ApiError ? e.details?.["attemptId"] : null;
+      if (selected?.provider === "ZAZAPAY" && typeof failed === "string") {
+        if (user) clearDraft(user.id);
+        showCrypto(failed);
+      }
     },
   });
 
@@ -933,6 +968,15 @@ export function CheckoutPage() {
                     </p>
                   ) : null}
 
+                  {selected.provider === "ZAZAPAY" ? (
+                    <div className="mt-3 space-y-2">
+                      <CoinPicker value={coin} onChange={setCoin} />
+                      <p className="t-meta rounded-badge bg-pink-soft p-2 text-ink-600">
+                        Next you get an address to send to. Payments are handled by ZazaPay. We never ask for your wallet password or recovery phrase. A crypto transfer cannot be reversed once sent.
+                      </p>
+                    </div>
+                  ) : null}
+
                   {selected.online && selected.provider === "FLASH" ? (
                     <p className="t-meta mt-2 rounded-badge bg-pink-soft p-2 text-ink-600">
                       Flashcoin stays disabled until the original Flashcoin network, a Lazaada-controlled deposit address and a USD price source are verified.
@@ -983,6 +1027,8 @@ export function CheckoutPage() {
               <p className="t-meta mx-3 mb-2 text-ink-600" data-testid="exact-amount-note">
                 {charged
                   ? `You will be asked to pay about ${charged}, which is ${total} in Ghana cedis. The exact amount is shown on Paystack's page before you pay.`
+                  : selected?.provider === "ZAZAPAY"
+                  ? `You will be shown an address, and asked to send ${ZAZAPAY_COINS[coin].asset} on ${ZAZAPAY_COINS[coin].network}, worth the order total. Your wallet or exchange may charge its own network fee.`
                   : selected?.online
                   ? `You will be asked to pay exactly ${total}. The amount is set by Lazaada and cannot be changed in the wallet prompt.`
                   : `You pay ${total} when your order arrives.`}

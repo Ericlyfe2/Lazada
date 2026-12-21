@@ -8,7 +8,7 @@ import { checkNodeHealth, runScan } from "../modules/flashcoin/service.js";
 export interface MaintenanceResult {
   reconciled: { checked: number; settled: number; failed: number };
   expired: number;
-  /** Paystack payments found by looking back that no callback had told us about. */
+  /** Paystack and ZazaPay payments found by looking back that no callback had told us about. */
   recovered: number;
   released: number;
   discrepancies: number;
@@ -47,15 +47,15 @@ async function releaseStale(): Promise<number> {
   return released;
 }
 
-/** The Paystack look back. A failure is logged and never stops the rest of the run. */
-async function recoverMissed(): Promise<number> {
+/** The Paystack or ZazaPay look back. A failure is logged and never stops the rest of the run. */
+async function recoverMissed(provider: "PAYSTACK" | "ZAZAPAY"): Promise<number> {
   try {
-    const r = await recoverMissedPayments();
+    const r = await recoverMissedPayments(provider);
     // `unknown`: paid under one of our references with no attempt here, which should be impossible. `complete`: there was more to read.
-    if (r.recovered > 0 || r.unknown > 0 || !r.complete) console.warn(JSON.stringify({ event: "payments.missed_paystack", ...r }));
+    if (r.recovered > 0 || r.unknown > 0 || !r.complete) console.warn(JSON.stringify({ event: `payments.missed_${provider.toLowerCase()}`, ...r }));
     return r.recovered;
   } catch (err) {
-    console.warn(JSON.stringify({ event: "payments.paystack_lookback_failed", error: err instanceof Error ? err.message : "unknown" }));
+    console.warn(JSON.stringify({ event: `payments.${provider.toLowerCase()}_lookback_failed`, error: err instanceof Error ? err.message : "unknown" }));
     return 0;
   }
 }
@@ -87,7 +87,7 @@ async function monitorFlashcoinNode(): Promise<void> {
  */
 export async function runPaymentsMaintenance(): Promise<MaintenanceResult> {
   const reconciled = await reconcilePending(50);
-  const recovered = await recoverMissed();
+  const recovered = (await recoverMissed("PAYSTACK")) + (await recoverMissed("ZAZAPAY"));
   const expired = await expireStaleAttempts(100);
   const released = await releaseStale();
   await monitorFlashcoinNode();

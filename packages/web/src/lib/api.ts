@@ -17,6 +17,7 @@ export class ApiError extends Error {
     public readonly status: number,
     public readonly code: string,
     message: string,
+    public readonly details?: Record<string, unknown>,
   ) {
     super(message);
   }
@@ -43,8 +44,8 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
       localStorage.removeItem("hasSession");
       window.dispatchEvent(new Event("lazaada:session-expired"));
     }
-    const e = (data as { error?: { code?: string; message?: string } } | null)?.error;
-    throw new ApiError(res.status, e?.code ?? "UNKNOWN", e?.message ?? "Request failed");
+    const e = (data as { error?: { code?: string; message?: string; details?: Record<string, unknown> } } | null)?.error;
+    throw new ApiError(res.status, e?.code ?? "UNKNOWN", e?.message ?? "Request failed", e?.details);
   }
   return data as T;
 }

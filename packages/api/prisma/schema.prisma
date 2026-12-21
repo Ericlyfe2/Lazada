@@ -41,6 +41,7 @@ enum PaymentMethod {
   PAYPAL
   PAYSTACK
   USDT_TRC20
+  ZAZAPAY
 }
 
 enum PaymentProvider {
@@ -51,6 +52,7 @@ enum PaymentProvider {
   PAYPAL
   PAYSTACK
   USDT_TRC20
+  ZAZAPAY
 }
 
 // Lifecycle of one attempt to collect money from a provider. Order-level `Payment.status` stays the

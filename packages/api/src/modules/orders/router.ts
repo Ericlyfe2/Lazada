@@ -18,6 +18,7 @@ import {
   type RateContext,
   type ReceiptPayload,
   type SavedAddress,
+  ZAZAPAY_MIN_MINOR,
 } from "@lazaada/shared";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../../db/prisma.js";
@@ -52,6 +53,7 @@ const METHOD_MAP = {
   paypal_crypto: { method: "PAYPAL", provider: "PAYPAL" },
   paystack: { method: "PAYSTACK", provider: "PAYSTACK" },
   usdt: { method: "USDT_TRC20", provider: "USDT_TRC20" },
+  zazapay: { method: "ZAZAPAY", provider: "ZAZAPAY" },
 } as const;
 
 /** Set when this order's money is taken in another currency: the exact charge once a payment has started, else only that it will be. */
@@ -179,6 +181,12 @@ ordersRouter.post("/orders", rateLimit(30, 60_000), async (req, res) => {
   // USDT is settled on-chain and only offered while the Tron receiver is configured and verified.
   if (body.paymentMethod === "usdt" && !healthFor("USDT_TRC20").available) {
     throw new AppError(400, "PAYMENT_METHOD_UNAVAILABLE", "That payment method is not available. Choose another way to pay.");
+  }
+
+  // ZazaPay takes nothing under its minimum. Say so before an order exists.
+  if (body.paymentMethod === "zazapay") {
+    if (!healthFor("ZAZAPAY").available) throw new AppError(400, "PAYMENT_METHOD_UNAVAILABLE", "That payment method is not available. Choose another way to pay.");
+    if (subtotal + shipping < BigInt(ZAZAPAY_MIN_MINOR)) throw new AppError(400, "PAYMENT_METHOD_UNAVAILABLE", "Crypto payments start at $50. Choose another way to pay.");
   }
 
   // Paystack also needs an exchange rate, an email address and a minimum amount. Say so before an order exists.

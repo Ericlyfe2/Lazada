@@ -1,4 +1,4 @@
-import type { PaymentProvider, PayPalMethod, StripeMethod } from "@lazaada/shared";
+import type { PaymentProvider, PayPalMethod, StripeMethod, ZazapayCoin } from "@lazaada/shared";
 
 export type ProviderStatus = "PENDING" | "SUCCEEDED" | "FAILED";
 
@@ -23,6 +23,12 @@ export interface ProviderResult {
   readyToCapture?: boolean;
   /** The provider holds the money or may be taking it right now, so running out of time must not close the attempt. */
   inFlight?: boolean;
+  /** Some of the money has arrived. If the attempt was already closed, a person has to decide about it. */
+  holdsMoney?: boolean;
+  /** ZazaPay only: where to send the coins, and how many. */
+  deposit?: { address: string; amount: string };
+  /** ZazaPay only: how many coins have arrived so far. */
+  received?: string;
   /** The provider would not tell us right now (it asked us to slow down), so whoever asked should ask again. */
   unsure?: boolean;
 }
@@ -52,6 +58,8 @@ export interface RequestToPay {
   };
   /** USDT only: the exact token units the buyer is asked to send. */
   usdtUnits?: bigint;
+  /** ZazaPay only: the coin and network the customer chose. */
+  coin?: ZazapayCoin;
 }
 
 /**

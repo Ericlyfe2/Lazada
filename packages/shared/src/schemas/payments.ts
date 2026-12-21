@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PAYMENT_ATTEMPT_STATUSES, PAYMENT_PROVIDERS, PAYPAL_METHODS, STRIPE_METHODS } from "../payments.js";
+import { PAYMENT_ATTEMPT_STATUSES, PAYMENT_PROVIDERS, PAYPAL_METHODS, STRIPE_METHODS, ZAZAPAY_COIN_IDS } from "../payments.js";
 
 /** Starts an online payment attempt. The amount is never supplied by the client. */
 export const paymentInitiateSchema = z.object({
@@ -10,9 +10,11 @@ export const paymentInitiateSchema = z.object({
   stripeMethod: z.enum(STRIPE_METHODS).optional(),
   // Only for PayPal: a PayPal balance or card, or crypto. Defaults to paypal.
   paypalMethod: z.enum(PAYPAL_METHODS).optional(),
+  // Only for ZazaPay, which needs it: the coin and network the customer will send.
+  coin: z.enum(ZAZAPAY_COIN_IDS).optional(),
   // Stable per checkout click. A retry after a timeout reuses it and cannot create a second attempt.
   idempotencyKey: z.string().trim().min(8).max(120),
-});
+}).refine((v) => v.provider !== "ZAZAPAY" || v.coin !== undefined, { path: ["coin"], message: "Choose a coin and network" });
 export type PaymentInitiateInput = z.infer<typeof paymentInitiateSchema>;
 
 /** The buyer's on-chain transaction hash for a USDT payment. A public reference, never a key or secret. */

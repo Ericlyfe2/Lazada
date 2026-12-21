@@ -5,7 +5,7 @@ import { rateLimit } from "../../middleware/rateLimit.js";
 import { cancelAttempt, getAttempt, initiatePayment, listMethods, refreshAttempt, submitUsdtTxid } from "./service.js";
 import { env } from "../../config/env.js";
 import { originOf } from "../../lib/seo.js";
-import { handleMtnCallback, handlePayPalWebhook, handlePaystackWebhook, handleStripeWebhook, handleTelecelCallback } from "./webhooks.js";
+import { handleMtnCallback, handlePayPalWebhook, handlePaystackWebhook, handleStripeWebhook, handleTelecelCallback, handleZazapayWebhook } from "./webhooks.js";
 
 export const paymentsRouter = Router();
 
@@ -93,6 +93,14 @@ paymentsRouter.post("/payments/webhooks/paypal", rateLimit(300, 60_000), async (
 paymentsRouter.post("/payments/webhooks/paystack", rateLimit(300, 60_000), async (req, res) => {
   const result = await handlePaystackWebhook(raw(req), (name) => req.header(name) ?? null);
   if (!result.ok) return void res.status(400).json({ received: false });
+  if (result.retry) return void res.status(500).json({ received: false, retry: true });
+  res.status(200).json({ received: true, duplicate: result.duplicate ?? false });
+});
+
+/** ZazaPay signs the time and the exact bytes. 401 = bad or old signature, 500 = please deliver again. */
+paymentsRouter.post("/payments/webhooks/zazapay", rateLimit(300, 60_000), async (req, res) => {
+  const result = await handleZazapayWebhook(raw(req), (name) => req.header(name) ?? null);
+  if (!result.ok) return void res.status(401).json({ received: false });
   if (result.retry) return void res.status(500).json({ received: false, retry: true });
   res.status(200).json({ received: true, duplicate: result.duplicate ?? false });
 });

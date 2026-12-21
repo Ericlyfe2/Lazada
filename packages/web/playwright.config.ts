@@ -35,6 +35,12 @@ const usdtEnv = {
   TRON_RISK_REVIEW: "completed",
   TRON_API_BASE_URL: "http://localhost:9994",
 };
+// ZazaPay is a local stand-in too: e2e/zazapayCheckout.spec.ts runs it on this port.
+const zazapayEnv = {
+  ZAZAPAY_API_KEY: "sk_live_test_zazapay",
+  ZAZAPAY_WEBHOOK_SECRET: "zaza-test-secret",
+  ZAZAPAY_API_BASE_URL: "http://localhost:9993",
+};
 // A throwaway VAPID pair and cron secret for the Communications page; made fresh for each run, never real keys.
 let vapid = createECDH("prime256v1");
 for (vapid.generateKeys(); vapid.getPrivateKey().length !== 32; vapid.generateKeys()) vapid = createECDH("prime256v1");
@@ -42,7 +48,7 @@ const commsEnv = {
   VAPID_PUBLIC_KEY: vapid.getPublicKey("base64url"), VAPID_PRIVATE_KEY: vapid.getPrivateKey("base64url"),
   VAPID_SUBJECT: "https://lazaada.test", CRON_SECRET: "browser-test-cron-secret",
 };
-const apiEnv = { ...env, ...stripeEnv, ...paypalEnv, ...paystackEnv, ...usdtEnv, ...commsEnv, RATE_LIMIT_OFF: "1", FLASH_P2P_PROBE: "off", SUPPLIER_CREDENTIAL_KEY: "browser-test-credential-key-0123" };
+const apiEnv = { ...env, ...stripeEnv, ...paypalEnv, ...paystackEnv, ...usdtEnv, ...zazapayEnv, ...commsEnv, RATE_LIMIT_OFF: "1", FLASH_P2P_PROBE: "off", SUPPLIER_CREDENTIAL_KEY: "browser-test-credential-key-0123" };
 
 export default defineConfig({
   testDir: "./e2e",

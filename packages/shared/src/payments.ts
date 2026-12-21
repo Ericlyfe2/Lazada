@@ -5,7 +5,7 @@
  * is trusted: the API re-reads the order total and the provider result.
  */
 
-export const PAYMENT_PROVIDERS = ["MTN_MOMO", "TELECEL_CASH", "FLASH", "STRIPE", "PAYPAL", "PAYSTACK", "USDT_TRC20"] as const;
+export const PAYMENT_PROVIDERS = ["MTN_MOMO", "TELECEL_CASH", "FLASH", "STRIPE", "PAYPAL", "PAYSTACK", "USDT_TRC20", "ZAZAPAY"] as const;
 export type PaymentProvider = (typeof PAYMENT_PROVIDERS)[number];
 
 export const PAYMENT_ATTEMPT_STATUSES = [
@@ -66,6 +66,7 @@ export const PROVIDER_LABELS: Record<PaymentProvider, string> = {
   PAYPAL: "PayPal, card or crypto (PayPal)",
   PAYSTACK: "Card or mobile money (Paystack)",
   USDT_TRC20: "USDT (crypto, TRC-20)",
+  ZAZAPAY: "Crypto, USDT or USDC (ZazaPay)",
 };
 
 export const METHOD_LABELS: Record<string, string> = {
@@ -78,10 +79,11 @@ export const METHOD_LABELS: Record<string, string> = {
   PAYPAL: "PayPal, card or crypto (PayPal)",
   PAYSTACK: "Card or mobile money (Paystack)",
   USDT_TRC20: "USDT (TRC-20)",
+  ZAZAPAY: "Crypto (ZazaPay)",
 };
 
 /** Maps the checkout choice (web-friendly) to the stored method / provider. */
-export const CHECKOUT_METHODS = ["cod", "mtn", "telecel", "flash", "card", "crypto", "paypal", "paypal_crypto", "paystack", "usdt"] as const;
+export const CHECKOUT_METHODS = ["cod", "mtn", "telecel", "flash", "card", "crypto", "paypal", "paypal_crypto", "paystack", "usdt", "zazapay"] as const;
 export type CheckoutMethod = (typeof CHECKOUT_METHODS)[number];
 
 /** What a Stripe payment page offers. "card" is cards and wallets such as Apple Pay; "crypto" is Stripe's stablecoin option. */
@@ -91,6 +93,28 @@ export type StripeMethod = (typeof STRIPE_METHODS)[number];
 /** What a PayPal page offers. "paypal" is a PayPal balance or a card; "crypto" is PayPal's Pay with Crypto. */
 export const PAYPAL_METHODS = ["paypal", "crypto"] as const;
 export type PayPalMethod = (typeof PAYPAL_METHODS)[number];
+
+/** ZazaPay takes nothing under 50 US dollars. In cents. */
+export const ZAZAPAY_MIN_MINOR = 5000;
+
+/**
+ * The coins and networks offered with ZazaPay. It supports more. TON and Stellar are left out because exchanges there need a
+ * memo as well as an address, and ZazaPay gives none.
+ */
+export const ZAZAPAY_COINS = {
+  USDT_TRON: { asset: "USDT", chain: "TRON", network: "Tron (TRC-20)" },
+  USDT_BSC: { asset: "USDT", chain: "BSC", network: "BNB Smart Chain (BEP-20)" },
+  USDT_ETHEREUM: { asset: "USDT", chain: "ETHEREUM", network: "Ethereum (ERC-20)" },
+  USDT_SOLANA: { asset: "USDT", chain: "SOLANA", network: "Solana" },
+  USDT_POLYGON: { asset: "USDT", chain: "POLYGON", network: "Polygon" },
+  USDC_BASE: { asset: "USDC", chain: "BASE", network: "Base" },
+  USDC_SOLANA: { asset: "USDC", chain: "SOLANA", network: "Solana" },
+  USDC_ETHEREUM: { asset: "USDC", chain: "ETHEREUM", network: "Ethereum (ERC-20)" },
+  USDC_POLYGON: { asset: "USDC", chain: "POLYGON", network: "Polygon" },
+  USDC_ARBITRUM: { asset: "USDC", chain: "ARBITRUM", network: "Arbitrum One" },
+} as const;
+export type ZazapayCoin = keyof typeof ZAZAPAY_COINS;
+export const ZAZAPAY_COIN_IDS = Object.keys(ZAZAPAY_COINS) as [ZazapayCoin, ...ZazapayCoin[]];
 
 /** What the customer was really charged, when that was not US dollars. */
 export interface PaymentCharge {
@@ -113,6 +137,8 @@ export interface PaymentMethodOption {
   disabledReason: string | null;
   /** Set when paying this way is charged in another currency. `rateScaled` is units per US dollar, scaled by 1e8. */
   chargedIn?: { currency: "GHS"; rateScaled: string };
+  /** The smallest order, in US cents, this way of paying takes. Checkout leaves it out below that. */
+  minAmountMinor?: number;
 }
 
 export interface PaymentMethodsPayload {
@@ -153,6 +179,19 @@ export interface UsdtPaymentView {
   explorerUrl: string | null;
 }
 
+/** A ZazaPay payment: one address, for one coin on one network, that belongs to this attempt alone. */
+export interface ZazapayPaymentView {
+  coin: ZazapayCoin;
+  asset: string;
+  network: string;
+  /** Null once the payment is closed, so nobody sends to it. */
+  address: string | null;
+  /** Coins to send in all, what has arrived and what is left, as decimal strings. */
+  amount: string;
+  received: string;
+  remaining: string;
+}
+
 export interface PaymentAttemptView {
   id: string;
   orderId: string;
@@ -171,6 +210,7 @@ export interface PaymentAttemptView {
   failure: { code: string; message: string } | null;
   flash: FlashPaymentView | null;
   usdt: UsdtPaymentView | null;
+  zazapay: ZazapayPaymentView | null;
   /** Where to send the customer to finish paying on the provider's own page (Stripe, PayPal). Null for wallet prompts. */
   redirectUrl: string | null;
   /** Which Stripe payment page was asked for: a card, or a stablecoin transfer. Null for every other provider. */

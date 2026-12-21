@@ -98,6 +98,11 @@ const schema = z.object({
   PAYSTACK_CURRENCY: z.string().optional(),
   // Only for tests: where the Paystack API is.
   PAYSTACK_API_BASE_URL: z.string().url().optional(),
+  // ZazaPay: USDT or USDC on orders of 50 dollars or more. Both are required. There is no test mode.
+  ZAZAPAY_API_KEY: z.string().optional(),
+  ZAZAPAY_WEBHOOK_SECRET: z.string().optional(),
+  // Only for tests: where the ZazaPay API is.
+  ZAZAPAY_API_BASE_URL: z.string().url().optional(),
   // Extra lines printed under "Lazaada" on invoices (legal name, address, tax id), separated by "|".
   INVOICE_BUSINESS_DETAILS: z.string().max(500).optional(),
   // Flashcoin (original UTXO network). Never enabled unless the verification gate passes.

@@ -4,11 +4,12 @@ import type { PaymentProvider } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { paymentConfig } from "./config.js";
 import { clientFor, healthFor } from "./registry.js";
-import { applyProviderResult, attemptForCallback, syncAttempt } from "./service.js";
+import { applyProviderResult, attemptForCallback, noteOnAttempt, syncAttempt } from "./service.js";
 import { verifyPayPalWebhook } from "./providers/paypal.js";
 import { httpFetch } from "./providers/types.js";
 import { parsePaystack, verifyPaystackSignature } from "./providers/paystack.js";
 import { verifyStripeSignature } from "./providers/stripe.js";
+import { verifyZazapaySignature } from "./providers/zazapay.js";
 
 export type WebhookOutcome = { ok: boolean; duplicate?: boolean; applied?: boolean; reason?: string };
 
@@ -251,6 +252,56 @@ export async function handlePaystackWebhook(rawBody: string, header: (name: stri
     return busy ? { ok: true, retry: true, reason: "asked to slow down" } : { ok: true, applied: true };
   } catch {
     await finish(eventId, "PAYSTACK", "STATUS_FAILED");
+    return { ok: true, retry: true, reason: "could not verify with provider" };
+  }
+}
+
+/**
+ * ZazaPay webhook. The signature must verify and be fresh, or nothing is read or stored. A payment event is only a lookup key:
+ * the payment is read back from ZazaPay. A payout event changes no order; it is written into the payment's history, so the
+ * shop can see what reached its wallet.
+ */
+export async function handleZazapayWebhook(rawBody: string, header: (name: string) => string | null): Promise<WebhookOutcome & { retry?: boolean }> {
+  const cfg = paymentConfig().zazapay.config;
+  if (!cfg) return { ok: false, reason: "not configured" };
+  if (!verifyZazapaySignature(cfg.webhookSecret, rawBody, header)) return { ok: false, reason: "invalid signature" };
+
+  const event = (safeJson(rawBody) ?? {}) as { event?: unknown; data?: unknown };
+  const data = (typeof event.data === "object" && event.data !== null ? event.data : {}) as Record<string, unknown>;
+  const text = (name: string): string | null => (typeof data[name] === "string" ? (data[name] as string) : null);
+  const type = typeof event.event === "string" ? event.event : "";
+  const payout = type === "tenant.payout.completed" || type === "tenant.payout.failed";
+  // ZazaPay says to tell repeats apart by event and id. The amount is added because each part payment is news.
+  const eventId = `${type}:${text("id") ?? createHash("sha256").update(rawBody).digest("hex")}:${text("received_amount") ?? ""}`.slice(0, 190);
+  const kept = { event: type, id: text("id"), reference: text("payment_reference") ?? text("reference"), status: text("status"), received: text("received_amount") };
+
+  const fresh = await recordWebhook("ZAZAPAY", eventId, true, kept);
+  if (!fresh) {
+    const seen = await prisma.paymentWebhookEvent.findUnique({ where: { provider_eventId: { provider: "ZAZAPAY", eventId } } });
+    if (seen?.processedAt && seen.outcome !== "STATUS_FAILED") return { ok: true, duplicate: true };
+  }
+  if (!payout && !["tenant.payment.underpaid", "tenant.payment.confirmed", "tenant.payment.overpaid"].includes(type)) {
+    await finish(eventId, "ZAZAPAY", "IGNORED");
+    return { ok: true, reason: "event type not used" };
+  }
+  const attempt = await attemptForCallback("ZAZAPAY", payout ? text("payment_id") : text("id"), kept.reference);
+  if (!attempt) {
+    await finish(eventId, "ZAZAPAY", "NO_ATTEMPT");
+    return { ok: true, reason: "no matching attempt" };
+  }
+  if (payout) {
+    await noteOnAttempt(attempt.id, { transactionId: attempt.providerReference, payout: text("status"), net: text("net"), fee: text("fee"), transferFee: text("transfer_fee"), txHash: text("tx_hash") });
+    if (type === "tenant.payout.failed") console.warn(JSON.stringify({ event: "payments.zazapay_payout_failed", attemptId: attempt.id }));
+    await finish(eventId, "ZAZAPAY", type === "tenant.payout.failed" ? "PAYOUT_FAILED" : "PAYOUT_COMPLETED");
+    return { ok: true, applied: true };
+  }
+  try {
+    const { status } = await syncAttempt({ id: attempt.id, provider: attempt.provider, providerReference: attempt.providerReference ?? attempt.internalReference });
+    if (type === "tenant.payment.overpaid") await noteOnAttempt(attempt.id, { transactionId: attempt.providerReference, overpaid: true, received: text("received_amount") });
+    await finish(eventId, "ZAZAPAY", status);
+    return { ok: true, applied: true };
+  } catch {
+    await finish(eventId, "ZAZAPAY", "STATUS_FAILED");
     return { ok: true, retry: true, reason: "could not verify with provider" };
   }
 }

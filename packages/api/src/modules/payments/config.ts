@@ -88,6 +88,13 @@ export interface PaystackConfig {
   testMode: boolean;
 }
 
+export interface ZazapayConfig {
+  /** Server only. There is no test key: every payment is real money. */
+  apiKey: string;
+  webhookSecret: string;
+  baseUrl: string;
+}
+
 export interface ProviderConfig<T> {
   config: T | null;
   /** Environment variable NAMES that are missing (never values). */
@@ -109,6 +116,7 @@ export interface PaymentConfig {
   stripe: ProviderConfig<StripeConfig>;
   paypal: ProviderConfig<PayPalConfig>;
   paystack: ProviderConfig<PaystackConfig>;
+  zazapay: ProviderConfig<ZazapayConfig>;
 }
 
 const env = (name: string): string | null => text(process.env[name]);
@@ -174,6 +182,16 @@ export function paymentConfig(): PaymentConfig {
   if (paystack.config && paystackCurrency !== "USD" && paystackCurrency !== "GHS") paystack.missing.push("PAYSTACK_CURRENCY (GHS or USD)");
   if (paystack.missing.length > 0) paystack.config = null;
 
+  const zazapay = gather<ZazapayConfig>(["ZAZAPAY_API_KEY", "ZAZAPAY_WEBHOOK_SECRET"], (get) => ({
+    apiKey: get("ZAZAPAY_API_KEY"),
+    webhookSecret: get("ZAZAPAY_WEBHOOK_SECRET"),
+    baseUrl: (env("ZAZAPAY_API_BASE_URL") ?? "https://onzazapay.com/api/v1").replace(/\/$/, ""),
+  }));
+  if (zazapay.config && !zazapay.config.apiKey.startsWith("sk_")) {
+    zazapay.missing.push("ZAZAPAY_API_KEY (use the key that starts with sk_)");
+    zazapay.config = null;
+  }
+
   const flashFeature = truthy(process.env["FLASHCOIN_PAYMENTS_ENABLED"]);
   const flashBase = gather(
     ["FLASH_API_BASE_URL", "FLASH_ADDRESS", "FLASH_PRICE_SOURCE_URL"],
@@ -217,6 +235,7 @@ export function paymentConfig(): PaymentConfig {
     stripe,
     paypal,
     paystack,
+    zazapay,
     flash: { ...flashBase, featureFlag: flashFeature },
     tron: { ...tronBase, featureFlag: tronFeature },
   };

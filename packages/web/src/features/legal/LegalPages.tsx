@@ -59,7 +59,8 @@ export function AboutPage() {
         <H>Secure payment</H>
         <p>
           Online payments are taken on the payment company&apos;s own secure page (Stripe, PayPal or Paystack), so your card
-          and wallet details never pass through us. USDT and bank transfer are on the way.
+          details never pass through us. Crypto, where checkout offers it, is sent from your own wallet to an address from
+          ZazaPay, and we never ask for your wallet password or recovery phrase. Bank transfer is on the way.
         </p>
       </section>
       <section className="space-y-2">
@@ -75,7 +76,7 @@ export function AboutPage() {
 
 const FAQS: { q: string; a: ReactNode }[] = [
   { q: "How do I place an order?", a: <p>Add items to your cart, open the cart and check out. Enter your delivery address, pick a payment method and confirm. You&apos;ll get an order you can follow from <Link to="/orders" className="font-semibold text-pink">My orders</Link>.</p> },
-  { q: "What payment methods can I use?", a: <p>Card, Apple Pay and Google Pay (via Stripe), PayPal, and Paystack, as well as Pay on delivery. USDT (crypto) and bank transfer are coming soon. Available methods appear at checkout once they&apos;re switched on.</p> },
+  { q: "What payment methods can I use?", a: <p>Card, Apple Pay and Google Pay (via Stripe), PayPal, and Paystack, as well as Pay on delivery. USDT or USDC (via ZazaPay) can be used on orders of $50 or more when checkout offers it. Bank transfer is coming soon. Available methods appear at checkout once they&apos;re switched on.</p> },
   { q: "Is my payment secure?", a: <p>Yes. Online payments happen on the payment company&apos;s own page, so Lazaada never sees your card number, PayPal password or crypto wallet. See our <Link to="/privacy" className="font-semibold text-pink">Privacy Policy</Link>.</p> },
   { q: "How long does delivery take?", a: <p>Usually 3–7 business days, depending on your location and the seller. Larger or made-to-order items can take longer, and that&apos;s noted before you buy. See <Link to="/shipping" className="font-semibold text-pink">Shipping &amp; Delivery</Link>.</p> },
   { q: "How do I track my order?", a: <p>Open <Link to="/orders" className="font-semibold text-pink">My orders</Link> and choose your order. When a courier is carrying your parcel you can follow them live on the map until it&apos;s delivered.</p> },
@@ -213,7 +214,8 @@ export function ReturnsPage() {
         <H>Refunds</H>
         <p>
           Once a return is received and checked, the refund is sent back to your original payment method. Card, PayPal and
-          Paystack refunds usually take a few business days to appear. A cancelled, unpaid order is simply closed with
+          Paystack refunds usually take a few business days to appear. If you paid with crypto through ZazaPay, we contact
+          you for a wallet address and send the refund by hand. A cancelled, unpaid order is simply closed with
           nothing to refund.
         </p>
       </section>
@@ -287,7 +289,7 @@ export function PrivacyPage() {
         <p>
           Online payments are taken on the payment company's own page (Stripe, PayPal or Paystack), so we never see your card
           number, PayPal password or crypto wallet. We send them the order number and the amount, and for crypto with
-          PayPal also your name, and for Paystack your email address. We keep the payment reference they give us, and an invoice for each payment that our
+          PayPal also your name, and for Paystack your email address. ZazaPay, which takes USDT and USDC, gets only a payment reference and the amount. We keep the payment reference they give us, and an invoice for each payment that our
           finance staff can open.
         </p>
       </section>

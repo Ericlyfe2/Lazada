@@ -9,6 +9,7 @@ import { createPayPalClient } from "./providers/paypal.js";
 import { createPaystackClient } from "./providers/paystack.js";
 import { createFlashClient, flashcoinGate } from "./providers/flash.js";
 import { createUsdtClient } from "./providers/usdt.js";
+import { createZazapayClient } from "./providers/zazapay.js";
 import { cachedNodeHealth } from "../flashcoin/service.js";
 
 /** Builds a client only when the provider is actually available. */
@@ -25,6 +26,7 @@ function clientForWith(provider: PaymentProvider, cfg: PaymentConfig): ProviderC
   if (provider === "STRIPE") return cfg.stripe.config ? createStripeClient(cfg.stripe.config, httpFetch) : null;
   if (provider === "PAYPAL") return cfg.paypal.config ? createPayPalClient(cfg.paypal.config, httpFetch) : null;
   if (provider === "PAYSTACK") return cfg.paystack.config ? createPaystackClient(cfg.paystack.config, httpFetch) : null;
+  if (provider === "ZAZAPAY") return cfg.zazapay.config ? createZazapayClient(cfg.zazapay.config, httpFetch) : null;
   if (provider === "USDT_TRC20") {
     const c = cfg.tron.config;
     return c && cfg.tron.featureFlag && c.reviewed ? createUsdtClient(c, httpFetch) : null;
@@ -111,6 +113,11 @@ function detailFor(provider: PaymentProvider, cfg: PaymentConfig, now: Date): Pr
     if (!c.reviewed) return off("USDT needs a completed custody and liquidity review (TRON_RISK_REVIEW=completed).");
     const masked = `${c.address.slice(0, 6)}…${c.address.slice(-4)}`;
     return { ...base, configured: true, available: true, detail: `USDT (TRC-20) to ${masked}, confirmed on-chain via Tronscan after ${c.requiredConfirmations} confirmations.` };
+  }
+
+  if (provider === "ZAZAPAY") {
+    if (!cfg.zazapay.config) return off(`ZazaPay is not configured. Missing: ${cfg.zazapay.missing.join(", ")}.`);
+    return { ...base, configured: true, available: true, detail: "ZazaPay is configured with real money: USDT or USDC on orders of $50 or more. It keeps 1% plus 4 USDT of each payment. Refunds are sent by hand." };
   }
 
   // Flashcoin: the gate is the source of truth.

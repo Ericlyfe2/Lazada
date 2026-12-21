@@ -2,7 +2,7 @@
 
 This file is the running record of the project. Part 1 explains how it works today. Part 2 logs what has
 been done. **Every piece of work gets a new entry in the log, and Part 1 is updated when behaviour
-changes.** Part 1 last checked against the code: 2026-12-20, `main` at `6cc219d`.
+changes.** Part 1 last checked against the code: 2026-12-21, `main` at `ec13912`.
 
 ---
 
@@ -31,7 +31,7 @@ pnpm monorepo (`pnpm@12.26.0`, Node 22+):
 
 Root: `vercel.json`, `docker-compose.yml` (local Postgres and Redis), `.env.example` (every variable, documented),
 `turbo.json`, `eslint.config.js`, `neon.ts` (Neon Auth and the public `product-images` bucket), `scripts/` (fake
-Neon Auth, Stripe, PayPal, Paystack and Tronscan servers for tests; `with-env.mjs`; database setup), `docs/` (audits,
+Neon Auth, Stripe, PayPal, Paystack, Tronscan and ZazaPay servers for tests; `with-env.mjs`; database setup), `docs/` (audits,
 reports, photo credits, price sources). `member-profile-panel.html` at the root is an untracked design mock-up.
 
 ## 3. Money rules (the most important invariant)
@@ -47,7 +47,7 @@ reports, photo credits, price sources). `member-profile-panel.html` at the root 
 - Paystack (a Ghanaian account) charges cedis: the dollar total is converted once with a fresh, sane rate and that
   exact cedi amount is stored on the attempt and checked against what Paystack collected.
 
-## 4. Data model (`packages/api/prisma/schema.prisma`, 33 migrations)
+## 4. Data model (`packages/api/prisma/schema.prisma`, 35 migrations)
 
 - **People:** User (Neon Auth `authId`, `facebookId`, phone sign-in `phoneKey`/`passwordHash`, staff `isAdmin`+`adminRole`,
   status ACTIVE/SUSPENDED/DISABLED, soft delete, `sessionVersion`, login lockout, `username`, `walletCode` `LZD-WAL-…`,
@@ -56,6 +56,7 @@ reports, photo credits, price sources). `member-profile-panel.html` at the root 
   number, category, status, priority, channel, assignee, receipts/typing timestamps, rating), SupportMessage (MESSAGE,
   NOTE staff-only, AUTO, SYSTEM; unique per `clientId`), SupportAttachment (bytes in the database), SupportEvent,
   SupportSavedReply, SupportSetting, SupportCall, WhatsAppEvent, Notification, NotificationDelivery, PushSubscription.
+- **Communications:** on/off state per outside channel, WhatsApp outbound ledger, retry-run history.
 - **Shops and catalogue:** Seller (status, commission, `isPlatform` for sourced goods), Category, Product
   (DRAFT/ACTIVE/ARCHIVED, `source`, brand, model, `specs` JSON incl. "Photo credit"), ProductImage, ProductVariant,
   ProductPricing (competitor reference, supplier cost and extras, margin method, cost confirmation, picture status).
@@ -82,12 +83,12 @@ NUL-byte refusal, `optionalAuth` (Neon bearer token or our `lz_session` cookie, 
 | Catalogue | `/products`, `/products/:slug`, `/categories`, `/sellers/:slug`, `/home`, `/mall`, `/currencies`, `/fx/rates` |
 | Account | `/auth/session`, `/auth/logout`, `/auth/providers`, `/auth/phone/*`, `/auth/facebook/*`, `/auth/password-reset/confirm`, `/me`, `/me/preferences`, `/auth/profile`, `/me/addresses` |
 | Shopping | `/cart`, `/cart/items`, `/orders`, `/orders/:id`, `/orders/:id/cancel`, `/orders/:id/receipt`, `/wishlist`, `/reviews` |
-| Payments | `/payments/methods`, `/orders/:id/payments`, `/payments/attempts/:id` (+ refresh, cancel, USDT txid), webhooks for MTN, Telecel, Stripe, PayPal, Paystack |
+| Payments | `/payments/methods`, `/orders/:id/payments`, `/payments/attempts/:id` (+ refresh, cancel, USDT txid), webhooks for MTN, Telecel, Stripe, PayPal, Paystack, ZazaPay |
 | Members | `/wallet`, `/wallet/requests` |
 | Support | `/support/config`, `/support/conversations` (+ `:id`, messages, attachments, read, typing, close, reopen, rating), `/support/recover` (guests), `/support/whatsapp/webhook`, `/support/voice/*`, `/notifications` (+ read, push keys and subscriptions); staff `/admin/support/*` (overview, conversations, notes, context, agents, settings, replies, channels, deliveries) |
 | Sellers, delivery | `/seller/*` (apply, products, uploads, orders, earnings), tracking, courier jobs |
 | Admin | `/admin/*`: overview, orders, shipments, deliveries, couriers, payments (records, attempts, providers, summary, reconciliation, CSV), invoices, finance, commission, payouts, users (detail, profile, status, sessions, reset, role, permissions, note, wallet, conversations read-only), products (+ pricing, verify, image, uploads), categories, sellers, FX, activity, sourcing (~45 routes) |
-| Cron | `/internal/fx-refresh` 06:00, `/internal/payments-maintenance` 06:30 (also retries notification deliveries and raises waiting support chats), `/internal/sourcing` 07:00 (need `CRON_SECRET`) |
+| Cron | `/internal/fx-refresh` 06:00, `/internal/payments-maintenance` 06:30 (also retries notification deliveries and raises waiting support chats), `/internal/sourcing` 07:00, `/internal/communications` 07:15 and from GitHub Actions (need `CRON_SECRET`) |
 
 **Staff roles** (`shared/permissions.ts`): SUPER_ADMIN, SHOP_MANAGER, PRODUCT_MANAGER, ORDER_MANAGER, FINANCE_MANAGER,
 SUPPORT_AGENT, MARKETING_MANAGER. Every admin route names one permission and the role is re-read from the database
@@ -103,7 +104,7 @@ admin with `pnpm make-admin <email>` after signing up.
   payment, confirm) remembered in the tab if the shopper goes back. Placing an order takes stock atomically and
   refuses a changed price. Flat US shipping $5.99 / $14.99 express.
 - **Payments:** pay on delivery always; online methods only when `PAYMENTS_LIVE=true` and each provider is fully set:
-  Stripe (card, USDC), PayPal (wallet, card, crypto), Paystack (cedis), USDT TRC-20 (exact per-order amount, checked on
+  Stripe (card, USDC), PayPal (wallet, card, crypto), Paystack (cedis), ZazaPay (USDT or USDC on several networks, orders of $50 or more), USDT TRC-20 (exact per-order amount, checked on
   chain via Tronscan, one transaction pays one order), MTN/Telecel (off for the US shop), Flashcoin (blocked by a gate).
   A provider's answer is always re-fetched, an order is marked paid once, wrong amounts go to review, and a ledger
   records collection, commission, delivery fee and the shop's share. Refunds are made at the provider and recorded by hand.
@@ -156,17 +157,19 @@ pnpm lint; pnpm -r exec tsc --noEmit; pnpm test; pnpm --filter @lazaada/web test
 - Last full results (2026-12-20): API 708, shared 60, web 13, browser 83, lint, types and build clean. CI runs the
   same on every push.
 
-## 9. Live state (2026-12-20)
+## 9. Live state (2026-12-21)
 
-- Healthy; latest `main` (`6cc219d`) passed CI. Payments are live (`PAYMENTS_LIVE=true`) but **only pay on delivery
+- Healthy; latest `main` (`ec13912`, the communications release) passed CI and is deployed. Payments are live (`PAYMENTS_LIVE=true`) but **only pay on delivery
   is offered**: USDT is still off (the live check does not list it; see the 2026-12-16 entry), and no Stripe, PayPal
-  or Paystack keys are set.
+  or Paystack keys are set. ZazaPay is in the code but has no keys, so it is off.
 - Catalogue: ~940 made-up demo products, 12 oraimo and 28 `ADD-*` items from screenshots, and the 36 `JWL-*`/`ELC-*`
   items, all on sale at reference or suggested prices. **No product has a confirmed supplier cost.**
-- GHS rate 12.041229 recorded 2026-12-20; it goes stale after 36 hours unless `FX_PROVIDER_URL` and `CRON_SECRET`
-  are set in Vercel (`CRON_SECRET` was missing at the last check, so the three daily jobs answer 503).
+- `CRON_SECRET` is now set in Vercel and, with `SITE_URL`, in GitHub, so the daily jobs can run. The 5-minute retry
+  workflow works (HTTP 200) but GitHub had started it only once by the evening of 2026-12-21.
+- GHS rate 12.041229 recorded 2026-12-20 13:42 UTC; it goes stale after 36 hours. The daily refresh changes nothing
+  unless `FX_PROVIDER_URL` is also set (not confirmed).
 - Not set or not tried on live: email sending (`RESEND_API_KEY`, `EMAIL_FROM`, `APP_ORIGIN`), Google and Facebook
-  sign-in providers, real card or crypto payments, the admin screens signed in.
+  sign-in providers, real card or crypto payments, the admin screens signed in. Google is offered on live, Facebook is not.
 
 ## 10. Known gaps
 
@@ -175,6 +178,9 @@ pnpm lint; pnpm -r exec tsc --noEmit; pnpm test; pnpm --filter @lazaada/web test
 - Phone-only accounts cannot reset a password (no SMS provider).
 - The rate limiter keeps counts in memory per server instance. Search results past 2000 matches are dropped.
 - Seeded products have two variants, and stock can only be edited on single-variant products.
+- Placeholders visible on live: `/pay/bank` (reached from "Preview" at checkout) tells people to send money to account
+  `0000000000`; the footer shows `support@lazaada.example`, "«City, Country»" and social links to bare home pages.
+- An online order left unpaid keeps its stock unless `UNPAID_ONLINE_ORDER_RELEASE_MINUTES` is set (off by default).
 - `ghs_backup` schema can be dropped once the dollar conversion has been checked.
 
 ---
@@ -1530,3 +1536,32 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - Checks on scratch `lazaada_fresh` (dropped after): lint clean, types clean, shared 62, web unit 13, API 739 (9 new),
   Playwright 88 (1 new), build.
 - `.gitignore`: `.vercel` and `.env*` from `vercel link`, plus `!.env.example`.
+
+### 2026-12-21 — Read the project again; Part 1 brought up to date
+- Asked to read the project and understand everything. Checked Part 1 against the code at `ec13912`, CI and public pages
+  of the live site (read-only). No code changed; tests not run.
+- Corrected: the communications release above IS committed (`ec13912`), CI passed and it is live; `CRON_SECRET` is set.
+- Newly noted: live placeholders (bank page, footer), the stock held by unpaid online orders, and how rarely GitHub runs
+  the 5-minute workflow.
+
+### 2026-12-21 — ZazaPay: pay with USDT or USDC (pushed to `main` at the owner's request; off until the keys are set)
+- Asked: build ZazaPay from its integration guide (PDF), as a separate crypto option on orders of $50 or more, off until the
+  owner's keys are set. ZazaPay gives an address per payment and sends the money on, less 1% and 4 USDT, to the owner's Tron wallet.
+- Turned on by `ZAZAPAY_API_KEY` and `ZAZAPAY_WEBHOOK_SECRET` with `PAYMENTS_LIVE=true`. **No test mode: once both are set, real
+  money moves.** Steps in `.env.example`. Webhook: `/api/v1/payments/webhooks/zazapay`.
+- `payments/providers/zazapay.ts`: always sends `amount_currency: USD` (without it ZazaPay reads cedis), repeats a lost request
+  with the same key, and shows an address only if coin, network and price are what was asked. Webhook signature and 5-minute
+  age are checked; the payment is then read back from ZazaPay, never taken from the message.
+- Rules: attempts last 24 hours. Part payments show the rest, keep the address and cannot be cancelled. ZazaPay's 0.005
+  tolerance is accepted. A wrong amount or currency, and any money (even part) reaching a closed payment, goes to review. Extra
+  money and payouts are noted in the attempt's history. The daily job looks back 30 days for payments no callback reported.
+- Ten coin and network pairs (`ZAZAPAY_COINS`). TON and Stellar are left out: exchanges need a memo there and ZazaPay gives none.
+- Screens: coin picker at checkout (never preselected, hidden under $50), address page at `/pay/return`, "Pay with crypto" in My
+  orders. Legal pages mention ZazaPay and that crypto refunds are sent by hand.
+- Migration `20270403000000_zazapay` (additive enum values). Tests: 26 API, 2 browser, `scripts/fake-zazapay.mjs`.
+- Checks on scratch `lazaada_fresh` (Docker): types and source lint clean, shared 62, web unit 13, Playwright 90, build. API: 764 of
+  765 in the full run; `finance.test.ts` failed only because earlier browser runs had left paid orders, and passed on a recreated database.
+- **Not verified:** the real ZazaPay service. In particular the guide does not say which coin and network pairs it refuses, or
+  its request limits (an open payment page asks every 15 seconds).
+- Still for the owner: ZazaPay account and approval, Tron payout address (24 hours to take effect), key and secret in Vercel,
+  webhook URL in ZazaPay, then one real payment of at least $50.
