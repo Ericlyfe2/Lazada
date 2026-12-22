@@ -273,7 +273,7 @@ describe("paying by card", () => {
 
     const before = created.length;
     const res = await initiate(buyer, orderId, { provider: "STRIPE", idempotencyKey: key("card1") }).expect(201);
-    expect(res.body).toMatchObject({ provider: "STRIPE", status: "PENDING", amount: "45.99", stripeMethod: "card", phoneMasked: null, flash: null });
+    expect(res.body).toMatchObject({ provider: "STRIPE", status: "PENDING", amount: "51.99", stripeMethod: "card", phoneMasked: null, flash: null });
     expect(res.body.redirectUrl).toMatch(/^https:\/\/checkout\.stripe\.test\/c\/pay\/cs_test_/);
     attemptId = res.body.id;
     sessionId = res.body.providerReference;
@@ -288,7 +288,7 @@ describe("paying by card", () => {
     expect(form.get("payment_method_types[1]")).toBeNull();
     expect(form.get("line_items[0][price_data][currency]")).toBe("usd");
     // $40.00 item + $5.99 standard delivery, in cents, taken from the order and not from the browser.
-    expect(form.get("line_items[0][price_data][unit_amount]")).toBe("4599");
+    expect(form.get("line_items[0][price_data][unit_amount]")).toBe("5199");
     expect(form.get("client_reference_id")).toBe(clientRef);
     expect(form.get("metadata[attempt_id]")).toBe(attemptId);
     expect(form.get("metadata[order_id]")).toBe(orderId);
@@ -356,19 +356,20 @@ describe("paying by card", () => {
     expect(payment).toMatchObject({ status: "PAID", verified: true, provider: "STRIPE", method: "STRIPE" });
     expect(payment.providerReference).toBe(sessionId);
     expect(await ledger(orderId)).toEqual([
-      ["COLLECTION", 4599],
+      ["COLLECTION", 5199],
       ["COMMISSION", expect.any(Number)],
       ["DELIVERY_FEE", 599],
+      ["TAX", 600],
       ["SELLER_PAYABLE", expect.any(Number)],
     ]);
     const entries = await ledger(orderId);
-    expect((entries[0]![1] as number) - (entries[2]![1] as number) - (entries[1]![1] as number)).toBe(entries[3]![1]);
+    expect((entries[0]![1] as number) - 600 - (entries[2]![1] as number) - (entries[1]![1] as number)).toBe(entries[4]![1]);
 
     // the exact same event again, and a second event for the same session: nothing is written twice
     const dup = await deliver(e).expect(200);
     expect(dup.body.duplicate).toBe(true);
     await deliver(evt("checkout.session.async_payment_succeeded", sessionId, clientRef)).expect(200);
-    expect((await ledger(orderId)).length).toBe(4);
+    expect((await ledger(orderId)).length).toBe(5);
     expect((await prisma.paymentAttempt.findUniqueOrThrow({ where: { id: attemptId } })).redirectUrl).not.toBeNull();
     // the attempt is finished, so the view no longer hands out a payment page
     const view = (await buyer("get", `/payments/attempts/${attemptId}`).expect(200)).body;
@@ -399,7 +400,7 @@ describe("a customer who returns before the webhook arrives", () => {
     expect((await prisma.payment.findUniqueOrThrow({ where: { orderId } })).status).toBe("PAID");
     // a webhook arriving after that finds nothing left to do
     await deliver(evt("checkout.session.completed", a.providerReference, a.internalReference)).expect(200);
-    expect((await ledger(orderId)).length).toBe(4);
+    expect((await ledger(orderId)).length).toBe(5);
   });
 });
 
@@ -584,7 +585,7 @@ describe("when Stripe or the network misbehaves", () => {
     const second = await deliver(e).expect(200);
     expect(second.body.duplicate).toBe(false);
     expect((await prisma.payment.findUniqueOrThrow({ where: { orderId } })).status).toBe("PAID");
-    expect((await ledger(orderId)).length).toBe(4);
+    expect((await ledger(orderId)).length).toBe(5);
   });
 
   it("acknowledges event types it does not use, and events for sessions it does not know", async () => {

@@ -46,7 +46,7 @@ export function AuthLayout({
             <ul className="mt-6 space-y-3">
               {[
                 "Buyer protection on every order",
-                "Pay on delivery, no hidden fees",
+                "Full total shown before you pay",
                 "Verified shops across the USA",
               ].map((line) => (
                 <li key={line} className="flex items-center gap-3 t-body text-white/90">

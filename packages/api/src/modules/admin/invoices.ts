@@ -157,6 +157,7 @@ invoicesRouter.get("/invoices/:orderId", requirePermission("payments:view"), asy
     })),
     subtotal: dec(order.subtotalMinor),
     shipping: dec(order.shippingMinor),
+    tax: dec(order.taxMinor),
     removed: dec(order.totalMinor - payment.amountMinor),
     paid: dec(taken ? payment.amountMinor : 0n),
     balanceDue: dec(payment.status === "PENDING" ? payment.amountMinor : 0n),

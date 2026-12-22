@@ -103,7 +103,7 @@ admin with `pnpm make-admin <email>` after signing up.
 - **Cart and checkout:** stock-checked cart, guest cart merged at sign-in, five steps (details, delivery, review,
   payment, confirm) remembered in the tab if the shopper goes back. Placing an order takes stock atomically and
   refuses a changed price. Flat US shipping $5.99 / $14.99 express.
-- **Payments:** pay on delivery always; online methods only when `PAYMENTS_LIVE=true` and each provider is fully set:
+- **Payments:** pay on delivery only with `PAY_ON_DELIVERY=true` (off by default); online methods only when `PAYMENTS_LIVE=true` and each provider is fully set:
   Stripe (card, USDC), PayPal (wallet, card, crypto), Paystack (cedis), ZazaPay (USDT or USDC on several networks, orders of $50 or more), USDT TRC-20 (exact per-order amount, checked on
   chain via Tronscan, one transaction pays one order), MTN/Telecel (off for the US shop), Flashcoin (blocked by a gate).
   A provider's answer is always re-fetched, an order is marked paid once, wrong amounts go to review, and a ledger
@@ -1610,3 +1610,15 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - Now a 403 that is not JSON is logged with `blocked`, `ray` and `mitigated`, and Admin > Payments says so with the ray ID.
 - This explains the block; it does not lift it. ZazaPay support has to allow the server. Vercel's addresses change.
 - Checks: API 803 (1 new), shared 62, web unit 13, ZazaPay browser tests 3, types and lint pass. Full browser suite not rerun.
+
+### 2026-12-22 — $6 tax on every order, pay on delivery off (pushed to `main` at the owner's request)
+- Asked: remove pay on delivery from checkout; add $6 to every checkout "as tax".
+- Flat `CHECKOUT_TAX_MINOR` (600) in `packages/shared/src/currency.ts`, once per order, stored in `orders.tax_minor` (migration
+  `20270405000000_order_tax`, additive; older orders stay at 0). Shown in cart, checkout, order, receipt and invoice; in refunds, Finance
+  ("Tax collected") and a `TAX` ledger line. The shop keeps it: sellers and commission are unchanged.
+- Pay on delivery is off unless `PAY_ON_DELIVERY=true`; refused by the API too. Tests turn it on. Old pay-on-delivery orders still work.
+- A method with a minimum is now shown greyed out with the reason. With no usable method, checkout says so.
+- Site text, FAQ and terms updated to match. The owner was told a flat fee called "tax" may not be lawful and that online payment is not working yet.
+- Checks on scratch `lazaada_fresh`: API 808, Playwright 92, shared 62, web unit 13, types, lint and build pass.
+- Direct USDT (TRC-20) switched on live by the owner the same day (`TRON_RISK_REVIEW=completed`); they confirmed the receiving address
+  matches their wallet. No real USDT payment has been made yet.

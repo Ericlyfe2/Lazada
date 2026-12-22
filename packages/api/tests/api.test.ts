@@ -172,7 +172,7 @@ describe("auth, cart and frozen order rate", () => {
     expect(placed.body.displayCurrency).toBe("USD");
     expect(placed.body.total.formatted.startsWith("$")).toBe(true);
     expect(placed.body.settlementNote).toBe(`Total ${placed.body.total.formatted}, charged in US dollars.`);
-    expect(placed.body.subtotal.displayMinor + placed.body.shipping.displayMinor).toBe(placed.body.total.displayMinor);
+    expect(placed.body.subtotal.displayMinor + placed.body.shipping.displayMinor + placed.body.tax.displayMinor).toBe(placed.body.total.displayMinor);
     const before = placed.body.total.formatted as string;
 
     await recordRate("GBP", parseScaledRate("0.9500"), "test", new Date(Date.now() + 120_000));
@@ -196,7 +196,7 @@ describe("auth, cart and frozen order rate", () => {
     }
     const row = await prisma.order.findUniqueOrThrow({ where: { id: id! }, include: { items: true } });
     const rate = 79_000_000n;
-    const shown = convertCart([...row.items.map((i) => i.unitPriceMinor * BigInt(i.qty)), row.shippingMinor], rate).total;
+    const shown = convertCart([...row.items.map((i) => i.unitPriceMinor * BigInt(i.qty)), row.shippingMinor, row.taxMinor], rate).total;
     await prisma.order.update({ where: { id: row.id }, data: { displayCurrency: "GBP", fxRateScaled: rate, displayTotalMinor: shown } });
     await recordRate("GBP", parseScaledRate("0.9500"), "test", new Date(Date.now() + 240_000));
     const view = await request(app).get(`/api/v1/orders/${row.id}`).set("Authorization", `Bearer ${token}`).expect(200);

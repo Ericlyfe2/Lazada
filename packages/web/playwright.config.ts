@@ -48,7 +48,7 @@ const commsEnv = {
   VAPID_PUBLIC_KEY: vapid.getPublicKey("base64url"), VAPID_PRIVATE_KEY: vapid.getPrivateKey("base64url"),
   VAPID_SUBJECT: "https://lazaada.test", CRON_SECRET: "browser-test-cron-secret",
 };
-const apiEnv = { ...env, ...stripeEnv, ...paypalEnv, ...paystackEnv, ...usdtEnv, ...zazapayEnv, ...commsEnv, RATE_LIMIT_OFF: "1", FLASH_P2P_PROBE: "off", SUPPLIER_CREDENTIAL_KEY: "browser-test-credential-key-0123" };
+const apiEnv = { ...env, ...stripeEnv, ...paypalEnv, ...paystackEnv, ...usdtEnv, ...zazapayEnv, ...commsEnv, PAY_ON_DELIVERY: "true", RATE_LIMIT_OFF: "1", FLASH_P2P_PROBE: "off", SUPPLIER_CREDENTIAL_KEY: "browser-test-credential-key-0123" };
 
 export default defineConfig({
   testDir: "./e2e",

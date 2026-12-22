@@ -124,16 +124,16 @@ describe("a valid, multi-shop checkout", () => {
     await add(buyer, a2, 1); // 7.25   -> shop A 32.25
     await add(buyer, b1, 1); // 30.00  -> shop B 30.00
     const res = await order(buyer, { shippingMethod: "standard", subtotal: "0.01", total: "0.01", totalMinor: 1 }).expect(201);
-    // 62.25 + 5.99 standard delivery; nothing sent by the browser changed it
+    // 62.25 + 5.99 standard delivery + 6.00 tax; nothing sent by the browser changed it
     expect(res.body.subtotal.formatted).toMatch(/62\.25/);
     expect(res.body.shipping.formatted).toMatch(/5\.99/);
-    expect(res.body.total.formatted).toMatch(/68\.24/);
+    expect(res.body.total.formatted).toMatch(/74\.24/);
     expect(res.body.payment).toMatchObject({ method: "COD", status: "PENDING" });
     expect(res.body.shipments.map((s: { seller: string }) => s.seller).sort()).toEqual([`Co A ${stamp}`, `Co B ${stamp}`]);
 
     const row = await prisma.order.findUniqueOrThrow({ where: { id: res.body.id }, include: { items: true, shipments: true, payment: true } });
-    expect(row.totalMinor).toBe(6824n);
-    expect(row.payment?.amountMinor).toBe(6824n);
+    expect(row.totalMinor).toBe(7424n);
+    expect(row.payment?.amountMinor).toBe(7424n);
     expect(row.items).toHaveLength(3);
     for (const item of row.items) {
       const product = await prisma.product.findUniqueOrThrow({ where: { id: item.productId } });
@@ -160,7 +160,7 @@ describe("a valid, multi-shop checkout", () => {
 
   it("an administrator sees the whole order with each shop's fulfilment record", async () => {
     const orders = (await admin("get", `/admin/orders?q=${emails.buyer}`).expect(200)).body.items as { shipments: { seller: string }[]; total: string }[];
-    const mine = orders.find((o) => o.total === "68.24");
+    const mine = orders.find((o) => o.total === "74.24");
     expect(mine?.shipments.map((s) => s.seller).sort()).toEqual([`Co A ${stamp}`, `Co B ${stamp}`]);
   });
 
@@ -168,7 +168,7 @@ describe("a valid, multi-shop checkout", () => {
     await add(buyer, a2, 1);
     const res = await order(buyer, { shippingMethod: "express" }).expect(201);
     expect(res.body.shipping.formatted).toMatch(/14\.99/);
-    expect(res.body.total.formatted).toMatch(/22\.24/);
+    expect(res.body.total.formatted).toMatch(/28\.24/);
   });
 
   it("two clicks at once place one order, not two", async () => {

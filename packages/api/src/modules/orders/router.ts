@@ -5,7 +5,7 @@ import { addressFields } from "../../lib/address.js";
 import { Router } from "express";
 import {
   RATE_SCALE,
-  SHIPPING_MINOR,
+  CHECKOUT_TAX_MINOR, SHIPPING_MINOR,
   convertCart,
   toMoney,
   toMoneyWith,
@@ -69,9 +69,10 @@ function toOrderPayload(o: OrderRow): OrderPayload {
   const ctx: RateContext = { code: o.displayCurrency, rateScaled: o.fxRateScaled, fetchedAt: o.placedAt };
   const ghs = o.displayCurrency === BASE_CURRENCY; // shown in the stored currency: no conversion
   const itemBase = o.items.map((i) => i.unitPriceMinor * BigInt(i.qty));
-  // items + shipping converted together so displayed parts always sum to the displayed total
-  const conv = convertCart([...itemBase, o.shippingMinor], o.fxRateScaled);
-  const disp = (idx: number): bigint => (ghs ? ([...itemBase, o.shippingMinor][idx] ?? 0n) : (conv.lines[idx] ?? 0n));
+  // items + shipping + tax converted together so displayed parts always sum to the displayed total
+  const parts = [...itemBase, o.shippingMinor, ...(o.taxMinor > 0n ? [o.taxMinor] : [])];
+  const conv = convertCart(parts, o.fxRateScaled);
+  const disp = (idx: number): bigint => (ghs ? (parts[idx] ?? 0n) : (conv.lines[idx] ?? 0n));
   const itemsDisplaySum = itemBase.reduce((acc, _b, idx) => acc + disp(idx), 0n);
   const totalDisplay = ghs ? o.totalMinor : (o.displayTotalMinor ?? conv.total);
   const charged = toMoney(o.totalMinor, baseContext(o.placedAt));
@@ -89,6 +90,7 @@ function toOrderPayload(o: OrderRow): OrderPayload {
     })),
     subtotal: toMoneyWith(o.subtotalMinor, itemsDisplaySum, ctx),
     shipping: toMoneyWith(o.shippingMinor, disp(itemBase.length), ctx),
+    tax: toMoneyWith(o.taxMinor, disp(itemBase.length + 1), ctx),
     total: toMoneyWith(o.totalMinor, totalDisplay, ctx),
     charged: charged,
     settlementNote: foreignCharge(o)
@@ -149,6 +151,8 @@ ordersRouter.post("/orders", rateLimit(30, 60_000), async (req, res) => {
   if (allFree && body.shippingMethod === "standard") shipping = 0n;
   else if (sourcedQuote !== null) shipping = body.shippingMethod === "standard" ? sourcedQuote : sourcedQuote + EXPRESS_UPLIFT;
   else shipping = SHIPPING_MINOR[body.shippingMethod];
+  const tax = CHECKOUT_TAX_MINOR;
+  const total = subtotal + shipping + tax;
   const ctx = req.currency;
   // Freeze the rate used right now onto the order.
   const frozen = ctx.code === BASE_CURRENCY ? RATE_SCALE : ctx.rateScaled;
@@ -160,7 +164,10 @@ ordersRouter.post("/orders", rateLimit(30, 60_000), async (req, res) => {
   const mapped = METHOD_MAP[body.paymentMethod];
   // The Ghana mobile-money methods only move cedis. A dollar shop does not take an order on them unless an operator turned them on.
   if (["momo", "mtn", "telecel"].includes(body.paymentMethod) && !paymentConfig().ghsWallets) {
-    throw new AppError(400, "PAYMENT_METHOD_UNAVAILABLE", "That payment method is not available. Choose pay on delivery.");
+    throw new AppError(400, "PAYMENT_METHOD_UNAVAILABLE", "That payment method is not available. Choose another way to pay.");
+  }
+  if ((body.paymentMethod === "cod" || body.paymentMethod === "momo") && !paymentConfig().payOnDelivery) {
+    throw new AppError(400, "PAYMENT_METHOD_UNAVAILABLE", "Pay on delivery is not available. Choose another way to pay.");
   }
 
   // Card and crypto are paid on Stripe's page, so an order is only taken on them while Stripe can really be used.
@@ -186,13 +193,13 @@ ordersRouter.post("/orders", rateLimit(30, 60_000), async (req, res) => {
   // ZazaPay takes nothing under its minimum. Say so before an order exists.
   if (body.paymentMethod === "zazapay") {
     if (!healthFor("ZAZAPAY").available) throw new AppError(400, "PAYMENT_METHOD_UNAVAILABLE", "That payment method is not available. Choose another way to pay.");
-    if (subtotal + shipping < BigInt(ZAZAPAY_MIN_MINOR)) throw new AppError(400, "PAYMENT_METHOD_UNAVAILABLE", "Crypto payments start at $50. Choose another way to pay.");
+    if (total < BigInt(ZAZAPAY_MIN_MINOR)) throw new AppError(400, "PAYMENT_METHOD_UNAVAILABLE", "Crypto payments start at $50. Choose another way to pay.");
   }
 
   // Paystack also needs an exchange rate, an email address and a minimum amount. Say so before an order exists.
   if (body.paymentMethod === "paystack") {
     const { email } = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } });
-    const quote = await paystackQuote(subtotal + shipping, email);
+    const quote = await paystackQuote(total, email);
     if ("problem" in quote) throw new AppError(400, "PAYMENT_METHOD_UNAVAILABLE", quote.problem);
   }
 
@@ -218,8 +225,9 @@ ordersRouter.post("/orders", rateLimit(30, 60_000), async (req, res) => {
         status: "PROCESSING",
         subtotalMinor: subtotal,
         shippingMinor: shipping,
-        totalMinor: subtotal + shipping,
-        displayTotalMinor: ctx.code === BASE_CURRENCY ? subtotal + shipping : convertCart([...items.map((i) => i.unitPriceMinor * BigInt(i.qty)), shipping], frozen).total,
+        taxMinor: tax,
+        totalMinor: total,
+        displayTotalMinor: ctx.code === BASE_CURRENCY ? total : convertCart([...items.map((i) => i.unitPriceMinor * BigInt(i.qty)), shipping, tax], frozen).total,
         displayCurrency: ctx.code,
         fxRateScaled: frozen,
         items: {
@@ -239,7 +247,7 @@ ordersRouter.post("/orders", rateLimit(30, 60_000), async (req, res) => {
             return { sellerId, commissionBps, commissionMinor: commissionOn(theirs.reduce((a, i) => a + i.unitPriceMinor * BigInt(i.qty), 0n), commissionBps) };
           }),
         },
-        payment: { create: { method: mapped.method, provider: mapped.provider, amountMinor: subtotal + shipping } },
+        payment: { create: { method: mapped.method, provider: mapped.provider, amountMinor: total } },
       },
       include: orderInclude,
     });
@@ -326,6 +334,7 @@ ordersRouter.get("/orders/:id/receipt", async (req, res) => {
     })),
     subtotal: payload.subtotal,
     shipping: payload.shipping,
+    tax: payload.tax,
     total: payload.total,
     charged: payload.charged,
     settlementNote: payload.settlementNote,

@@ -191,11 +191,11 @@ const STRIPE_ATTEMPT_MIN_MINUTES = 35;
 /** The Stripe page closes this long before our attempt does, so a payment can never land after we gave up on it. */
 const STRIPE_CLOSE_EARLY_MS = 3 * 60_000;
 
-/** What the checkout screen shows for each way to pay. Order: the three online methods, then pay on delivery. */
+/** What the checkout screen shows for each way to pay. Order: the three online methods, then pay on delivery if the shop offers it. */
 export async function listMethods(): Promise<PaymentMethodsPayload> {
   const health = providerHealth();
   const byProvider = new Map(health.map((h) => [h.provider, h]));
-  const cedis = paymentConfig().ghsWallets;
+  const { ghsWallets: cedis, payOnDelivery } = paymentConfig();
   const online = (provider: PaymentProvider, id: PaymentMethodOption["id"], description: string): PaymentMethodOption => {
     const h = byProvider.get(provider)!;
     return { id, provider, label: h.label, description, online: true, available: h.available, disabledReason: h.available ? null : h.detail };
@@ -215,8 +215,8 @@ export async function listMethods(): Promise<PaymentMethodsPayload> {
         : []),
       ...(cedis ? [online("MTN_MOMO", "mtn", "Approve a prompt on your MTN MoMo phone."), online("TELECEL_CASH", "telecel", "Approve a prompt on your Telecel Cash phone.")] : []),
       online("FLASH", "flash", "Pay from a Flashcoin wallet (available only once the network is verified)."),
-      { id: "cod", provider: null, label: "Pay on delivery", description: "Pay the courier when your order arrives.", online: false, available: true, disabledReason: null },
-      ...(cedis ? [{ id: "momo" as const, provider: null, label: "Mobile money on delivery", description: "Send mobile money to the rider on arrival.", online: false, available: true, disabledReason: null }] : []),
+      ...(payOnDelivery ? [{ id: "cod" as const, provider: null, label: "Pay on delivery", description: "Pay the courier when your order arrives.", online: false, available: true, disabledReason: null }] : []),
+      ...(cedis && payOnDelivery ? [{ id: "momo" as const, provider: null, label: "Mobile money on delivery", description: "Send mobile money to the rider on arrival.", online: false, available: true, disabledReason: null }] : []),
     ],
   };
 }
@@ -846,7 +846,7 @@ async function settlePayment(
     provider: PaymentProvider;
     internalReference: string;
     providerReference: string | null;
-    order: { shipments: { commissionMinor: bigint }[]; shippingMinor: bigint };
+    order: { shipments: { commissionMinor: bigint }[]; shippingMinor: bigint; taxMinor: bigint };
   },
   result: ProviderResult,
 ): Promise<boolean> {
@@ -873,18 +873,20 @@ async function settlePayment(
 /** Allocation entries for one verified collection. Written once, when the payment becomes PAID. */
 async function postLedger(
   tx: Prisma.TransactionClient,
-  a: { id: string; orderId: string; amountMinor: bigint; provider: PaymentProvider; internalReference: string; order: { shipments: { commissionMinor: bigint }[]; shippingMinor: bigint } },
+  a: { id: string; orderId: string; amountMinor: bigint; provider: PaymentProvider; internalReference: string; order: { shipments: { commissionMinor: bigint }[]; shippingMinor: bigint; taxMinor: bigint } },
   reference: string | null,
 ): Promise<void> {
   const total = a.amountMinor;
   const shipping = a.order.shippingMinor;
   const commission = a.order.shipments.reduce((sum, s) => sum + s.commissionMinor, 0n);
-  const sellerPayable = total - shipping - commission;
+  const tax = a.order.taxMinor;
+  const sellerPayable = total - shipping - tax - commission;
   const memo = `${a.provider} ${reference ?? a.internalReference}`;
-  const entries: { type: "COLLECTION" | "COMMISSION" | "DELIVERY_FEE" | "SELLER_PAYABLE"; amountMinor: bigint }[] = [
+  const entries: { type: "COLLECTION" | "COMMISSION" | "DELIVERY_FEE" | "TAX" | "SELLER_PAYABLE"; amountMinor: bigint }[] = [
     { type: "COLLECTION", amountMinor: total },
     { type: "COMMISSION", amountMinor: commission },
     { type: "DELIVERY_FEE", amountMinor: shipping },
+    { type: "TAX", amountMinor: tax },
     { type: "SELLER_PAYABLE", amountMinor: sellerPayable },
   ];
   await tx.financialLedgerEntry.createMany({

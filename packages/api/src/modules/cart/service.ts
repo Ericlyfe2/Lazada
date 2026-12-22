@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { BASE_CURRENCY, SHIPPING_LABEL, SHIPPING_MINOR, baseContext, convertCart, convertMinor, toMoney, toMoneyWith, type CartAvailability, type CartPayload, type RateContext, type ShippingMethod } from "@lazaada/shared";
+import { BASE_CURRENCY, CHECKOUT_TAX_MINOR, SHIPPING_LABEL, SHIPPING_MINOR, baseContext, convertCart, convertMinor, toMoney, toMoneyWith, type CartAvailability, type CartPayload, type RateContext, type ShippingMethod } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { env } from "../../config/env.js";
 import { AppError } from "../../lib/errors.js";
@@ -132,13 +132,15 @@ export async function buildCartPayload(cartId: string, ctx: RateContext & { stal
     if (method === "standard" && allFree) shipBase = 0n;
     else if (sourcedQuote !== null) shipBase = method === "standard" ? sourcedQuote : sourcedQuote + EXPRESS_UPLIFT;
     else shipBase = SHIPPING_MINOR[method];
-    const conv = convertCart([...baseLines, shipBase], ctx.rateScaled);
+    const conv = convertCart([...baseLines, shipBase, CHECKOUT_TAX_MINOR], ctx.rateScaled);
     const shipDisp = ctx.code === BASE_CURRENCY ? shipBase : (conv.lines[baseLines.length] ?? 0n);
-    const totalBase = baseTotal + shipBase;
+    const taxDisp = ctx.code === BASE_CURRENCY ? CHECKOUT_TAX_MINOR : (conv.lines[baseLines.length + 1] ?? 0n);
+    const totalBase = baseTotal + shipBase + CHECKOUT_TAX_MINOR;
     return {
       method,
       label: SHIPPING_LABEL[method],
       shipping: toMoneyWith(shipBase, shipDisp, ctx),
+      tax: toMoneyWith(CHECKOUT_TAX_MINOR, taxDisp, ctx),
       total: toMoneyWith(totalBase, ctx.code === BASE_CURRENCY ? totalBase : conv.total, ctx),
       charged: toMoney(totalBase, baseContext(new Date())),
     };

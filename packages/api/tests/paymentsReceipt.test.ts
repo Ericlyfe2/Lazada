@@ -101,7 +101,7 @@ describe("receipt", () => {
     expect(r.lines[0]?.lineTotal.formatted).toMatch(/40\.00/);
     expect(r.subtotal.formatted).toMatch(/40\.00/);
     expect(r.shipping.formatted).toMatch(/5\.99/);
-    expect(r.total.formatted).toMatch(/45\.99/);
+    expect(r.total.formatted).toMatch(/51\.99/);
     expect(r.deliverTo).toMatchObject({ name: "Ama Mensah", city: "Austin", region: "TX", postalCode: "78701" });
   });
 
@@ -146,7 +146,7 @@ describe("payment received email", () => {
     await applyProviderResult(a.id, ref, "CUSTOMER"); // a poll that sees the same answer
     expect(sent).toHaveBeenCalledTimes(1);
     const arg = sent.mock.calls[0]?.[0] as { to: string; orderNumber: string; amount: string; orderId: string };
-    expect(arg).toMatchObject({ to: emails.buyer, orderNumber: id.slice(0, 8).toUpperCase(), amount: "$45.99", orderId: id });
+    expect(arg).toMatchObject({ to: emails.buyer, orderNumber: id.slice(0, 8).toUpperCase(), amount: "$51.99", orderId: id });
     // and the money was only booked once
     expect(await prisma.financialLedgerEntry.count({ where: { orderId: id, type: "COLLECTION" } })).toBe(1);
     expect(await prisma.paymentEvent.count({ where: { orderId: id, status: "PAID" } })).toBe(1);

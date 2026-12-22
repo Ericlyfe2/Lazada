@@ -53,7 +53,7 @@ describe("a two-shop order, checked by hand", () => {
     const o = await stored();
     // a: 3 × 1999 = 5997; b: 45; delivery is read back and checked in the total
     expect(o.subtotalMinor).toBe(6042n);
-    expect(o.totalMinor).toBe(6042n + o.shippingMinor);
+    expect(o.totalMinor).toBe(6042n + o.shippingMinor + 600n);
     expect(o.payment!.amountMinor).toBe(o.totalMinor);
     const of = (id: string) => o.shipments.find((s) => s.sellerId === id)!;
     // 12.5% of 5997 = 749.625 → 750; 10% of 45 = 4.5 → 5

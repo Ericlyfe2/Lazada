@@ -99,11 +99,11 @@ const overdue = (id: string) => prisma.paymentAttempt.update({ where: { id }, da
 
 describe("amounts", () => {
   it("reads PayPal's decimal text exactly and refuses anything else", () => {
-    expect(paypalAmountToMinor("45.99")).toBe(4599n);
+    expect(paypalAmountToMinor("51.99")).toBe(5199n);
     expect(paypalAmountToMinor("45.9")).toBe(4590n);
     expect(paypalAmountToMinor("45")).toBe(4500n);
     expect(paypalAmountToMinor("0.07")).toBe(7n);
-    for (const bad of ["45.999", "-1.00", "1e3", "1,000.00", "", " 1", 45.99, null, undefined]) expect(paypalAmountToMinor(bad)).toBeNull();
+    for (const bad of ["51.999", "-1.00", "1e3", "1,000.00", "", " 1", 51.99, null, undefined]) expect(paypalAmountToMinor(bad)).toBeNull();
   });
 });
 
@@ -138,7 +138,7 @@ describe("paying with PayPal or a card on PayPal's page", () => {
     const row = await attempt(s.id);
     expect(body).toMatchObject({
       intent: "CAPTURE",
-      purchase_units: [{ amount: { currency_code: "USD", value: "45.99" }, custom_id: s.id, invoice_id: row.internalReference }],
+      purchase_units: [{ amount: { currency_code: "USD", value: "51.99" }, custom_id: s.id, invoice_id: row.internalReference }],
       payment_source: { paypal: { experience_context: { user_action: "PAY_NOW", shipping_preference: "NO_SHIPPING", payment_method_preference: "IMMEDIATE_PAYMENT_REQUIRED" } } },
     });
     expect(body["processing_instruction"]).toBeUndefined();
@@ -156,11 +156,11 @@ describe("paying with PayPal or a card on PayPal's page", () => {
     expect(await refresh(s.id)).toMatchObject({ status: "SUCCEEDED", redirectUrl: null });
     expect(capturesOf(s.pp)).toEqual([{ id: s.pp.id, requestId: `${s.pp.id}-capture` }]);
     expect(await payment(s.orderId)).toMatchObject({ status: "PAID", verified: true, provider: "PAYPAL", method: "PAYPAL", providerReference: s.pp.id });
-    expect(await ledger(s.orderId)).toBe(4);
+    expect(await ledger(s.orderId)).toBe(5);
 
     await refresh(s.id);
     expect(await paypal.webhook("PAYMENT.CAPTURE.COMPLETED", s.pp)).toBe(200);
-    expect(await ledger(s.orderId)).toBe(4);
+    expect(await ledger(s.orderId)).toBe(5);
     expect(capturesOf(s.pp)).toHaveLength(1);
     const again = await buyer("post", `/orders/${s.orderId}/payments`).send({ provider: "PAYPAL", idempotencyKey: key() }).expect(409);
     expect(again.body.error.code).toBe("ALREADY_PAID");
@@ -184,7 +184,7 @@ describe("paying with PayPal or a card on PayPal's page", () => {
     expect([200, 500]).toContain(b); // 500 asks PayPal to deliver it again, in case the other request stops halfway
     expect(capturesOf(s.pp)).toHaveLength(1);
     expect((await payment(s.orderId)).status).toBe("PAID");
-    expect(await ledger(s.orderId)).toBe(4);
+    expect(await ledger(s.orderId)).toBe(5);
   });
 
   it("belongs to one customer", async () => {
@@ -402,7 +402,7 @@ describe("when PayPal misbehaves", () => {
     paypal.state.captureThenDrop = false;
     expect((await refresh(s.id)).status).toBe("SUCCEEDED");
     expect(capturesOf(s.pp)).toHaveLength(1);
-    expect(await ledger(s.orderId)).toBe(4);
+    expect(await ledger(s.orderId)).toBe(5);
   });
 
   it("a server error while collecting is retried later, even after the time limit", async () => {
@@ -472,7 +472,7 @@ describe("invoices", () => {
     const s = await start();
     const a = await invoice(cod);
     const b = await invoice(s.orderId);
-    expect(a).toMatchObject({ number: expect.stringMatching(/^INV-\d{6,}$/), method: "COD", status: "PENDING", total: "45.99", paid: "0.00", balanceDue: "45.99", confirmation: "none" });
+    expect(a).toMatchObject({ number: expect.stringMatching(/^INV-\d{6,}$/), method: "COD", status: "PENDING", total: "51.99", paid: "0.00", balanceDue: "51.99", confirmation: "none" });
     expect(Number(b.number.slice(4))).toBeGreaterThan(Number(a.number.slice(4)));
     expect(await prisma.payment.count()).toBe((await admin("get", "/admin/invoices").expect(200)).body.total);
 
@@ -480,10 +480,10 @@ describe("invoices", () => {
     await refresh(s.id);
     const paid = await invoice(s.orderId);
     expect(paid).toMatchObject({
-      number: b.number, status: "PAID", paid: "45.99", balanceDue: "0.00", confirmation: "provider", providerReference: s.pp.id, transactionId: `CAP${s.pp.id}`,
+      number: b.number, status: "PAID", paid: "51.99", balanceDue: "0.00", confirmation: "provider", providerReference: s.pp.id, transactionId: `CAP${s.pp.id}`,
       billTo: { name: "Ama Mensah", email: emails.buyer, address: "1 Ring Rd, Austin, TX 78701" },
       lines: [{ title: `PayPal item ${stamp}`, shop: `PayPal shop ${stamp}`, qty: 1, unitPrice: "40.00", lineTotal: "40.00" }],
-      subtotal: "40.00", shipping: "5.99", removed: "0.00",
+      subtotal: "40.00", shipping: "5.99", tax: "6.00", removed: "0.00",
     });
     expect(JSON.stringify(paid)).not.toContain("234-5678");
   });
@@ -491,13 +491,13 @@ describe("invoices", () => {
   it("shows refunds, hand-recorded payments and cancelled orders truthfully", async () => {
     const cod = await placeOrder("cod");
     await admin("patch", `/admin/orders/${cod}/payment`).send({ status: "PAID", reference: `CASH-${stamp}` }).expect(200);
-    expect(await invoice(cod)).toMatchObject({ status: "PAID", confirmation: "manual", reference: `CASH-${stamp}`, paid: "45.99" });
+    expect(await invoice(cod)).toMatchObject({ status: "PAID", confirmation: "manual", reference: `CASH-${stamp}`, paid: "51.99" });
     await admin("patch", `/admin/orders/${cod}/payment`).send({ status: "REFUNDED", reference: `BACK-${stamp}` }).expect(200);
-    expect(await invoice(cod)).toMatchObject({ status: "REFUNDED", refunded: "45.99", balanceDue: "0.00", refunds: [{ amount: "45.99", reference: `BACK-${stamp}` }] });
+    expect(await invoice(cod)).toMatchObject({ status: "REFUNDED", refunded: "51.99", balanceDue: "0.00", refunds: [{ amount: "51.99", reference: `BACK-${stamp}` }] });
 
     const dropped = await placeOrder("cod");
     await buyer("post", `/orders/${dropped}/cancel`).expect(200);
-    expect(await invoice(dropped)).toMatchObject({ status: "VOID", total: "0.00", removed: "45.99", balanceDue: "0.00", paid: "0.00" });
+    expect(await invoice(dropped)).toMatchObject({ status: "VOID", total: "0.00", removed: "51.99", balanceDue: "0.00", paid: "0.00" });
   });
 
   it("can be searched by number, filtered, and exported without full emails", async () => {

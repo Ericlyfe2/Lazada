@@ -172,7 +172,7 @@ export function CheckoutPage() {
   // set when Continue is pressed while something is missing, so the empty fields turn red
   const [touched, setTouched] = useState(false);
   const [method, setMethod] = useState<ShippingMethod>("standard");
-  const [payment, setPayment] = useState<PaymentMethodOption["id"]>("cod");
+  const [payment, setPayment] = useState<PaymentMethodOption["id"] | "">("");
   const [phone, setPhone] = useState("");
   const [coin, setCoin] = useState<ZazapayCoin>("USDT_TRON");
   const navigate = useNavigate();
@@ -253,15 +253,15 @@ export function CheckoutPage() {
   });
 
   const methods = methodsQuery.data;
-  // Some ways to pay start at a minimum. Below it they are left out. Once an order exists its total is fixed, and the cart is empty.
+  // Some ways to pay start at a minimum. Below it they are shown, but cannot be chosen. Once an order exists its total is fixed, and the cart is empty.
   const totalMinor = orderId ? null : (cart.data?.shippingOptions.find((o) => o.method === method)?.charged.baseMinor ?? null);
   const selected = useMemo(() => methods?.methods.find((m) => m.id === payment) ?? null, [methods, payment]);
   const tooSmall = (m: PaymentMethodOption): boolean => totalMinor !== null && totalMinor < (m.minAmountMinor ?? 0);
-  const online = methods?.methods.filter((m) => m.online && !tooSmall(m)) ?? [];
+  const online = methods?.methods.filter((m) => m.online) ?? [];
   const selectedTooSmall = selected !== null && tooSmall(selected);
   const offline = useMemo(() => methods?.methods.filter((m) => !m.online) ?? [], [methods]);
 
-  // Default to the first available online method, otherwise cash on delivery.
+  // Default to the first available online method, otherwise pay on delivery if the shop offers it, otherwise nothing.
   useEffect(() => {
     if (!methods || pickedDefault.current) return;
     pickedDefault.current = true;
@@ -269,13 +269,13 @@ export function CheckoutPage() {
     const back = draftPayment.current ? methods.methods.find((m) => m.id === draftPayment.current && m.available) : undefined;
     // Crypto is never chosen for them: it cannot be taken back once sent.
     const first = back ?? methods.methods.find((m) => m.online && m.available && m.provider !== "ZAZAPAY");
-    setPayment(first?.id ?? "cod");
+    setPayment((first ?? methods.methods.find((m) => !m.online))?.id ?? "");
   }, [methods]);
 
   // The cart or the delivery option changed and the total fell below what the chosen method takes.
   useEffect(() => {
-    if (selectedTooSmall) setPayment("cod");
-  }, [selectedTooSmall]);
+    if (selectedTooSmall) setPayment(offline[0]?.id ?? "");
+  }, [selectedTooSmall, offline]);
 
   // The wallet number defaults to the contact phone the first time a wallet is chosen.
   useEffect(() => {
@@ -356,7 +356,7 @@ export function CheckoutPage() {
         body: {
           provider,
           ...(needsWalletNumber(provider) ? { phone } : {}),
-          ...pageChoice(payment),
+          ...(payment ? pageChoice(payment) : {}),
           idempotencyKey: idem.current,
         },
       });
@@ -648,6 +648,7 @@ export function CheckoutPage() {
     <Section className="space-y-1 p-3">
       <div className="t-body flex justify-between"><span>Items ({d.itemCount})</span><span>{d.subtotal.formatted}</span></div>
       <div className="t-body flex justify-between"><span>Delivery ({opt.label})</span><span>{shippingText}</span></div>
+      <div className="t-body flex justify-between"><span>Tax</span><span data-testid="checkout-tax">{opt.tax.formatted}</span></div>
       <div className="t-price flex justify-between border-t border-hairline pt-2">
         <span>Total</span><span className="text-pink" data-testid="checkout-total">{opt.total.formatted}</span>
       </div>
@@ -825,7 +826,7 @@ export function CheckoutPage() {
             <>
               <Section className="mt-2 p-3">
                 <h2 className="t-title mb-1">Choose how to pay</h2>
-                <p className="t-meta mb-2 text-ink-600">Pay on delivery, or pay online with any method shown as available.</p>
+                <p className="t-meta mb-2 text-ink-600">{offline.length > 0 ? "Pay on delivery, or pay online with any method shown as available." : "Choose any method shown as available."}</p>
                 {locked ? (
                   <p className="t-meta mb-2 rounded-badge bg-pink-soft p-2 text-ink-600">
                     This order is already placed. Retry the same payment method, or open the order to cancel it.
@@ -841,19 +842,21 @@ export function CheckoutPage() {
                 <div role="radiogroup" aria-label="Online payment method" className="space-y-2">
                   {online.map((m) => {
                     const isSel = payment === m.id;
+                    const small = tooSmall(m);
+                    const usable = m.available && !small;
                     return (
                       <label
                         key={m.id}
                         className={`flex cursor-pointer items-center gap-3 rounded-card border p-3 transition-colors focus-within:ring-2 focus-within:ring-accent-orange ${
                           isSel ? "border-accent-orange bg-[#fff7ef]" : "border-hairline bg-surface"
-                        } ${m.available ? "" : "cursor-not-allowed opacity-60"}`}
+                        } ${usable ? "" : "cursor-not-allowed opacity-60"}`}
                       >
                         <input
                           type="radio"
                           name="pay"
                           value={m.id}
                           checked={isSel}
-                          disabled={!m.available || (locked && !isSel)}
+                          disabled={!usable || (locked && !isSel)}
                           onChange={() => {
                             setPayment(m.id);
                             idem.current = crypto.randomUUID();
@@ -863,7 +866,7 @@ export function CheckoutPage() {
                         {m.provider ? <ProviderMark provider={m.provider} methodId={m.id} /> : null}
                         <span className="min-w-0 flex-1">
                           <span className="t-body block font-semibold">{m.label}</span>
-                          <span className="t-meta block text-ink-600">{m.available ? m.description : m.disabledReason}</span>
+                          <span className="t-meta block text-ink-600">{!m.available ? m.disabledReason : small ? `For orders of ${formatMinor(BigInt(m.minAmountMinor ?? 0), "USD")} or more.` : m.description}</span>
                           {m.provider === "FLASH" && !m.available ? (
                             <span className="t-meta block text-ink-600">Flashcoin is disabled until its verification gate passes.</span>
                           ) : null}
@@ -876,6 +879,12 @@ export function CheckoutPage() {
                     );
                   })}
                 </div>
+
+                {methods && !locked && offline.length === 0 && !online.some((m) => m.available && !tooSmall(m)) ? (
+                  <p role="alert" className="t-body mt-3 text-mall" data-testid="no-payment">
+                    There is no way to pay for this order right now. Your cart is saved. <Link to="/messages" className="underline underline-offset-2">Contact us</Link>
+                  </p>
+                ) : null}
 
                 {offline.length > 0 ? (
                   <>

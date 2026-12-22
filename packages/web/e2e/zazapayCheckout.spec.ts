@@ -4,7 +4,7 @@ import { startFakeZazapay, type FakeZazapay } from "../../../scripts/fake-zazapa
 import { phoneKey, uniquePhone } from "./phone";
 
 /**
- * Crypto through ZazaPay in a real browser: hidden on a small order; on a large one choose a coin and network, get an
+ * Crypto through ZazaPay in a real browser: shown but not selectable on a small order; on a large one choose a coin and network, get an
  * address, change network, pay in two parts, and see the order paid. Then the wallet: add money, and staff credit
  * a deposit paid after it was cancelled. All in one file, because every test here needs the one port ZazaPay is on: scripts/fake-zazapay.mjs.
  */
@@ -26,7 +26,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await zaza.close(); });
 
-async function toPaymentStep(page: Page, search: string): Promise<void> {
+async function toPaymentStep(page: Page, search: string, payOnDelivery = true): Promise<void> {
   await page.goto(search);
   await page.getByTestId("feed").getByTestId("product-card").first().getByRole("link").first().click();
   await page.getByRole("button", { name: "Add to Cart" }).click();
@@ -50,13 +50,30 @@ async function toPaymentStep(page: Page, search: string): Promise<void> {
   await page.getByLabel("ZIP code").fill("78701");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("button", { name: "Continue to payment" }).click();
-  await expect(page.getByRole("radio", { name: /^Pay on delivery/ })).toBeAttached();
+  await expect(crypto(page)).toBeAttached();
+  await expect(page.getByRole("radio", { name: /^Pay on delivery/ })).toHaveCount(payOnDelivery ? 1 : 0);
 }
 const crypto = (page: Page) => page.getByRole("radio", { name: /^Crypto \(USDT or USDC\)/ });
 
-test("ZazaPay is left out of an order under 50 dollars", async ({ page }) => {
+test("ZazaPay cannot be chosen under 50 dollars, and says why", async ({ page }) => {
   await toPaymentStep(page, "/search?maxPrice=2000");
-  await expect(crypto(page)).toHaveCount(0);
+  await expect(crypto(page)).toBeDisabled();
+  await expect(page.getByText("For orders of $50.00 or more.")).toBeVisible();
+  await expect(page.getByTestId("checkout-tax")).toHaveText("$6.00");
+});
+
+test("a shop without pay on delivery: a small order is told there is no way to pay, and cannot go on", async ({ page }) => {
+  // The live shop's setting. The test API has pay on delivery on for the other tests, so its answer is trimmed here.
+  await page.route("**/api/v1/payments/methods", async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as { methods: { id: string }[] };
+    await route.fulfill({ response: res, json: { ...body, methods: body.methods.filter((m) => m.id === "zazapay" || m.id === "flash") } });
+  });
+  await toPaymentStep(page, "/search?maxPrice=2000", false);
+  await expect(page.getByText(/pay on delivery/i)).toHaveCount(0);
+  await expect(page.getByTestId("no-payment")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Review and confirm" })).toBeDisabled();
+  await page.screenshot({ path: "test-results/no-payment.png", fullPage: true });
 });
 
 test("ZazaPay: choose a coin, change network, pay in two parts, order is paid", async ({ page }) => {

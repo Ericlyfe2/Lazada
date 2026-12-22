@@ -66,7 +66,7 @@ describe("payment references and refunds", () => {
   it("owes nothing back for what was cancelled before the customer paid", async () => {
     const id = await order();
     await cancel(id, 0);
-    await pay(id, ref()).expect(200); // $25.99 collected (shop b's $20 plus delivery), not $35.99
+    await pay(id, ref()).expect(200); // $31.99 collected (shop b's $20 plus delivery and tax), not $41.99
     expect((await view(id)).refundDue).toBe("0.00");
     expect((await refund(id, "10.00").expect(409)).body.error.code).toBe("NOTHING_DUE");
   });
@@ -81,11 +81,11 @@ describe("payment references and refunds", () => {
     expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
     expect(await view(id)).toMatchObject({ refundDue: "0.00", refunded: "10.00", payment: { status: "PAID" } });
 
-    await cancel(id, 1); // nothing left: the rest and the delivery fee
-    expect((await view(id)).refundDue).toBe("25.99");
+    await cancel(id, 1); // nothing left: the rest, the delivery fee and the tax
+    expect((await view(id)).refundDue).toBe("31.99");
     const used = ref();
-    await refund(id, "25.99", used).expect(201);
-    expect(await view(id)).toMatchObject({ refundDue: "0.00", refunded: "35.99", payment: { status: "REFUNDED" } });
+    await refund(id, "31.99", used).expect(201);
+    expect(await view(id)).toMatchObject({ refundDue: "0.00", refunded: "41.99", payment: { status: "REFUNDED" } });
 
     const other = await order();
     await pay(other, ref()).expect(200);
@@ -99,7 +99,7 @@ describe("payment references and refunds", () => {
     await admin("patch", `/admin/orders/${id}/payment`).send({ status: "REFUNDED" }).expect(400);
     await admin("patch", `/admin/orders/${id}/payment`).send({ status: "REFUNDED", reference: ref() }).expect(200);
     const rows = await prisma.refund.findMany({ where: { orderId: id } });
-    expect(rows.map((r) => r.amountMinor)).toEqual([3599n]);
+    expect(rows.map((r) => r.amountMinor)).toEqual([4199n]);
     expect(rows[0]!.recordedBy).toBeTruthy();
   });
 

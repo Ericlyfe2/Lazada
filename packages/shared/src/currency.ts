@@ -41,6 +41,9 @@ export const FLOOR_RATE_SCALED: Readonly<Record<CurrencyCode, bigint>> = {
   GBP: 79_000_000n,
 };
 
+/** Flat tax in US cents, added once to every order. */
+export const CHECKOUT_TAX_MINOR = 600n;
+
 /** Flat US shipping in cents. Standard is free when every item ships free. */
 export const SHIPPING_MINOR = { standard: 599n, express: 1499n } as const;
 export const SHIPPING_LABEL = { standard: "Standard (3-5 business days)", express: "Express (1-2 business days)" } as const;

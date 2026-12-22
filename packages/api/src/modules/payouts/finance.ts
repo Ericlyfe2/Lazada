@@ -22,6 +22,7 @@ export async function finance(): Promise<Finance> {
   const toRefund = paidOrders.reduce((a, o) => a + refundDue(o), 0n);
   const sales: Finance["sales"] = [];
   const delivery = new Map<string, bigint>();
+  const tax = new Map<string, bigint>();
   for (const s of shipments) {
     if (s.order.payment?.status !== "PAID") continue;
     const items = s.order.items.filter((i) => i.sellerId === s.sellerId).reduce((a, i) => a + i.unitPriceMinor * BigInt(i.qty), 0n);
@@ -29,6 +30,7 @@ export async function finance(): Promise<Finance> {
     commission += s.commissionMinor;
     sellerShare += items - s.commissionMinor;
     delivery.set(s.orderId, s.order.shippingMinor);
+    tax.set(s.orderId, s.order.taxMinor);
     if (sales.length < 100) {
       sales.push({
         shipmentId: s.id, orderId: s.orderId, seller: s.seller.name, placedAt: s.order.placedAt.toISOString(),
@@ -59,6 +61,7 @@ export async function finance(): Promise<Finance> {
       collectedVerified: dec(collected(true)),
       commissionEarned: dec(commission),
       deliveryFees: dec([...delivery.values()].reduce((a, b) => a + b, 0n)),
+      tax: dec([...tax.values()].reduce((a, b) => a + b, 0n)),
       sellerShare: dec(sellerShare),
       paidOut: dec(payouts.reduce((a, p) => a + (p._sum.amountMinor ?? 0n), 0n)),
       outstanding: dec(outstanding),

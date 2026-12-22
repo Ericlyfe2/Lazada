@@ -61,7 +61,7 @@ describe("admin payments", () => {
     const res = await list().expect(200);
     expect(res.body.total).toBe(1);
     expect(res.body.items[0]).toMatchObject({
-      orderId, customer: emails[2], method: "COD", status: "PAID", amount: "45.99", reference, verified: false,
+      orderId, customer: emails[2], method: "COD", status: "PAID", amount: "51.99", reference, verified: false,
     });
     expect(res.body.items[0].paidAt).not.toBeNull();
   });
@@ -114,7 +114,7 @@ describe("admin overview", () => {
     for (const key of ["collected", "verified", "sales", "commission", "owedToShops", "toRefund", "refunded"]) {
       expect(body.money[key], key).toMatch(/^\d+\.\d{2}$/);
     }
-    expect(Number(body.money.collected)).toBeGreaterThanOrEqual(45.99);
+    expect(Number(body.money.collected)).toBeGreaterThanOrEqual(51.99);
     expect(body.approvedShops).toBeGreaterThan(0);
     expect(body.activity.length).toBeGreaterThan(0);
     expect(body.activity.length).toBeLessThanOrEqual(5);

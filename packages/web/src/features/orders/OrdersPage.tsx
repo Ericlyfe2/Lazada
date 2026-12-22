@@ -80,6 +80,7 @@ export function OrdersPage() {
               ))}
             </ul>
             <div className="t-body mt-2 flex justify-between"><span>Shipping</span><span>{open.shipping.formatted}</span></div>
+            {open.tax.baseMinor > 0 ? <div className="t-body mt-1 flex justify-between"><span>Tax</span><span>{open.tax.formatted}</span></div> : null}
             <div className="t-price mt-1 flex justify-between"><span>Total</span><span className="text-pink">{open.total.formatted}</span></div>
             {open.payment ? <p className="t-body mt-2">{METHOD_LABELS[open.payment.method] ?? open.payment.method} · {paidState(open.payment.method, open.payment.status)}</p> : null}
             {open.payment && isHostedProvider(open.payment.method) && open.payment.status === "PENDING" && open.paymentAttempt ? (

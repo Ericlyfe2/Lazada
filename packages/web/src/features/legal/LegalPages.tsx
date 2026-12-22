@@ -76,7 +76,7 @@ export function AboutPage() {
 
 const FAQS: { q: string; a: ReactNode }[] = [
   { q: "How do I place an order?", a: <p>Add items to your cart, open the cart and check out. Enter your delivery address, pick a payment method and confirm. You&apos;ll get an order you can follow from <Link to="/orders" className="font-semibold text-pink">My orders</Link>.</p> },
-  { q: "What payment methods can I use?", a: <p>Card, Apple Pay and Google Pay (via Stripe), PayPal, and Paystack, as well as Pay on delivery. USDT or USDC (via ZazaPay) can be used on orders of $50 or more when checkout offers it. Bank transfer is coming soon. Available methods appear at checkout once they&apos;re switched on.</p> },
+  { q: "What payment methods can I use?", a: <p>Card, Apple Pay and Google Pay (via Stripe), PayPal, and Paystack. USDT or USDC (via ZazaPay) can be used on orders of $50 or more when checkout offers it. Bank transfer is coming soon. Available methods appear at checkout once they&apos;re switched on.</p> },
   { q: "Is my payment secure?", a: <p>Yes. Online payments happen on the payment company&apos;s own page, so Lazaada never sees your card number, PayPal password or crypto wallet. See our <Link to="/privacy" className="font-semibold text-pink">Privacy Policy</Link>.</p> },
   { q: "How long does delivery take?", a: <p>Usually 3–7 business days, depending on your location and the seller. Larger or made-to-order items can take longer, and that&apos;s noted before you buy. See <Link to="/shipping" className="font-semibold text-pink">Shipping &amp; Delivery</Link>.</p> },
   { q: "How do I track my order?", a: <p>Open <Link to="/orders" className="font-semibold text-pink">My orders</Link> and choose your order. When a courier is carrying your parcel you can follow them live on the map until it&apos;s delivered.</p> },
@@ -116,7 +116,7 @@ export function TermsPage() {
       <section className="space-y-2">
         <H>Orders and payment</H>
         <p>
-          Prices are listed and charged in US dollars (USD). Sales tax, where it applies, is shown before you pay. Orders are confirmed once payment is received or Cash on Delivery is accepted.
+          Prices are listed and charged in US dollars (USD). A flat tax of $6.00 is added once to every order and shown before you pay. Orders are confirmed once payment is received.
         </p>
         <p>You may cancel an order while it is still pending. Once a seller has shipped it, returns follow the seller&apos;s policy.</p>
       </section>
@@ -237,7 +237,7 @@ export function ShippingPage() {
       <section className="space-y-2">
         <H>Processing and dispatch</H>
         <p>
-          Orders are confirmed once payment is received (or Cash on Delivery is accepted). Sellers aim to dispatch within
+          Orders are confirmed once payment is received. Sellers aim to dispatch within
           one to two business days; the product page shows each seller&apos;s handling time.
         </p>
       </section>

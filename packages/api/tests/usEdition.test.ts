@@ -64,14 +64,14 @@ describe("US dollars everywhere", () => {
     const standard = await place().expect(201);
     expect(standard.body.subtotal.formatted).toBe("$39.98");
     expect(standard.body.shipping.baseMinor).toBe(Number(SHIPPING_MINOR.standard));
-    expect(standard.body.total.formatted).toBe("$45.97");
+    expect(standard.body.total.formatted).toBe("$51.97");
     expect(standard.body.displayCurrency).toBe("USD");
   });
 
   it("freezes new orders in dollars with a rate of exactly one", async () => {
     const row = await prisma.order.findFirstOrThrow({ where: { userId }, orderBy: { placedAt: "desc" } });
     expect(row).toMatchObject({ displayCurrency: "USD", fxRateScaled: 100_000_000n });
-    expect(row.totalMinor).toBe(row.subtotalMinor + row.shippingMinor);
+    expect(row.totalMinor).toBe(row.subtotalMinor + row.shippingMinor + 600n);
   });
 });
 

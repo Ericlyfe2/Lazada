@@ -14,7 +14,7 @@ export function refundDue(o: Row): bigint {
   if (o.payment?.status !== "PAID") return 0n;
   const dropped = new Set(o.shipments.filter((s) => s.status === "CANCELLED" || s.status === "RETURNED").map((s) => s.sellerId));
   const live = o.shipments.length > dropped.size;
-  const kept = live ? o.items.filter((i) => !dropped.has(i.sellerId ?? "")).reduce((a, i) => a + i.unitPriceMinor * BigInt(i.qty), 0n) + o.shippingMinor : 0n;
+  const kept = live ? o.items.filter((i) => !dropped.has(i.sellerId ?? "")).reduce((a, i) => a + i.unitPriceMinor * BigInt(i.qty), 0n) + o.shippingMinor + o.taxMinor : 0n;
   const due = o.payment.amountMinor - kept - refundedOn(o);
   return due > 0n ? due : 0n;
 }

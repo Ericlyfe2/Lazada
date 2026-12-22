@@ -74,6 +74,7 @@ enum LedgerEntryType {
   COMMISSION
   SELLER_PAYABLE
   DELIVERY_FEE
+  TAX
   PROVIDER_FEE
   REFUND
   PAYOUT
@@ -395,6 +396,7 @@ model Order {
   status          OrderStatus            @default(PENDING_PAYMENT)
   subtotalMinor   BigInt                 @map("subtotal_minor")
   shippingMinor   BigInt                 @map("shipping_minor")
+  taxMinor        BigInt                 @default(0) @map("tax_minor") // flat, once per order; zero before it existed
   totalMinor      BigInt                 @map("total_minor")
   displayCurrency Currency               @map("display_currency")
   fxRateScaled    BigInt                 @map("fx_rate_scaled") // frozen at placement; 1e8 for USD (the base)

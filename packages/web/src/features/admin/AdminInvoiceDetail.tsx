@@ -94,6 +94,7 @@ export function AdminInvoiceDetail() {
         <div className="t-body ml-auto mt-4 max-w-xs space-y-1 tabular-nums [break-inside:avoid]">
           <p className={row}><span>Items</span><span>${i.subtotal}</span></p>
           <p className={row}><span>Delivery</span><span>${i.shipping}</span></p>
+          {i.tax !== "0.00" ? <p className={row}><span>Tax</span><span>${i.tax}</span></p> : null}
           {i.removed !== "0.00" ? <p className={row}><span>Cancelled or returned</span><span>−${i.removed}</span></p> : null}
           <p className={`${row} t-title border-t border-hairline pt-2`}><span>Total (USD)</span><span data-testid="invoice-total">${i.total}</span></p>
           <p className={row}><span>Paid</span><span>${i.paid}</span></p>

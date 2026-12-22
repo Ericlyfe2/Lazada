@@ -187,7 +187,7 @@ describe("MTN collection lifecycle", () => {
   it("starts a request-to-pay for the server-side order amount, not a client amount", async () => {
     orderA = await placeOrder(buyer, "mtn");
     const res = await initiate(buyer, orderA, { provider: "MTN_MOMO", phone: "024 000 0000", idempotencyKey: key("a") }).expect(201);
-    expect(res.body).toMatchObject({ orderId: orderA, provider: "MTN_MOMO", status: "PENDING", amount: "45.99", flash: null });
+    expect(res.body).toMatchObject({ orderId: orderA, provider: "MTN_MOMO", status: "PENDING", amount: "51.99", flash: null });
     expect(res.body.providerLabel).toBe("MTN Mobile Money");
     expect(res.body.phoneMasked).toBe("024 ••• 00");
     expect(JSON.stringify(res.body)).not.toContain("233240000000");
@@ -200,7 +200,7 @@ describe("MTN collection lifecycle", () => {
     expect(sent?.headers["ocp-apim-subscription-key"]).toBe("subscription-key");
     expect(sent?.headers.authorization).toBe(`Bearer fake-access-token`);
     const payload = JSON.parse(sent?.body ?? "{}") as Record<string, unknown>;
-    expect(payload).toMatchObject({ amount: "45.99", currency: "GHS", externalId: expect.any(String) });
+    expect(payload).toMatchObject({ amount: "51.99", currency: "GHS", externalId: expect.any(String) });
     expect((payload["payer"] as Record<string, unknown>)["partyId"]).toBe("233240000000");
     // The order's payment record now names the provider but is still unverified and unpaid.
     const payment = await prisma.payment.findUniqueOrThrow({ where: { orderId: orderA } });
@@ -258,16 +258,17 @@ describe("MTN collection lifecycle", () => {
 
     const entries = await prisma.financialLedgerEntry.findMany({ where: { attemptId: attemptA }, orderBy: { type: "asc" } });
     const byType = new Map(entries.map((e) => [e.type, e.amountMinor]));
-    expect(byType.get("COLLECTION")).toBe(4599n);
+    expect(byType.get("COLLECTION")).toBe(5199n);
     expect(byType.get("DELIVERY_FEE")).toBe(599n);
+    expect(byType.get("TAX")).toBe(600n);
     // Commission is snapshotted on the shipment; the rest is owed to the seller.
     const shipment = await prisma.shipment.findFirstOrThrow({ where: { orderId: orderA } });
     expect(byType.get("COMMISSION")).toBe(shipment.commissionMinor);
-    expect(byType.get("SELLER_PAYABLE")).toBe(4599n - 599n - shipment.commissionMinor);
+    expect(byType.get("SELLER_PAYABLE")).toBe(5199n - 599n - 600n - shipment.commissionMinor);
     for (const e of entries) expect(e.currency).toBe("USD");
 
     const event = await prisma.paymentEvent.findFirstOrThrow({ where: { orderId: orderA, status: "PAID" } });
-    expect(event).toMatchObject({ source: "PROVIDER", amountMinor: 4599n });
+    expect(event).toMatchObject({ source: "PROVIDER", amountMinor: 5199n });
   });
 
   it("keeps the ledger single-entry when the same success is polled again", async () => {
@@ -352,7 +353,7 @@ describe("late results and manual states", () => {
         orderId: orderC,
         userId: (await prisma.user.findUniqueOrThrow({ where: { email: emails.buyer } })).id,
         provider: "MTN_MOMO",
-        amountMinor: 4599n,
+        amountMinor: 5199n,
         phone: "233240000000",
         internalReference: `PAY-TEST-${stamp}`,
         idempotencyKey: key("created"),
@@ -447,14 +448,14 @@ describe("admin payment visibility", () => {
     const feed = await admin("get", `/admin/payments/attempts?provider=MTN_MOMO&q=${encodeURIComponent(orderA)}`).expect(200);
     expect(feed.body.total).toBe(1);
     const row = feed.body.items[0];
-    expect(row).toMatchObject({ id: attemptA, orderId: orderA, customer: emails.buyer, provider: "MTN_MOMO", status: "SUCCEEDED", amount: "45.99" });
+    expect(row).toMatchObject({ id: attemptA, orderId: orderA, customer: emails.buyer, provider: "MTN_MOMO", status: "SUCCEEDED", amount: "51.99" });
     expect(row.phoneMasked).toBe("024 ••• 00");
     expect(JSON.stringify(feed.body)).not.toContain("233240000000");
 
     const detail = await admin("get", `/admin/payments/attempts/${attemptA}`).expect(200);
     expect(detail.body.attempt.id).toBe(attemptA);
     expect(detail.body.events.length).toBeGreaterThanOrEqual(2);
-    expect(detail.body.order).toMatchObject({ id: orderA, total: "45.99", paymentStatus: "PAID", paymentMethod: "MTN_MOMO" });
+    expect(detail.body.order).toMatchObject({ id: orderA, total: "51.99", paymentStatus: "PAID", paymentMethod: "MTN_MOMO" });
 
     const filtered = await admin("get", `/admin/payments?method=MTN_MOMO&verification=verified&q=${encodeURIComponent(emails.buyer)}`).expect(200);
     expect(filtered.body.total).toBeGreaterThanOrEqual(2);

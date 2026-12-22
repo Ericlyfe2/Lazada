@@ -163,6 +163,8 @@ export interface OrderPayload {
   items: { title: string; qty: number; unitPrice: Money; lineTotal: Money }[];
   subtotal: Money;
   shipping: Money;
+  /** The flat tax on the order. Zero on orders placed before it existed. */
+  tax: Money;
   total: Money;
   /** What is actually charged: always US dollars. */
   charged: Money;
@@ -220,6 +222,8 @@ export interface ShippingOption {
   method: ShippingMethod;
   label: string;
   shipping: Money;
+  /** The flat tax, already in `total` and `charged`. */
+  tax: Money;
   total: Money;
   /** What is actually charged, in US dollars, for this option. */
   charged: Money;
@@ -357,6 +361,7 @@ export interface AdminInvoiceDetail extends AdminInvoice {
   lines: { title: string; shop: string; qty: number; unitPrice: string; lineTotal: string }[];
   subtotal: string;
   shipping: string;
+  tax: string;
   /** What came off the order because a shop cancelled or the customer returned part of it before paying. "0.00" when nothing did. */
   removed: string;
   paid: string;
@@ -489,7 +494,7 @@ export interface Earnings {
 export interface Finance {
   commissionPercent: number;
   totals: {
-    collected: string; collectedVerified: string; commissionEarned: string; deliveryFees: string;
+    collected: string; collectedVerified: string; commissionEarned: string; deliveryFees: string; tax: string;
     sellerShare: string; paidOut: string; outstanding: string; toRefund: string; refunded: string;
   };
   shops: { sellerId: string; seller: string; ownPercent: number | null; outstanding: string; waiting: string; paidOut: string }[];
@@ -564,6 +569,8 @@ export interface ReceiptPayload {
   lines: { shop: string; title: string; qty: number; unitPrice: Money; lineTotal: Money }[];
   subtotal: Money;
   shipping: Money;
+  /** The flat tax on the order. Zero on orders placed before it existed. */
+  tax: Money;
   total: Money;
   charged: Money;
   settlementNote: string;

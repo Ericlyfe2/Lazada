@@ -92,7 +92,7 @@ afterAll(async () => {
 
 let clicks = 0;
 const key = (): string => `paystack-click-${stamp}-${(clicks += 1)}`;
-const CHARGE = convertMinor(4599n, parseScaledRate(RATE)); // $45.99 at the test rate, in pesewas
+const CHARGE = convertMinor(5199n, parseScaledRate(RATE)); // $51.99 at the test rate, in pesewas
 const addToCart = () => buyer("post", "/cart/items").send({ productId, qty: 1 }).expect(201);
 const order = (paymentMethod = "paystack") => buyer("post", "/orders").send({ address, shippingMethod: "standard", paymentMethod });
 async function placeOrder(paymentMethod = "paystack"): Promise<string> {
@@ -204,24 +204,24 @@ describe("paying", () => {
   it("charges the converted amount, settles the order in dollars, and books it once", async () => {
     const s = await start();
     expect(paystack.state.created.at(-1)).toMatchObject({ email: emails.buyer, amount: CHARGE.toString(), currency: "GHS", metadata: expect.stringContaining(s.id), reference: s.t.reference, callback_url: expect.stringMatching(new RegExp(`/pay/return\\?attempt=${s.id}$`)) });
-    expect(await refresh(s.id)).toMatchObject({ status: "PENDING", amount: "45.99", charge: { currency: "GHS", amount: (Number(CHARGE) / 100).toFixed(2), rate: RATE }, redirectUrl: expect.stringContaining("/page/") });
+    expect(await refresh(s.id)).toMatchObject({ status: "PENDING", amount: "51.99", charge: { currency: "GHS", amount: (Number(CHARGE) / 100).toFixed(2), rate: RATE }, redirectUrl: expect.stringContaining("/page/") });
 
     paystack.pay(s.t);
     expect(await paystack.webhook(s.t)).toBe(200);
-    expect(await payment(s.orderId)).toMatchObject({ status: "PAID", verified: true, provider: "PAYSTACK", method: "PAYSTACK", amountMinor: 4599n });
+    expect(await payment(s.orderId)).toMatchObject({ status: "PAID", verified: true, provider: "PAYSTACK", method: "PAYSTACK", amountMinor: 5199n });
     const entries = await ledger(s.orderId);
-    expect(entries.map((e) => e.type).sort()).toEqual(["COLLECTION", "COMMISSION", "DELIVERY_FEE", "SELLER_PAYABLE"]);
-    expect(entries.find((e) => e.type === "COLLECTION")).toMatchObject({ amountMinor: 4599n, currency: "USD" });
+    expect(entries.map((e) => e.type).sort()).toEqual(["COLLECTION", "COMMISSION", "DELIVERY_FEE", "SELLER_PAYABLE", "TAX"]);
+    expect(entries.find((e) => e.type === "COLLECTION")).toMatchObject({ amountMinor: 5199n, currency: "USD" });
 
     expect(await paystack.webhook(s.t)).toBe(200);
     await refresh(s.id);
-    expect(await ledger(s.orderId)).toHaveLength(4);
+    expect(await ledger(s.orderId)).toHaveLength(5);
     // no screen may say this was charged in dollars
-    const note = `Total $45.99, charged in GHS ${(Number(CHARGE) / 100).toFixed(2)} by Paystack.`;
+    const note = `Total $51.99, charged in GHS ${(Number(CHARGE) / 100).toFixed(2)} by Paystack.`;
     expect((await buyer("get", `/orders/${s.orderId}`).expect(200)).body.settlementNote).toBe(note);
     expect((await buyer("get", `/orders/${s.orderId}/receipt`).expect(200)).body.settlementNote).toBe(note);
     const invoice = (await admin("get", `/admin/invoices/${s.orderId}`).expect(200)).body;
-    expect(invoice).toMatchObject({ methodLabel: "Paystack", total: "45.99", transactionId: String(s.t.id), charge: { currency: "GHS", amount: (Number(CHARGE) / 100).toFixed(2), rate: RATE } });
+    expect(invoice).toMatchObject({ methodLabel: "Paystack", total: "51.99", transactionId: String(s.t.id), charge: { currency: "GHS", amount: (Number(CHARGE) / 100).toFixed(2), rate: RATE } });
   });
 
   it("keeps the amount it started with when the rate moves before the customer pays", async () => {
@@ -243,9 +243,9 @@ describe("paying", () => {
     const withFee = await start();
     Object.assign(withFee.t, { status: "success", amount: withFee.t.requested + 1100, fees: 1100 });
     expect((await refresh(withFee.id)).status).toBe("SUCCEEDED");
-    expect((await payment(withFee.orderId)).amountMinor).toBe(4599n);
+    expect((await payment(withFee.orderId)).amountMinor).toBe(5199n);
 
-    for (const wrong of [{ amount: 100 }, { amount: Number(CHARGE) + 5 }, { amount: Number(CHARGE) - 1 }, { amount: 4599, currency: "USD" }, { amount: Number(CHARGE) + 50, fees: 10 }]) {
+    for (const wrong of [{ amount: 100 }, { amount: Number(CHARGE) + 5 }, { amount: Number(CHARGE) - 1 }, { amount: 5199, currency: "USD" }, { amount: Number(CHARGE) + 50, fees: 10 }]) {
       const s = await start();
       Object.assign(s.t, { status: "success" }, wrong);
       expect((await refresh(s.id)).status).toBe("UNDER_REVIEW");
@@ -269,7 +269,7 @@ describe("paying", () => {
     process.env["PAYSTACK_CURRENCY"] = "USD";
     expect((await methods()).find((m) => m.id === "paystack")?.chargedIn).toBeUndefined();
     const s = await start();
-    expect(paystack.state.created.at(-1)).toMatchObject({ amount: "4599", currency: "USD" });
+    expect(paystack.state.created.at(-1)).toMatchObject({ amount: "5199", currency: "USD" });
     paystack.pay(s.t);
     expect(await refresh(s.id)).toMatchObject({ status: "SUCCEEDED", charge: null });
 
@@ -406,7 +406,7 @@ describe("looking back for payments nobody told us about", () => {
     expect((await attempt(unpaid.id)).status).toBe("PENDING");
 
     expect((await recoverMissedPayments()).recovered).toBe(0); // nothing left to find
-    expect(await ledger(open.orderId)).toHaveLength(4);
+    expect(await ledger(open.orderId)).toHaveLength(5);
   });
 
   it("reads every page, and leaves other sales on the same account alone", async () => {

@@ -15,7 +15,7 @@ const BANNERS = [
   { to: "/c/beauty", kicker: "GLOW UP", title: "Beauty picks", sub: "Serums, skincare & scents", bg: "linear-gradient(135deg,#ff6fa5,#ffb36b)", img: `${PHOTO}/eau-de-parfum-50ml-a69589bb.jpg` },
 ] as const;
 
-const PERKS = ["Pay on delivery", "All prices in US dollars"];
+const PERKS = ["Secure payment", "All prices in US dollars"];
 
 /** Colourful promo carousel plus a trust bar, as on the reference app. */
 export function PromoBanners() {

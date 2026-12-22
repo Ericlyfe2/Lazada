@@ -47,7 +47,7 @@ async function settle(tx: Tx, orderId: string): Promise<void> {
   const due = kept.reduce((a, i) => a + i.unitPriceMinor * BigInt(i.qty), 0n);
   await tx.payment.update({
     where: { orderId },
-    data: kept.length === 0 ? { status: "VOID", amountMinor: 0n } : { amountMinor: due + order.shippingMinor },
+    data: kept.length === 0 ? { status: "VOID", amountMinor: 0n } : { amountMinor: due + order.shippingMinor + order.taxMinor },
   });
 }
 
