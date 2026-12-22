@@ -161,7 +161,7 @@ pnpm lint; pnpm -r exec tsc --noEmit; pnpm test; pnpm --filter @lazaada/web test
 
 - Healthy; latest `main` (`ec13912`, the communications release) passed CI and is deployed. Payments are live (`PAYMENTS_LIVE=true`) but **only pay on delivery
   is offered**: USDT is still off (the live check does not list it; see the 2026-12-16 entry), and no Stripe, PayPal
-  or Paystack keys are set. ZazaPay is in the code but has no keys, so it is off.
+  or Paystack keys are set. ZazaPay (orders and wallet deposits) is live in the code but has no keys, so it is off.
 - Catalogue: ~940 made-up demo products, 12 oraimo and 28 `ADD-*` items from screenshots, and the 36 `JWL-*`/`ELC-*`
   items, all on sale at reference or suggested prices. **No product has a confirmed supplier cost.**
 - `CRON_SECRET` is now set in Vercel and, with `SITE_URL`, in GitHub, so the daily jobs can run. The 5-minute retry
@@ -1583,3 +1583,16 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
   payout address, no webhook setting, no real payment. Vercel variables are not set.
 - **Not verified:** the cedi price in a real ZazaPay answer. The PDF guide documents it, the public docs show an older shape.
 - Checks on scratch `lazaada_fresh`: API 792 (27 new), Playwright 91 (1 new), shared 62, web unit 13, types, source lint and build, all clean.
+
+### 2026-12-22 — ZazaPay: matched to its dashboard docs (pushed to `main` at the owner's request)
+- `32b443e` (wallet deposits) was pushed on 2026-12-21, CI passed and it is live. Checked today: still no ZazaPay keys on live.
+- Asked: "wire this all up", with the text of the dashboard docs. The code samples were missing from the paste; they are in the
+  public script of developer.onzazapay.com/dashboard. Most was already built. New here:
+- **Payments ZazaPay itself ends (`failed`, `expired`).** The PDF guide says neither exists. They now close the attempt or deposit
+  and hide the address; with any money in it, it goes to review. Any `tenant.payment.*` event is looked up, and the daily look back
+  includes ended payments that received money.
+- 429 from ZazaPay tells the customer to wait a minute.
+- **Admin > Payments, "ZazaPay account":** balances and the newest 25 payouts, with failed and held ones marked
+  (`GET /admin/payments/zazapay`, `payments:view`, reads only). Balances need `wallets:read` on the key.
+- Left out: Bitcoin Lightning (ZazaPay does not allow it with automatic payouts) and price quotes (no sample in the docs).
+- No migration. Checks on scratch `lazaada_fresh`: API 802 (10 new), Playwright 91, shared 62, web unit 13, types, source lint and build, all clean.

@@ -23,7 +23,7 @@ import { rateLimit } from "../../middleware/rateLimit.js";
 import { dec } from "../catalog/products.js";
 import { PROVIDER_LABELS } from "@lazaada/shared";
 import { maskPhone } from "@lazaada/shared";
-import { providerStatusReport, flashcoinReport } from "../payments/registry.js";
+import { providerStatusReport, flashcoinReport, zazapayAccount } from "../payments/registry.js";
 import { paystackRate } from "../payments/paystackCharge.js";
 import { checkNodeHealth, latestNodeHealth } from "../flashcoin/service.js";
 import { flashNodeConfig } from "../flashcoin/config.js";
@@ -200,6 +200,11 @@ paymentsRouter.get("/payments/attempts", requirePermission("payments:view"), asy
 });
 
 /** Health of every payment provider: configured, available and exactly why not. */
+/** GET /admin/payments/zazapay — the balances and payouts of the ZazaPay account. Reads only; nothing here can move money. */
+paymentsRouter.get("/payments/zazapay", requirePermission("payments:view"), rateLimit(30, 60_000), async (_req, res) => {
+  res.json(await zazapayAccount());
+});
+
 paymentsRouter.get("/payments/providers", requirePermission("payments:view"), async (_req, res) => {
   const body: ProviderStatusReport = providerStatusReport();
   // Paystack can be configured and still not be offered, because it has no exchange rate to charge at.

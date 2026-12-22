@@ -281,7 +281,8 @@ export async function handleZazapayWebhook(rawBody: string, header: (name: strin
     const seen = await prisma.paymentWebhookEvent.findUnique({ where: { provider_eventId: { provider: "ZAZAPAY", eventId } } });
     if (seen?.processedAt && seen.outcome !== "STATUS_FAILED") return { ok: true, duplicate: true };
   }
-  if (!payout && !["tenant.payment.underpaid", "tenant.payment.confirmed", "tenant.payment.overpaid"].includes(type)) {
+  // Any payment event is worth a look, because the payment is read back either way.
+  if (!payout && !type.startsWith("tenant.payment.")) {
     await finish(eventId, "ZAZAPAY", "IGNORED");
     return { ok: true, reason: "event type not used" };
   }

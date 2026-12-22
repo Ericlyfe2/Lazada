@@ -278,11 +278,78 @@ describe("the wrong amount, or the wrong moment", () => {
     expect((await attempt(a.id)).status).toBe("EXPIRED");
   });
 
+  it.each(["failed", "expired"] as const)("closes a payment ZazaPay ended as %s, shows no address, and lets them start again", async (status) => {
+    const { orderId, a } = await started();
+    zaza.find(a.internalReference)!.status = status;
+    expect(await told(a.internalReference, `tenant.payment.${status}`)).toBe(200);
+    const seen = await refresh(a.id);
+    expect(seen.status).toBe("FAILED");
+    expect(seen.zazapay.address).toBeNull();
+    expect((await payment(orderId)).status).toBe("PENDING");
+    await pay(orderId, "USDT_BSC").expect(201);
+  });
+
+  it("sends a payment ZazaPay ended with part of the money in it to a person, also when no callback came", async () => {
+    const { orderId, a } = await started();
+    Object.assign(zaza.receive(a.internalReference, 30), { status: "expired" });
+    await prisma.paymentAttempt.update({ where: { id: a.id }, data: { status: "CANCELLED" } });
+    await recoverMissedPayments("ZAZAPAY");
+    expect((await attempt(a.id)).status).toBe("UNDER_REVIEW");
+    const open = await started();
+    Object.assign(zaza.receive(open.a.internalReference, 30), { status: "failed" });
+    expect((await refresh(open.a.id)).status).toBe("UNDER_REVIEW");
+    expect((await payment(orderId)).status).toBe("PENDING");
+  });
+
+  it("a paid order stays paid if ZazaPay later says expired", async () => {
+    const { orderId, a, price } = await started();
+    zaza.receive(a.internalReference, price);
+    await told(a.internalReference, "tenant.payment.confirmed");
+    zaza.find(a.internalReference)!.status = "expired";
+    await told(a.internalReference, "tenant.payment.expired");
+    expect((await payment(orderId)).status).toBe("PAID");
+  });
+
+  it("says to wait when ZazaPay asks us to slow down, and changes nothing", async () => {
+    const { a } = await started();
+    zaza.state.busy = 1;
+    expect((await buyer("post", `/payments/attempts/${a.id}/refresh`)).body.error.message).toContain("busy");
+    expect((await attempt(a.id)).status).toBe("PENDING");
+  });
+
   it("finds a payment no callback told us about", async () => {
     const { orderId, a, price } = await started();
     zaza.receive(a.internalReference, price);
     const found = await recoverMissedPayments("ZAZAPAY");
     expect(found.recovered).toBeGreaterThanOrEqual(1);
     expect((await payment(orderId)).status).toBe("PAID");
+  });
+});
+
+describe("the ZazaPay account, for staff", () => {
+  const account = async () => (await admin("get", "/admin/payments/zazapay").expect(200)).body;
+  const payout = { reference: "tpo_1", payment_reference: "PAY-1", status: "held", gross: "100.000000", fee: "1.000000", transfer_fee: "4.000000", net: "95.000000", tx_hash: null, address: "TOwnerSecretAddress", created_at: "2026-12-21T10:09:15Z" };
+
+  it("shows balances and payouts, without the payout address or the key", async () => {
+    zaza.state.payouts = [payout, { ...payout, reference: "tpo_2", status: "completed", tx_hash: "ab".repeat(32) }];
+    const seen = await account();
+    expect(seen).toMatchObject({ configured: true, problems: [], balances: [{ asset: "USDT", available: "12.50", reserved: "0.00" }] });
+    expect(seen.payouts).toMatchObject([{ reference: "tpo_1", status: "held", net: "95.00", fees: "5.00", txHash: null }, { reference: "tpo_2", txHash: "ab".repeat(32) }]);
+    expect(JSON.stringify(seen)).not.toMatch(/TOwnerSecretAddress|sk_live/);
+  });
+
+  it("still shows payouts when the key may not read balances, and says what is missing", async () => {
+    zaza.state.noWalletScope = true;
+    try {
+      const seen = await account();
+      expect(seen.balances).toBeNull();
+      expect(seen.payouts).toHaveLength(2);
+      expect(seen.problems[0]).toContain("wallets:read");
+    } finally { zaza.state.noWalletScope = false; }
+  });
+
+  it("is only for staff who may see payments, and is empty without keys", async () => {
+    await buyer("get", "/admin/payments/zazapay").expect(403);
+    await without("ZAZAPAY_API_KEY", async () => { expect(await account()).toEqual({ configured: false, balances: null, payouts: null, problems: [] }); });
   });
 });

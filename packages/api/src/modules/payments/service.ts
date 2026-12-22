@@ -804,6 +804,11 @@ export async function applyProviderResult(attemptId: string, result: ProviderRes
     }
 
     if (result.status === "FAILED") {
+      // The provider ended it, but some of the money is in it: that is never simply a failure.
+      if (result.holdsMoney) {
+        if (a.status !== "SUCCEEDED" && a.status !== "UNDER_REVIEW" && a.status !== "REORGED") await moveAttempt(tx, a, "UNDER_REVIEW", source, { endedWithMoney: true, ...(result.detail ?? {}) });
+        return;
+      }
       if (TERMINAL.includes(a.status)) return; // a late failure never overrides a success
       await moveAttempt(tx, a, "FAILED", source, result.detail, result.failure ?? { code: "PROVIDER_FAILED", message: "The provider reported the payment failed" });
       return;

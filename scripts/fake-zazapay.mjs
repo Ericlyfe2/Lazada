@@ -12,7 +12,7 @@ const CHAINS = ["TRON", "ETHEREUM", "BSC", "POLYGON", "SOLANA", "ARBITRUM", "OPT
 
 export function startFakeZazapay(port = 0, { apiKey = "sk_live_test_zazapay", webhookSecret = "zaza-test-secret", shopUrl = "http://localhost:4000" } = {}) {
   // failCreate: HTTP statuses to answer the next create calls with. A 502 still creates the payment, like a lost answer.
-  const state = { payments: new Map(), byKey: new Map(), created: [], keys: [], failCreate: [], lookups: 0, failLookup: 0, ghsRate: GHS_RATE };
+  const state = { payments: new Map(), byKey: new Map(), created: [], keys: [], failCreate: [], lookups: 0, failLookup: 0, busy: 0, ghsRate: GHS_RATE, balances: [{ asset: "USDT", available: "12.500000", reserved: "0.000000" }], payouts: [], noWalletScope: false };
 
   const find = (ref) => state.payments.get(ref) ?? [...state.payments.values()].find((p) => p.reference === ref);
   const lookupView = (p) => ({
@@ -55,6 +55,10 @@ export function startFakeZazapay(port = 0, { apiKey = "sk_live_test_zazapay", we
     const no = (status, message) => send(status, { success: false, message });
     if (url.pathname === "/health") return ok(200, "ok", {});
     if (req.headers.authorization !== `Bearer ${apiKey}`) return no(401, "valid live api key required");
+
+    if (state.busy > 0) { state.busy -= 1; return no(429, "too many requests - try again later"); }
+    if (req.method === "GET" && url.pathname === "/tenant/wallets/balances") return state.noWalletScope ? no(403, "api key is missing the required scope wallets:read") : ok(200, "balances retrieved", state.balances);
+    if (req.method === "GET" && url.pathname === "/tenant/payouts") return ok(200, "payouts retrieved", state.payouts);
 
     if (req.method === "POST" && url.pathname === "/tenant/payments/stablecoin") {
       let text = "";

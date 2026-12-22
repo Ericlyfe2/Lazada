@@ -1,6 +1,6 @@
-import { PAYMENT_PROVIDERS, PROVIDER_LABELS, type PaymentProvider, type ProviderHealth, type ProviderStatusReport } from "@lazaada/shared";
+import { PAYMENT_PROVIDERS, PROVIDER_LABELS, type PaymentProvider, type ProviderHealth, type ProviderStatusReport, type ZazapayAccount } from "@lazaada/shared";
 import { paymentConfig, type PaymentConfig } from "./config.js";
-import { httpFetch } from "./providers/types.js";
+import { ProviderError, httpFetch } from "./providers/types.js";
 import type { ProviderClient } from "./providers/types.js";
 import { createMtnClient } from "./providers/mtn.js";
 import { createTelecelClient } from "./providers/telecel.js";
@@ -147,6 +147,25 @@ export function providerStatusReport(now = new Date()): ProviderStatusReport {
 export function flashcoinReport(now = new Date()) {
   const cfg = paymentConfig();
   return flashcoinGate(cfg.flash.config ?? emptyFlash(cfg), cfg.live, now, cachedNodeHealth()).report;
+}
+
+/** What ZazaPay holds for the shop and has paid out. Each part is read on its own, so a key without one permission still shows the other. */
+export async function zazapayAccount(): Promise<ZazapayAccount> {
+  const cfg = paymentConfig();
+  const client = cfg.live && cfg.zazapay.config ? createZazapayClient(cfg.zazapay.config, httpFetch) : null;
+  if (!client) return { configured: false, balances: null, payouts: null, problems: [] };
+  const problems: string[] = [];
+  const read = async <T>(what: string, scope: string, run: () => Promise<T>): Promise<T | null> => {
+    try {
+      return await run();
+    } catch (e) {
+      const status = e instanceof ProviderError ? e.status : null;
+      problems.push(status === 401 || status === 403 ? `ZazaPay did not let this key read the ${what}. Check that the key is active and has the ${scope} permission.` : `The ${what} could not be read right now.`);
+      return null;
+    }
+  };
+  const [balances, payouts] = await Promise.all([read("balances", "wallets:read", () => client.balances()), read("payouts", "payments:read", () => client.payouts())]);
+  return { configured: true, balances, payouts, problems };
 }
 
 /** Whether the configured provider can safely be offered right now. */

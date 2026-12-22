@@ -11,7 +11,7 @@ export interface FakeZazaPayment {
   pay: number;
   currency: string;
   received: number;
-  status: "pending" | "underpaid" | "confirmed";
+  status: "pending" | "underpaid" | "confirmed" | "failed" | "expired";
   address: string;
   metadata: Record<string, unknown>;
   createdAt: string;
@@ -37,6 +37,11 @@ export interface FakeZazapay {
     lookups: number;
     failLookup: number;
     ghsRate: number;
+    /** How many of the next calls are told to slow down (429). */
+    busy: number;
+    balances: Record<string, unknown>[];
+    payouts: Record<string, unknown>[];
+    noWalletScope: boolean;
   };
 }
 export declare function startFakeZazapay(port?: number, options?: { apiKey?: string; webhookSecret?: string; shopUrl?: string }): Promise<FakeZazapay>;

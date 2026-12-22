@@ -180,6 +180,34 @@ export interface UsdtPaymentView {
 }
 
 /** A ZazaPay payment: one address, for one coin on one network, that belongs to this attempt alone. */
+export interface ZazapayBalance {
+  asset: string;
+  available: string;
+  /** Set aside for payouts on their way. */
+  reserved: string;
+}
+
+/** Money ZazaPay sent, or is sending, to the shop's own wallet. */
+export interface ZazapayPayout {
+  reference: string;
+  paymentReference: string | null;
+  /** pending, submitted, completed, failed, held or review. */
+  status: string;
+  gross: string;
+  fees: string;
+  net: string;
+  txHash: string | null;
+  createdAt: string | null;
+}
+
+export interface ZazapayAccount {
+  configured: boolean;
+  /** Null when they could not be read; `problems` says why. */
+  balances: ZazapayBalance[] | null;
+  payouts: ZazapayPayout[] | null;
+  problems: string[];
+}
+
 export interface ZazapayPaymentView {
   coin: ZazapayCoin;
   asset: string;

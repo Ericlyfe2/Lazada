@@ -113,6 +113,7 @@ const ROUTES: { verb: Verb; path: string; needs: AdminPermission; also?: number 
   { verb: "get", path: `/payments/${unknown}`, needs: "payments:view" },
   { verb: "get", path: "/payments/attempts", needs: "payments:view" },
   { verb: "get", path: "/payments/providers", needs: "payments:view" },
+  { verb: "get", path: "/payments/zazapay", needs: "payments:view" },
   { verb: "get", path: "/payments/flashcoin", needs: "payments:view" },
   { verb: "post", path: "/payments/flashcoin/health-check", needs: "payments:manage" },
   { verb: "get", path: "/payments/summary", needs: "payments:view" },

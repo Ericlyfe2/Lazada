@@ -280,6 +280,19 @@ describe("time and missed messages", () => {
     expect(await balance()).toBe(0);
   });
 
+  it.each([["expired", "EXPIRED"], ["failed", "FAILED"]] as const)("closes a deposit ZazaPay ended as %s, and money in it goes to review", async (status, ours) => {
+    const empty = await started();
+    zaza.find(empty.reference)!.status = status;
+    await told(empty.reference, `tenant.payment.${status}`);
+    expect(await refresh(empty.id)).toMatchObject({ status: ours, payment: null });
+    const part = await started();
+    paid(part.reference, 0.5);
+    zaza.find(part.reference)!.status = status;
+    await told(part.reference, `tenant.payment.${status}`);
+    expect((await row(part.id)).status).toBe("REVIEW");
+    expect(await balance()).toBe(0);
+  });
+
   it("the daily run credits one that was paid in time but never reported", async () => {
     const d = await started();
     paid(d.reference);

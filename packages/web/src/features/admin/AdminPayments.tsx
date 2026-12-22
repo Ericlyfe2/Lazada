@@ -16,6 +16,7 @@ import {
   type ProviderStatusReport,
   type ReconciliationKind,
   type ReconciliationReport,
+  type ZazapayAccount,
 } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { downloadFile } from "../../lib/download";
@@ -210,6 +211,38 @@ function ProviderStrip() {
         </div>
       ))}
     </div>
+  );
+}
+
+const PAYOUT_WORDS: Record<string, string> = {
+  pending: "Waiting to be sent", submitted: "On its way", completed: "In your wallet", failed: "Failed, back in the ZazaPay balance", held: "Held by ZazaPay for a check", review: "Held by ZazaPay for a check",
+};
+
+/** What ZazaPay holds for the shop and what it has sent on. Shown only once ZazaPay is set up; it reads and never moves money. */
+function ZazapayMoney() {
+  const q = useQuery({ queryKey: ["admin", "zazapay-account"], queryFn: () => api<ZazapayAccount>("/admin/payments/zazapay"), staleTime: 60_000 });
+  if (q.isError) return <ErrorCard message="Could not load the ZazaPay account." onRetry={() => void q.refetch()} />;
+  if (!q.data?.configured) return null;
+  const { balances, payouts, problems } = q.data;
+  return (
+    <section aria-label="ZazaPay account" className="space-y-2 rounded-card border border-hairline bg-surface p-3">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="t-body font-semibold">ZazaPay account</h3>
+        <button type="button" onClick={() => void q.refetch()} disabled={q.isFetching} className="t-meta rounded-pill border border-hairline px-3 py-1 disabled:opacity-60">{q.isFetching ? "Checking…" : "Refresh"}</button>
+      </div>
+      {problems.map((p) => <p key={p} role="alert" className="t-meta text-mall">{p}</p>)}
+      {balances ? <p className="t-body">Balance: {balances.length === 0 ? "nothing held" : balances.map((b) => `${b.available} ${b.asset}${Number(b.reserved) > 0 ? ` (and ${b.reserved} set aside)` : ""}`).join(", ")}</p> : null}
+      {payouts ? payouts.length === 0 ? <p className="t-meta text-ink-600">No payouts yet.</p> : (
+        <ul aria-label="ZazaPay payouts" className="divide-y divide-hairline">
+          {payouts.map((p, i) => (
+            <li key={p.reference || i} className="flex flex-wrap justify-between gap-2 py-2 t-body">
+              <span className="min-w-0 break-all">{p.net} USDT <span className="t-meta text-ink-600">after {p.fees} in fees{p.paymentReference ? ` · ${p.paymentReference}` : ""}{p.createdAt ? ` · ${new Date(p.createdAt).toLocaleString()}` : ""}</span></span>
+              <span className={["failed", "held", "review"].includes(p.status) ? "font-semibold text-mall" : ""}>{PAYOUT_WORDS[p.status] ?? p.status}{p.txHash ? <> · <a className="underline" href={`https://tronscan.org/#/transaction/${p.txHash}`} target="_blank" rel="noreferrer">Transaction</a></> : null}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
   );
 }
 
@@ -616,6 +649,7 @@ export function AdminPayments() {
   return (
     <div className="space-y-3">
       <ProviderStrip />
+      <ZazapayMoney />
       <FlashcoinPanel canManage={canManage} />
       <DateRange range={range} onChange={setRange} />
       <Overview range={range} />

@@ -148,6 +148,8 @@ function verdict(d: WalletDeposit, p: ZazapayLookup, canDeposit: boolean): { sta
     if (!canDeposit) return review("Deposits are turned off for this account.");
     return { status: "SUCCESSFUL", note: null };
   }
+  if (p.ended && p.receivedUnits > 0n) return review("ZazaPay closed this payment after part of the money arrived.");
+  if (p.ended && isOpen(d.status)) return { status: p.ended === "expired" ? "EXPIRED" : "FAILED", note: "ZazaPay closed this payment, so its address no longer works." };
   if (p.receivedUnits > 0n) return isOpen(d.status) ? { status: "PROCESSING", note: null } : review("Part of the money arrived after this deposit was closed.");
   if (d.status === "PENDING" && d.expiresAt < new Date()) return { status: "EXPIRED", note: "Nothing arrived in time." };
   return { status: d.status, note: d.note };

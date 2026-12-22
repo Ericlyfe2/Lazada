@@ -154,6 +154,20 @@ test("a member adds money with crypto, and staff credit a late one", async ({ pa
   await expect(panel.getByTestId("card-balance")).toContainText("1,700.00");
   await expect(panel.getByRole("button", { name: /^Credit / })).toHaveCount(0);
   await staff.screenshot({ path: "test-results/wallet-deposit-admin.png" });
+
+  zaza.state.payouts = [
+    { reference: "tpo_1", payment_reference: "PAY-example", status: "held", gross: "100.000000", fee: "1.000000", transfer_fee: "4.000000", net: "95.000000", tx_hash: null, created_at: "2026-12-21T10:09:15Z" },
+    { reference: "tpo_2", status: "completed", gross: "60.000000", fee: "0.600000", transfer_fee: "4.000000", net: "55.400000", tx_hash: "ab".repeat(32), created_at: "2026-12-21T09:09:15Z" },
+  ];
+  await staff.goto("/admin/payments");
+  const account = staff.getByRole("region", { name: "ZazaPay account" });
+  await expect(account).toContainText("12.50 USDT");
+  await expect(account).toContainText("Held by ZazaPay");
+  await expect(account.getByRole("link", { name: "Transaction" })).toHaveAttribute("href", /tronscan\.org/);
+  await staff.waitForLoadState("networkidle");
+  await account.getByRole("link", { name: "Transaction" }).scrollIntoViewIfNeeded();
+  await staff.waitForTimeout(1000);
+  await staff.screenshot({ path: "test-results/zazapay-account.png" });
   await page.reload();
   await expect(page.getByTestId("wallet-balance")).toHaveText(/1,700\.00/);
   expect(problems).toEqual([]);
