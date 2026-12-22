@@ -1622,3 +1622,13 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - Checks on scratch `lazaada_fresh`: API 808, Playwright 92, shared 62, web unit 13, types, lint and build pass.
 - Direct USDT (TRC-20) switched on live by the owner the same day (`TRON_RISK_REVIEW=completed`); they confirmed the receiving address
   matches their wallet. No real USDT payment has been made yet.
+
+### 2026-12-22: the cart keeps its items until payment; "Tax" is now "Service fee" (pushed to `main` at the owner's request)
+- **The bug:** `POST /orders` emptied the cart when the order was created, before any payment. A shopper who stopped at the payment page and went back found an empty cart.
+- **Now:** an order paid online points at its cart (`orders.cart_id`, migration `20270406000000_order_cart`, additive) and the items leave only when the payment is confirmed by the provider or recorded by staff. Only the bought quantity goes. Pay on delivery still empties the cart at once. Code: `cart/unpaidOrders.ts`.
+- **Checking out again:** the same cart, address and delivery reopens the same order (200, not 201). A changed one cancels the earlier unpaid order and puts its stock back, unless a payment on it is still open: that one stays in My orders. Two clicks at once make one order.
+- **Stock:** what a shopper's own unpaid order holds counts as theirs in their cart, so the last unit does not read "sold out". If it is held by an order that cannot be replaced yet: 409 `UNPAID_ORDER_HOLDS_STOCK`.
+- **Taking items out** of the cart leaves the unpaid order in My orders, on its own.
+- **USDT:** starting it again returns the same payment and amount. Choosing another way to pay closes it if no transaction ID was given.
+- **Fee:** customers and staff see "Service fee" ($6.00, unchanged). The code and database still say `tax`.
+- Tests: new `cartKept.test.ts` (14), USDT browser test extended. Ten older test files now empty the cart before each separate purchase; no expected amounts changed. API 822, browser 92, shared 62, web 13, types, lint and build pass.

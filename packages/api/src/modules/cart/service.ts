@@ -5,6 +5,7 @@ import { env } from "../../config/env.js";
 import { AppError } from "../../lib/errors.js";
 import { toSeller } from "../products/mapper.js";
 import { randomUUID } from "node:crypto";
+import { heldStock } from "./unpaidOrders.js";
 
 const SID = "sid";
 
@@ -42,6 +43,7 @@ export async function mergeGuestCart(req: Request, res: Response, userId: string
   if (!guest) return;
   const target =
     (await prisma.cart.findFirst({ where: { userId } })) ?? (await prisma.cart.create({ data: { userId } }));
+  const held = await heldStock(target.id);
   for (const item of guest.items) {
     const key = { cartId_variantId: { cartId: target.id, variantId: item.variantId } };
     const [variant, mine] = await Promise.all([
@@ -49,7 +51,7 @@ export async function mergeGuestCart(req: Request, res: Response, userId: string
       prisma.cartItem.findUnique({ where: key, select: { qty: true } }),
     ]);
     // never more than is in stock; a sold-out line is left as it was
-    const qty = Math.min((mine?.qty ?? 0) + item.qty, variant?.stock ?? 0);
+    const qty = Math.min((mine?.qty ?? 0) + item.qty, (variant?.stock ?? 0) + (held.get(item.variantId) ?? 0));
     if (qty > 0) {
       await prisma.cartItem.upsert({
         where: key,
@@ -68,6 +70,9 @@ export async function buildCartPayload(cartId: string, ctx: RateContext & { stal
     orderBy: { id: "asc" },
     include: { variant: { include: { product: { include: { seller: true, images: { orderBy: { sort: "asc" }, take: 1 }, variants: { orderBy: { sku: "asc" }, select: { id: true, name: true, stock: true } } } } } } },
   });
+  // What this shopper's own unpaid order holds is still theirs to buy.
+  const held = await heldStock(cartId);
+  const stockFor = (v: { id: string; stock: number }): number => v.stock + (held.get(v.id) ?? 0);
   // The cart shows today's price, which is what an order will charge. When it differs from the price the shopper saw
   // when adding it, the old price is reported until they accept it (POST /cart/accept-prices) or placing the order does.
   const previous = new Map<string, bigint>();
@@ -99,9 +104,9 @@ export async function buildCartPayload(cartId: string, ctx: RateContext & { stal
       unitPrice: toMoney(i.unitPriceMinor, ctx),
       ...(previous.has(i.id) ? { previousUnitPrice: toMoney(previous.get(i.id)!, ctx) } : {}),
       lineTotal: lineMoney[idx] as CartPayload["groups"][number]["items"][number]["lineTotal"],
-      stock: i.variant.stock,
-      availability: availabilityOf(i.qty, i.variant.stock, p.status, p.seller.status),
-      variants: p.variants,
+      stock: stockFor(i.variant),
+      availability: availabilityOf(i.qty, stockFor(i.variant), p.status, p.seller.status),
+      variants: p.variants.map((v) => ({ ...v, stock: stockFor(v) })),
     });
     groups.set(p.sellerId, group);
   });
@@ -148,7 +153,7 @@ export async function buildCartPayload(cartId: string, ctx: RateContext & { stal
   return {
     groups: [...groups.values()],
     itemCount: items.reduce((n, i) => n + i.qty, 0),
-    blockedCount: items.filter((i) => BLOCKING.has(availabilityOf(i.qty, i.variant.stock, i.variant.product.status, i.variant.product.seller.status))).length,
+    blockedCount: items.filter((i) => BLOCKING.has(availabilityOf(i.qty, stockFor(i.variant), i.variant.product.status, i.variant.product.seller.status))).length,
     shippingOptions,
     subtotal: toMoneyWith(baseTotal, ctx.code === BASE_CURRENCY ? baseTotal : converted.total, ctx),
     rateStale: ctx.stale,
@@ -169,7 +174,7 @@ export async function addItem(cartId: string, input: { variantId?: string | unde
     : await prisma.productVariant.findFirst({ where: { productId: input.productId ?? "" }, orderBy: { sku: "asc" }, include: { product: { include: { seller: true } } } });
   if (!variant || variant.product.status !== "ACTIVE" || variant.product.seller.status !== "APPROVED") throw new AppError(404, "VARIANT_NOT_FOUND", "Product not available");
   const inCart = await prisma.cartItem.findUnique({ where: { cartId_variantId: { cartId, variantId: variant.id } } });
-  assertStock(variant.stock, (inCart?.qty ?? 0) + input.qty);
+  assertStock(variant.stock + ((await heldStock(cartId)).get(variant.id) ?? 0), (inCart?.qty ?? 0) + input.qty);
   const unit = variant.product.priceMinor + variant.priceDeltaMinor;
   await prisma.cartItem.upsert({
     where: { cartId_variantId: { cartId, variantId: variant.id } },
@@ -201,7 +206,7 @@ export async function changeVariant(cartId: string, itemId: string, variantId: s
   }
   const existing = await prisma.cartItem.findUnique({ where: { cartId_variantId: { cartId, variantId } } });
   const qty = item.qty + (existing?.qty ?? 0);
-  assertStock(target.stock, qty);
+  assertStock(target.stock + ((await heldStock(cartId)).get(target.id) ?? 0), qty);
   const unit = target.product.priceMinor + target.priceDeltaMinor;
   await prisma.$transaction(async (tx) => {
     if (existing) {

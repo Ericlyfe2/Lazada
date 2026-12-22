@@ -24,7 +24,7 @@ const emails = {
 };
 const ENV = { PAYMENTS_LIVE: "true", ALLOW_GHS_WALLETS: "false", PAYPAL_CLIENT_ID: "vitest-client", PAYPAL_CLIENT_SECRET: "vitest-secret-value", PAYPAL_WEBHOOK_ID: "WH-VITEST", PAYPAL_CRYPTO_ENABLED: "true" };
 
-type Verb = "get" | "post" | "patch";
+type Verb = "get" | "post" | "patch" | "delete";
 const as = (token: string) => (verb: Verb, path: string) => request(app)[verb](`/api/v1${path}`).set("Authorization", `Bearer ${token}`);
 let admin: ReturnType<typeof as>;
 let seller: ReturnType<typeof as>;
@@ -81,6 +81,7 @@ afterAll(async () => {
 let clicks = 0;
 const key = (): string => `paypal-click-${stamp}-${(clicks += 1)}`;
 async function placeOrder(method: "paypal" | "paypal_crypto" | "cod" = "paypal"): Promise<string> {
+  await buyer("delete", "/cart").expect(200); // an unpaid order leaves its items in the cart
   await buyer("post", "/cart/items").send({ productId, qty: 1 }).expect(201);
   return (await buyer("post", "/orders").send({ address, shippingMethod: "standard", paymentMethod: method }).expect(201)).body.id as string;
 }

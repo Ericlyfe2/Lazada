@@ -59,6 +59,7 @@ test("ZazaPay cannot be chosen under 50 dollars, and says why", async ({ page })
   await toPaymentStep(page, "/search?maxPrice=2000");
   await expect(crypto(page)).toBeDisabled();
   await expect(page.getByText("For orders of $50.00 or more.")).toBeVisible();
+  await expect(page.getByText("Service fee", { exact: true })).toBeVisible();
   await expect(page.getByTestId("checkout-tax")).toHaveText("$6.00");
 });
 

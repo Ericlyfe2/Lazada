@@ -253,7 +253,7 @@ export function CheckoutPage() {
   });
 
   const methods = methodsQuery.data;
-  // Some ways to pay start at a minimum. Below it they are shown, but cannot be chosen. Once an order exists its total is fixed, and the cart is empty.
+  // Some ways to pay start at a minimum. Below it they are shown, but cannot be chosen. Once an order exists its total is fixed.
   const totalMinor = orderId ? null : (cart.data?.shippingOptions.find((o) => o.method === method)?.charged.baseMinor ?? null);
   const selected = useMemo(() => methods?.methods.find((m) => m.id === payment) ?? null, [methods, payment]);
   const tooSmall = (m: PaymentMethodOption): boolean => totalMinor !== null && totalMinor < (m.minAmountMinor ?? 0);
@@ -299,6 +299,11 @@ export function CheckoutPage() {
   const attempt = poll.data ?? attemptInitial;
   const attemptStatus = attempt?.status;
 
+  // Paid: the items leave the cart now, not before.
+  useEffect(() => {
+    if (attemptStatus === "SUCCEEDED") void qc.invalidateQueries({ queryKey: ["cart"] });
+  }, [attemptStatus, qc]);
+
   // A crypto payment lives on the payment page, which My orders also opens.
   const showCrypto = (id: string): void => {
     void qc.invalidateQueries({ queryKey: ["cart"] });
@@ -338,6 +343,7 @@ export function CheckoutPage() {
       void qc.invalidateQueries({ queryKey: ["saved-addresses"] });
     },
     onError: (e) => {
+      idem.current = crypto.randomUUID(); // pressing Pay again is a new try on the same order, not a replay of the failed one
       // The order was made but the crypto payment did not start. Its own page lets them try again, on another network if they like.
       const failed = e instanceof ApiError ? e.details?.["attemptId"] : null;
       if (selected?.provider === "ZAZAPAY" && typeof failed === "string") {
@@ -399,7 +405,8 @@ export function CheckoutPage() {
   const total = opt?.total.formatted ?? "";
   // A Paystack account in Ghana charges cedis. The server does this same sum again and fixes the amount when payment starts.
   const charged = selected?.chargedIn && opt ? formatMinor(convertMinor(BigInt(opt.charged.baseMinor), BigInt(selected.chargedIn.rateScaled)), selected.chargedIn.currency) : null;
-  const blocked = (d?.blockedCount ?? 0) > 0;
+  // an order that exists already has its items, whatever happens to the cart
+  const blocked = !orderId && (d?.blockedCount ?? 0) > 0;
   const walletNeeded = Boolean(selected?.online && needsWalletNumber(selected.provider));
 
   // Once an order exists it is never placed twice: a retry starts a new payment attempt on it.
@@ -648,7 +655,7 @@ export function CheckoutPage() {
     <Section className="space-y-1 p-3">
       <div className="t-body flex justify-between"><span>Items ({d.itemCount})</span><span>{d.subtotal.formatted}</span></div>
       <div className="t-body flex justify-between"><span>Delivery ({opt.label})</span><span>{shippingText}</span></div>
-      <div className="t-body flex justify-between"><span>Tax</span><span data-testid="checkout-tax">{opt.tax.formatted}</span></div>
+      <div className="t-body flex justify-between"><span>Service fee</span><span data-testid="checkout-tax">{opt.tax.formatted}</span></div>
       <div className="t-price flex justify-between border-t border-hairline pt-2">
         <span>Total</span><span className="text-pink" data-testid="checkout-total">{opt.total.formatted}</span>
       </div>

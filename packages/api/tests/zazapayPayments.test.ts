@@ -19,7 +19,7 @@ const address = { name: "Ama Mensah", phone: "(555) 234-5678", line1: "1 Ring Rd
 const emails = { admin: `zaza-admin-${stamp}@lazaada.test`, seller: `zaza-seller-${stamp}@lazaada.test`, buyer: `zaza-buyer-${stamp}@lazaada.test` };
 const ENV: Record<string, string> = { PAYMENTS_LIVE: "true", ZAZAPAY_API_KEY: "sk_live_test_zazapay", ZAZAPAY_WEBHOOK_SECRET: "zaza-test-secret" };
 
-type Verb = "get" | "post" | "patch";
+type Verb = "get" | "post" | "patch" | "delete";
 const as = (token: string) => (verb: Verb, path: string) => request(app)[verb](`/api/v1${path}`).set("Authorization", `Bearer ${token}`);
 let admin: ReturnType<typeof as>;
 let seller: ReturnType<typeof as>;
@@ -68,6 +68,7 @@ afterAll(async () => {
 let clicks = 0;
 const key = (): string => `zaza-${stamp}-${(clicks += 1)}`;
 async function order(productId = bigId, paymentMethod = "zazapay"): Promise<string> {
+  await buyer("delete", "/cart").expect(200); // an unpaid order leaves its items in the cart
   await buyer("post", "/cart/items").send({ productId, qty: 1 }).expect(201);
   return (await buyer("post", "/orders").send({ address, shippingMethod: "standard", paymentMethod }).expect(201)).body.id as string;
 }

@@ -3,8 +3,8 @@ import { markPaid, startFakeTronscan, type FakeTronscan } from "../../../scripts
 import { uniquePhone } from "./phone";
 
 /**
- * USDT in a real browser: choose it, get an exact amount for this order, leave, come back from My orders, paste the
- * transaction ID and see the order paid. The Tron chain is replaced by scripts/fake-tronscan.mjs.
+ * USDT in a real browser: choose it, get an exact amount for this order, leave and find the cart still full, check out
+ * again onto the same order, come back from My orders, paste the transaction ID, see the order paid and the cart empty. The Tron chain is replaced by scripts/fake-tronscan.mjs.
  */
 const PASSWORD = "Passw0rd!23";
 const ADDRESS = "TYdySf8ZkKZixJxKBsxunkujVpLrbjuGut";
@@ -53,6 +53,24 @@ test("USDT: exact amount shown, comes back from My orders, pastes the transactio
   const amount = /(\d+\.\d{4}) USDT/.exec(await page.getByTestId("usdt-amount").innerText())?.[1] ?? "";
   expect(amount).not.toBe("");
 
+  // stop here and go back: the item is still in the cart, and checking out again is the same order for the same amount
+  await page.goto("/cart");
+  await expect(page.getByTestId("cart-subtotal")).toBeVisible();
+  await expect(page.getByText("Service fee", { exact: true })).toBeVisible();
+  await page.screenshot({ path: "test-results/cart-kept.png", fullPage: true });
+  await page.goto("/checkout");
+  await page.getByLabel("Full name").fill("Ama Mensah");
+  await page.getByLabel("Phone number").fill("(512) 555-0142");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Continue to payment" }).click();
+  await page.locator("label").filter({ has: radio }).click();
+  await page.getByRole("button", { name: "Review and confirm" }).click();
+  await page.getByRole("button", { name: /^Pay \$/ }).click();
+  await expect(page.getByTestId("usdt-amount")).toContainText(amount);
+  await page.goto("/orders");
+  await expect(page.locator("li > button").filter({ hasText: "$" })).toHaveCount(1);
+
   // leave, and come back the way a buyer would after sending from their wallet
   await page.goto("/orders");
   await page.locator("li > button").filter({ hasText: "$" }).first().click();
@@ -64,4 +82,6 @@ test("USDT: exact amount shown, comes back from My orders, pastes the transactio
   await page.getByLabel(/paste your transaction ID/).fill(hash);
   await page.getByRole("button", { name: "Confirm payment" }).click();
   await expect(page.getByRole("heading", { name: "Payment received" })).toBeVisible({ timeout: 20_000 });
+  await page.goto("/cart");
+  await expect(page.getByText(/cart is empty/i)).toBeVisible();
 });

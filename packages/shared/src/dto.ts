@@ -163,7 +163,7 @@ export interface OrderPayload {
   items: { title: string; qty: number; unitPrice: Money; lineTotal: Money }[];
   subtotal: Money;
   shipping: Money;
-  /** The flat tax on the order. Zero on orders placed before it existed. */
+  /** The flat service fee on the order. Zero on orders placed before it existed. */
   tax: Money;
   total: Money;
   /** What is actually charged: always US dollars. */
@@ -222,7 +222,7 @@ export interface ShippingOption {
   method: ShippingMethod;
   label: string;
   shipping: Money;
-  /** The flat tax, already in `total` and `charged`. */
+  /** The flat service fee, already in `total` and `charged`. */
   tax: Money;
   total: Money;
   /** What is actually charged, in US dollars, for this option. */
@@ -569,7 +569,7 @@ export interface ReceiptPayload {
   lines: { shop: string; title: string; qty: number; unitPrice: Money; lineTotal: Money }[];
   subtotal: Money;
   shipping: Money;
-  /** The flat tax on the order. Zero on orders placed before it existed. */
+  /** The flat service fee on the order. Zero on orders placed before it existed. */
   tax: Money;
   total: Money;
   charged: Money;

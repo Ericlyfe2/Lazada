@@ -72,6 +72,7 @@ afterAll(async () => {
 });
 
 async function place(method: "mtn" | "cod"): Promise<string> {
+  await buyer("delete", "/cart").expect(200); // an unpaid order leaves its items in the cart
   await buyer("post", "/cart/items").send({ productId: product, qty: 2 }).expect(201);
   return (await buyer("post", "/orders").send({ address, shippingMethod: "standard", paymentMethod: method }).expect(201)).body.id as string;
 }

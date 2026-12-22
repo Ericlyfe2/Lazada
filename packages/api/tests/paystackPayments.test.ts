@@ -29,7 +29,7 @@ const KEY = "sk_test_vitest_paystack_key";
 const RATE = "12.345678";
 const ENV = { PAYMENTS_LIVE: "true", ALLOW_GHS_WALLETS: "false", PAYSTACK_SECRET_KEY: KEY, PAYSTACK_CURRENCY: "GHS" };
 
-type Verb = "get" | "post" | "patch";
+type Verb = "get" | "post" | "patch" | "delete";
 const as = (token: string) => (verb: Verb, path: string) => request(app)[verb](`/api/v1${path}`).set("Authorization", `Bearer ${token}`);
 let admin: ReturnType<typeof as>;
 let seller: ReturnType<typeof as>;
@@ -96,6 +96,7 @@ const CHARGE = convertMinor(5199n, parseScaledRate(RATE)); // $51.99 at the test
 const addToCart = () => buyer("post", "/cart/items").send({ productId, qty: 1 }).expect(201);
 const order = (paymentMethod = "paystack") => buyer("post", "/orders").send({ address, shippingMethod: "standard", paymentMethod });
 async function placeOrder(paymentMethod = "paystack"): Promise<string> {
+  await buyer("delete", "/cart").expect(200); // an unpaid order leaves its items in the cart
   await addToCart();
   const placed = (await order(paymentMethod).expect(201)).body;
   const cedis = paymentMethod === "paystack" && process.env["PAYSTACK_CURRENCY"] === "GHS";

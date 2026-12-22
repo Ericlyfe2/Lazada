@@ -1,3 +1,4 @@
+import { takePaidItems } from "../cart/unpaidOrders.js";
 import { randomInt, randomUUID } from "node:crypto";
 import type { PaymentAttempt as PaymentAttemptModel, Prisma } from "@prisma/client";
 import {
@@ -360,6 +361,15 @@ export async function initiatePayment(
         }
       }
       continue;
+    }
+    if (a.provider === "USDT_TRC20") {
+      // Back to the same USDT payment: the same address and exact amount again.
+      if (same && a.status === "PENDING" && inTime) return toAttemptView(a);
+      // Another way to pay, and no transaction was ever given: close this one. The order keeps its exact USDT amount if they return to it.
+      if (!same && a.status !== "UNDER_REVIEW" && !a.providerReference) {
+        await prisma.$transaction(async (tx) => moveAttempt(tx, a, "CANCELLED", "CUSTOMER", { replacedBy: input.provider }), TX_BUDGET);
+        continue;
+      }
     }
     if (!same && !canGiveUp(input.provider)) continue;
     if (a.status === "UNDER_REVIEW" || inTime) throw busy();
@@ -851,6 +861,7 @@ async function settlePayment(
   result: ProviderResult,
 ): Promise<boolean> {
   const reference = result.providerReference ?? a.providerReference;
+  const emptyCart = await takePaidItems(tx, a.orderId);
   const changed = await tx.payment.updateMany({
     where: { orderId: a.orderId, status: "PENDING" },
     data: {
@@ -863,6 +874,7 @@ async function settlePayment(
     },
   });
   if (changed.count !== 1) return false;
+  await emptyCart();
   await tx.paymentEvent.create({
     data: { orderId: a.orderId, status: "PAID", source: "PROVIDER", amountMinor: a.amountMinor, reference },
   });

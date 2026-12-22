@@ -18,7 +18,7 @@ const emails = {
   other: `online-other-${stamp}@lazaada.test`,
 };
 
-type Verb = "get" | "post" | "patch";
+type Verb = "get" | "post" | "patch" | "delete";
 const as = (token: string) => (verb: Verb, path: string) => request(app)[verb](`/api/v1${path}`).set("Authorization", `Bearer ${token}`);
 let admin: ReturnType<typeof as>;
 let seller: ReturnType<typeof as>;
@@ -123,6 +123,7 @@ afterAll(async () => {
 
 /** Places one order for a buyer and returns its id. */
 async function placeOrder(who: ReturnType<typeof as>, paymentMethod: "mtn" | "cod" | "flash" = "mtn", qty = 1): Promise<string> {
+  await who("delete", "/cart").expect(200); // an unpaid order leaves its items in the cart
   await who("post", "/cart/items").send({ productId, qty }).expect(201);
   const res = await who("post", "/orders").send({ address, shippingMethod: "standard", paymentMethod }).expect(201);
   return res.body.id as string;

@@ -59,7 +59,7 @@ export function ReceiptPage() {
       <Section className="space-y-1 p-3">
         <div className="t-body flex justify-between"><span>Items</span><span>{r.subtotal.formatted}</span></div>
         <div className="t-body flex justify-between"><span>Delivery</span><span>{r.shipping.baseMinor === 0 ? "Free" : r.shipping.formatted}</span></div>
-        {r.tax.baseMinor > 0 ? <div className="t-body flex justify-between"><span>Tax</span><span>{r.tax.formatted}</span></div> : null}
+        {r.tax.baseMinor > 0 ? <div className="t-body flex justify-between"><span>Service fee</span><span>{r.tax.formatted}</span></div> : null}
         <div className="t-price flex justify-between border-t border-hairline pt-2"><span>Total</span><span className="text-pink" data-testid="receipt-total">{r.total.formatted}</span></div>
         <p className="t-meta text-ink-600">{r.settlementNote}</p>
       </Section>

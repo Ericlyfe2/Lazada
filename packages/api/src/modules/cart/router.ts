@@ -2,6 +2,7 @@ import { Router } from "express";
 import { cartAddSchema, cartPatchSchema } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { AppError, param, parse } from "../../lib/errors.js";
+import { heldStock, releaseEmptied } from "./unpaidOrders.js";
 import { acceptPrices, addItem, assertStock, buildCartPayload, changeVariant, getOrCreateCart } from "./service.js";
 
 export const cartRouter = Router();
@@ -34,7 +35,7 @@ cartRouter.patch("/cart/items/:id", async (req, res) => {
     // after a variant switch that merged two lines the old id is gone; the merged line already has its quantity
     if (!item && !variantId) throw new AppError(404, "CART_ITEM_NOT_FOUND", "Cart item not found");
     if (item) {
-      if (qty > item.qty) assertStock(item.variant.stock, qty); // lowering is always allowed
+      if (qty > item.qty) assertStock(item.variant.stock + ((await heldStock(cart.id)).get(item.variantId) ?? 0), qty); // lowering is always allowed
       await prisma.cartItem.update({ where: { id: item.id }, data: { qty } });
     }
   }
@@ -44,6 +45,7 @@ cartRouter.patch("/cart/items/:id", async (req, res) => {
 cartRouter.delete("/cart/items/:id", async (req, res) => {
   const cart = await getOrCreateCart(req, res);
   await prisma.cartItem.deleteMany({ where: { id: param(req, "id"), cartId: cart.id } });
+  await releaseEmptied(cart.id);
   res.json(await buildCartPayload(cart.id, req.currency));
 });
 
@@ -51,5 +53,6 @@ cartRouter.delete("/cart/items/:id", async (req, res) => {
 cartRouter.delete("/cart", async (req, res) => {
   const cart = await getOrCreateCart(req, res);
   await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
+  await releaseEmptied(cart.id);
   res.json(await buildCartPayload(cart.id, req.currency));
 });

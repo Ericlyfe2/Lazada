@@ -353,6 +353,7 @@ model Cart {
   updatedAt DateTime   @updatedAt @map("updated_at")
   user      User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
   items     CartItem[]
+  orders    Order[] // unpaid online orders made from this cart
 
   @@index([userId])
   @@map("carts")
@@ -393,6 +394,7 @@ model Order {
   id              String                 @id @default(uuid())
   userId          String                 @map("user_id")
   addressId       String?                @map("address_id")
+  cartId          String?                @map("cart_id") // set only while an online order is unpaid and its items are still in this cart
   status          OrderStatus            @default(PENDING_PAYMENT)
   subtotalMinor   BigInt                 @map("subtotal_minor")
   shippingMinor   BigInt                 @map("shipping_minor")
@@ -404,6 +406,7 @@ model Order {
   placedAt        DateTime               @default(now()) @map("placed_at")
   user            User                   @relation(fields: [userId], references: [id])
   address         Address?               @relation(fields: [addressId], references: [id])
+  cart            Cart?                  @relation(fields: [cartId], references: [id], onDelete: SetNull)
   items           OrderItem[]
   shipments       Shipment[]
   payment         Payment?
@@ -413,6 +416,7 @@ model Order {
   ledgerEntries   FinancialLedgerEntry[]
 
   @@index([userId, placedAt(sort: Desc)])
+  @@index([cartId])
   @@map("orders")
 }
 

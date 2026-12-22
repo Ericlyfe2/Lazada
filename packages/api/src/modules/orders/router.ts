@@ -24,7 +24,8 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../../db/prisma.js";
 import { AppError, param, parse, requireUser } from "../../lib/errors.js";
 import { bumpFeedVersion } from "../../db/redis.js";
-import { cancelOrder } from "./fulfilment.js";
+import { lockCart, unpaidOrders } from "../cart/unpaidOrders.js";
+import { cancelOrder, releaseUnpaid } from "./fulfilment.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
 import { commissionOn, platformBps } from "../payouts/service.js";
 
@@ -205,23 +206,47 @@ ordersRouter.post("/orders", rateLimit(30, 60_000), async (req, res) => {
 
   // A remote Postgres adds latency per statement; the default 5s transaction
   // budget can expire while the nested writes are still in flight.
-  const order = await prisma.$transaction(async (tx) => {
-    // Emptying the cart first means a double submit cannot order it twice.
-    const taken = await tx.cartItem.deleteMany({ where: { id: { in: items.map((i) => i.id) } } });
-    if (taken.count !== items.length) throw new AppError(409, "CART_CHANGED", "Your cart changed; check it and try again");
+  const online = mapped.provider !== null;
+  const { order, reused } = await prisma.$transaction(async (tx) => {
+    // One checkout of this cart at a time, and only on the cart that was priced above.
+    await lockCart(tx, cart.id);
+    const now = await tx.cartItem.findMany({ where: { cartId: cart.id } });
+    const same = now.length === items.length && items.every((i) => now.some((n) => n.id === i.id && n.variantId === i.variantId && n.qty === i.qty && n.unitPriceMinor === i.unitPriceMinor));
+    if (!same) throw new AppError(409, "CART_CHANGED", "Your cart changed; check it and try again");
+    // The same address used again is reused, so a customer's saved list does not fill with copies.
+    const addressData = { ...body.address, line2: body.address.line2 || null, userId };
+    const known = await tx.address.findFirst({ where: addressData });
+
+    // The shopper started to pay for this cart before and came back. The same purchase is the same order; a changed one replaces it.
+    const earlier = await unpaidOrders(tx, cart.id);
+    const match = online && earlier.find((o) =>
+      o.addressId === known?.id && o.subtotalMinor === subtotal && o.shippingMinor === shipping && o.taxMinor === tax && o.totalMinor === total && o.displayCurrency === ctx.code &&
+      o.payment?.amountMinor === total && o.shipments.every((s) => s.status === "PROCESSING") &&
+      o.items.length === items.length && items.every((i) => o.items.some((x) => x.variantId === i.variantId && x.qty === i.qty && x.unitPriceMinor === i.unitPriceMinor)));
+    // One that may still be paid is never cancelled: it stays in My orders.
+    const kept = new Set<string>();
+    for (const o of earlier) {
+      if (o.id !== (match ? match.id : null) && !(await releaseUnpaid(tx, o.id))) for (const i of o.items) kept.add(i.variantId ?? "");
+    }
+    if (match) return { order: await tx.order.findUniqueOrThrow({ where: { id: match.id }, include: orderInclude }), reused: true };
+
+    // Paid on delivery: the order is final, so the items leave the cart now. Paid online: they leave when the money is confirmed.
+    if (!online) await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
     // Conditional decrement: succeeds only while enough stock is left. Fixed order avoids deadlocks.
     for (const i of [...items].sort((a, b) => a.variantId.localeCompare(b.variantId))) {
       const ok = await tx.productVariant.updateMany({ where: { id: i.variantId, stock: { gte: i.qty } }, data: { stock: { decrement: i.qty } } });
+      if (ok.count === 0 && kept.has(i.variantId)) {
+        throw new AppError(409, "UNPAID_ORDER_HOLDS_STOCK", `Your earlier unpaid order is holding the last of ${i.variant.product.title}. Finish paying for it in My orders, or try again after that payment runs out of time.`);
+      }
       if (ok.count === 0) throw new AppError(409, "INSUFFICIENT_STOCK", `Not enough stock left for ${i.variant.product.title}`);
       await tx.product.update({ where: { id: i.variant.productId }, data: { soldCount: { increment: i.qty } } });
     }
-    // The same address used again is reused, so a customer's saved list does not fill with copies.
-    const addressData = { ...body.address, line2: body.address.line2 || null, userId };
-    const address = (await tx.address.findFirst({ where: addressData })) ?? (await tx.address.create({ data: addressData }));
+    const address = known ?? (await tx.address.create({ data: addressData }));
     const created = await tx.order.create({
       data: {
         userId,
         addressId: address.id,
+        cartId: online ? cart.id : null,
         status: "PROCESSING",
         subtotalMinor: subtotal,
         shippingMinor: shipping,
@@ -251,10 +276,10 @@ ordersRouter.post("/orders", rateLimit(30, 60_000), async (req, res) => {
       },
       include: orderInclude,
     });
-    return created;
+    return { order: created, reused: false };
   }, { maxWait: 10_000, timeout: 20_000 });
   await bumpFeedVersion();
-  res.status(201).json(toOrderPayload(order));
+  res.status(reused ? 200 : 201).json(toOrderPayload(order));
 });
 
 /** Addresses this customer has delivered to before, newest first, one entry per distinct address. */

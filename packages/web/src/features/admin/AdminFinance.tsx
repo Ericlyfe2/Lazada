@@ -17,7 +17,7 @@ export function AdminFinance() {
   if (!q.data) return <div className="skeleton h-40 rounded-card" aria-hidden="true" />;
   const { totals: t, shops, sales, commissionPercent } = q.data;
   const tiles: [string, string][] = [
-    ["Recorded from customers", t.collected], ["Of which verified", t.collectedVerified], ["Commission earned", t.commissionEarned], ["Delivery fees", t.deliveryFees], ["Tax collected", t.tax],
+    ["Recorded from customers", t.collected], ["Of which verified", t.collectedVerified], ["Commission earned", t.commissionEarned], ["Delivery fees", t.deliveryFees], ["Service fees", t.tax],
     ["Sellers' share of sales", t.sellerShare], ["Paid to sellers", t.paidOut], ["Still owed to sellers", t.outstanding], ["To refund customers", t.toRefund], ["Refunded to customers", t.refunded],
   ];
   // Accepts "12.5", "12,5" or "12.5%". An empty box on a shop means "use the platform rate".

@@ -116,7 +116,7 @@ export function TermsPage() {
       <section className="space-y-2">
         <H>Orders and payment</H>
         <p>
-          Prices are listed and charged in US dollars (USD). A flat tax of $6.00 is added once to every order and shown before you pay. Orders are confirmed once payment is received.
+          Prices are listed and charged in US dollars (USD). A flat service fee of $6.00 is added once to every order and shown before you pay. Orders are confirmed once payment is received.
         </p>
         <p>You may cancel an order while it is still pending. Once a seller has shipped it, returns follow the seller&apos;s policy.</p>
       </section>

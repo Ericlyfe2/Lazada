@@ -143,7 +143,7 @@ export function CartPage() {
               <div className="flex justify-between"><dt className="text-ink-600">Items</dt><dd>{d.itemCount}</dd></div>
               <div className="flex justify-between"><dt className="text-ink-600">Subtotal</dt><dd>{d.subtotal.formatted}</dd></div>
               <div className="flex justify-between"><dt className="text-ink-600">Delivery</dt><dd>{standard ? (standard.shipping.baseMinor === 0 ? "Free" : `from ${standard.shipping.formatted}`) : "At checkout"}</dd></div>
-              {standard ? <div className="flex justify-between"><dt className="text-ink-600">Tax</dt><dd>{standard.tax.formatted}</dd></div> : null}
+              {standard ? <div className="flex justify-between"><dt className="text-ink-600">Service fee</dt><dd>{standard.tax.formatted}</dd></div> : null}
               {standard ? <div className="flex justify-between font-semibold"><dt>Estimated total</dt><dd data-testid="cart-estimate">{standard.total.formatted}</dd></div> : null}
             </dl>
             <p className="t-meta mt-2 text-ink-600">Delivery is chosen and confirmed at checkout. There are no vouchers or discounts yet.</p>

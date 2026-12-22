@@ -129,25 +129,28 @@ export async function cancelOrder(orderId: string, userId: string): Promise<void
 }
 
 /**
- * Puts an unpaid online order back on sale. Used only by the scheduled job, and only when the order still has
+ * Puts an unpaid online order back on sale, and only when the order still has
  * nothing paid, nothing in flight and nothing sent. An open or successful payment attempt always wins: if the
  * customer might still be paying, or already paid, the order is left alone.
  */
 export async function releaseUnpaidOrder(orderId: string): Promise<boolean> {
-  return prisma.$transaction(async (tx) => {
-    await lockOrder(tx, orderId);
-    const payment = await tx.payment.findUnique({ where: { orderId }, select: { status: true, method: true } });
-    if (!payment || payment.status !== "PENDING" || !ONLINE_METHODS.has(payment.method)) return false;
-    const inFlight = await tx.paymentAttempt.count({
-      where: { orderId, status: { in: ["CREATED", "REQUIRES_ACTION", "PENDING", "UNDER_REVIEW", "SUCCEEDED"] } },
-    });
-    if (inFlight > 0) return false;
-    const shipments = await tx.shipment.findMany({ where: { orderId } });
-    if (shipments.length === 0 || shipments.some((s) => s.status !== "PROCESSING")) return false;
-    for (const s of shipments) await move(tx, s, "CANCELLED");
-    await settle(tx, orderId);
-    return true;
-  }, TX_BUDGET);
+  return prisma.$transaction((tx) => releaseUnpaid(tx, orderId), TX_BUDGET);
+}
+
+/** The same as part of a larger transaction: a new checkout replacing the shopper's earlier unpaid order. */
+export async function releaseUnpaid(tx: Tx, orderId: string): Promise<boolean> {
+  await lockOrder(tx, orderId);
+  const payment = await tx.payment.findUnique({ where: { orderId }, select: { status: true, method: true } });
+  if (!payment || payment.status !== "PENDING" || !ONLINE_METHODS.has(payment.method)) return false;
+  const inFlight = await tx.paymentAttempt.count({
+    where: { orderId, status: { in: ["CREATED", "REQUIRES_ACTION", "PENDING", "UNDER_REVIEW", "SUCCEEDED"] } },
+  });
+  if (inFlight > 0) return false;
+  const shipments = await tx.shipment.findMany({ where: { orderId } });
+  if (shipments.length === 0 || shipments.some((s) => s.status !== "PROCESSING")) return false;
+  for (const s of shipments) await move(tx, s, "CANCELLED");
+  await settle(tx, orderId);
+  return true;
 }
 
 /** Serialises changes to one order, so its status and amount due are computed from settled shipments. */

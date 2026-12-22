@@ -41,7 +41,7 @@ export const FLOOR_RATE_SCALED: Readonly<Record<CurrencyCode, bigint>> = {
   GBP: 79_000_000n,
 };
 
-/** Flat tax in US cents, added once to every order. */
+/** The flat service fee in US cents, added once to every order. Called "tax" in the code and the database; customers see "Service fee". */
 export const CHECKOUT_TAX_MINOR = 600n;
 
 /** Flat US shipping in cents. Standard is free when every item ships free. */

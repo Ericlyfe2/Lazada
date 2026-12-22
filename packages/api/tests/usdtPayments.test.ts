@@ -28,7 +28,7 @@ const ENV: Record<string, string> = {
   TRON_REQUIRED_CONFIRMATIONS: "19",
 };
 
-type Verb = "get" | "post" | "patch";
+type Verb = "get" | "post" | "patch" | "delete";
 const as = (token: string) => (verb: Verb, path: string) => request(app)[verb](`/api/v1${path}`).set("Authorization", `Bearer ${token}`);
 let admin: ReturnType<typeof as>;
 let seller: ReturnType<typeof as>;
@@ -74,6 +74,7 @@ const key = (): string => `usdt-${stamp}-${(clicks += 1)}`;
 const hashOf = (seed: string): string => seed.repeat(64).slice(0, 64);
 const addToCart = () => buyer("post", "/cart/items").send({ productId, qty: 1 }).expect(201);
 async function placeOrder(): Promise<string> {
+  await buyer("delete", "/cart").expect(200); // an unpaid order leaves its items in the cart
   await addToCart();
   return (await buyer("post", "/orders").send({ address, shippingMethod: "standard", paymentMethod: "usdt" }).expect(201)).body.id as string;
 }

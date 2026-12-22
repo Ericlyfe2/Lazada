@@ -62,6 +62,7 @@ afterAll(async () => {
 });
 
 async function place(paymentMethod: "mtn" | "telecel" | "flash" | "cod" | "momo", both = false): Promise<string> {
+  await buyer("delete", "/cart").expect(200); // an unpaid order leaves its items in the cart
   await buyer("post", "/cart/items").send({ productId: productA, qty: 1 }).expect(201);
   if (both) await buyer("post", "/cart/items").send({ productId: productB, qty: 1 }).expect(201);
   const res = await buyer("post", "/orders").send({ address, shippingMethod: "standard", paymentMethod }).expect(201);

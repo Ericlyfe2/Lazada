@@ -1,3 +1,4 @@
+import { takePaidItems } from "../cart/unpaidOrders.js";
 import { Router } from "express";
 import { z } from "zod";
 import { OrderStatus, type Prisma } from "@prisma/client";
@@ -104,11 +105,14 @@ operationsRouter.patch("/orders/:id/payment", requirePermission("payments:manage
   }
   try {
     await prisma.$transaction(async (tx) => {
+      const known = await tx.payment.findUnique({ where: { orderId }, select: { orderId: true } });
+      const emptyCart = known ? await takePaidItems(tx, orderId) : null;
       const changed = await tx.payment.updateMany({
         where: { orderId, status: "PENDING" },
         data: { status, reference, paidAt: new Date() },
       });
       if (changed.count === 0) throw new AppError(409, "STATUS_NOT_ALLOWED", "Only a pending payment can be marked paid");
+      await emptyCart?.();
       const { amountMinor } = await tx.payment.findUniqueOrThrow({ where: { orderId } });
       await tx.paymentEvent.create({ data: { orderId, status, source: "MANUAL", amountMinor, reference, recordedBy: requireUser(req) } });
     });

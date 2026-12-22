@@ -25,7 +25,7 @@ const emails = {
   buyer: `pf-buyer-${stamp}@lazaada.test`,
 };
 
-type Verb = "get" | "post" | "patch";
+type Verb = "get" | "post" | "patch" | "delete";
 const as = (token: string) => (verb: Verb, path: string) => request(app)[verb](`/api/v1${path}`).set("Authorization", `Bearer ${token}`);
 let admin: ReturnType<typeof as>;
 let seller: ReturnType<typeof as>;
@@ -152,6 +152,7 @@ let keySeq = 0;
 const nextKey = (): string => `pf-${stamp}-${(keySeq += 1)}-0123456789`;
 
 async function placeOrder(paymentMethod: "mtn" | "telecel" = "mtn"): Promise<string> {
+  await buyer("delete", "/cart").expect(200); // an unpaid order leaves its items in the cart
   await buyer("post", "/cart/items").send({ productId, qty: 1 }).expect(201);
   return (await buyer("post", "/orders").send({ address, shippingMethod: "standard", paymentMethod }).expect(201)).body.id as string;
 }
