@@ -1,7 +1,7 @@
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/createApp.js";
 import { prisma } from "../src/db/prisma.js";
 import { redis } from "../src/db/redis.js";
@@ -346,6 +346,20 @@ describe("the ZazaPay account, for staff", () => {
       expect(seen.payouts).toHaveLength(2);
       expect(seen.problems[0]).toContain("wallets:read");
     } finally { zaza.state.noWalletScope = false; }
+  });
+
+  it("tells a firewall block from a refused key, and logs what ZazaPay support needs to lift it", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      zaza.state.blocked = 2;
+      const seen = await account();
+      expect(seen.balances).toBeNull();
+      expect(seen.problems).toHaveLength(1); // one cause, said once
+      expect(seen.problems[0]).toContain("9abc123def456789-IAD");
+      expect(seen.problems[0]).not.toContain("wallets:read");
+      const line = warn.mock.calls.map((c) => String(c[0])).find((l) => l.includes("zazapay_refused"));
+      expect(JSON.parse(line!)).toMatchObject({ status: 403, message: null, blocked: true, ray: "9abc123def456789-IAD", mitigated: "challenge" });
+    } finally { zaza.state.blocked = 0; warn.mockRestore(); }
   });
 
   it("is only for staff who may see payments, and is empty without keys", async () => {

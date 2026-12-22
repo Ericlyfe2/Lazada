@@ -44,19 +44,34 @@ function amountText(v: unknown): string {
 
 const badAnswer = (status: number): ProviderError => new ProviderError("ZAZAPAY_BAD_RESPONSE", "ZazaPay sent an answer we could not read", true, status);
 
+/**
+ * A firewall in front of ZazaPay (Cloudflare) turned our server away, so ZazaPay never saw the key. Only ZazaPay can lift it, and the
+ * ray ID is how they find the request.
+ */
+export class ZazapayBlockedError extends ProviderError {
+  constructor(public readonly ray: string | null) {
+    super("ZAZAPAY_BLOCKED", "Crypto payments are temporarily unavailable. Choose another way to pay.", false, 403);
+  }
+}
+
 function dataOf(res: HttpResponse): unknown {
   let body: Json = {};
+  let readable = true;
   try {
     body = obj(JSON.parse(res.body));
   } catch {
-    // handled below: no body means no success
+    readable = false; // handled below: no body means no success
   }
   if (res.status >= 200 && res.status < 300) {
     if (body["success"] !== true) throw badAnswer(res.status);
     return body["data"];
   }
   // The reason is for an operator (a wrong key, a missing scope, a blocked address); a customer sees a plain sentence.
-  console.warn(JSON.stringify({ event: "payments.zazapay_refused", status: res.status, message: str(body["message"])?.slice(0, 200) ?? null }));
+  // ZazaPay itself always answers in JSON, so a 403 in any other form came from the firewall in front of it.
+  const blocked = res.status === 403 && !readable;
+  const ray = str(res.headers["cf-ray"])?.slice(0, 60) ?? null;
+  console.warn(JSON.stringify({ event: "payments.zazapay_refused", status: res.status, message: str(body["message"])?.slice(0, 200) ?? null, blocked, ray, mitigated: str(res.headers["cf-mitigated"])?.slice(0, 40) ?? null }));
+  if (blocked) throw new ZazapayBlockedError(ray);
   if (res.status === 401 || res.status === 403) throw new ProviderError("ZAZAPAY_AUTH", "Crypto payments are temporarily unavailable. Choose another way to pay.", false, res.status);
   if (res.status === 429) throw new ProviderError("ZAZAPAY_BUSY", "ZazaPay is busy right now. Wait a minute and try again.", false, res.status);
   if (res.status === 400 && /^minimum payment/i.test(str(body["message"]) ?? "")) throw new ProviderError("ZAZAPAY_MINIMUM", "This is below the smallest crypto payment. Choose another way to pay.", false, res.status);

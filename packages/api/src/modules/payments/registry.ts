@@ -9,7 +9,7 @@ import { createPayPalClient } from "./providers/paypal.js";
 import { createPaystackClient } from "./providers/paystack.js";
 import { createFlashClient, flashcoinGate } from "./providers/flash.js";
 import { createUsdtClient } from "./providers/usdt.js";
-import { createZazapayClient } from "./providers/zazapay.js";
+import { ZazapayBlockedError, createZazapayClient } from "./providers/zazapay.js";
 import { cachedNodeHealth } from "../flashcoin/service.js";
 
 /** Builds a client only when the provider is actually available. */
@@ -155,17 +155,22 @@ export async function zazapayAccount(): Promise<ZazapayAccount> {
   const client = cfg.live && cfg.zazapay.config ? createZazapayClient(cfg.zazapay.config, httpFetch) : null;
   if (!client) return { configured: false, balances: null, payouts: null, problems: [] };
   const problems: string[] = [];
+  let blocked: string | null = null;
   const read = async <T>(what: string, scope: string, run: () => Promise<T>): Promise<T | null> => {
     try {
       return await run();
     } catch (e) {
+      if (e instanceof ZazapayBlockedError) {
+        blocked ??= `ZazaPay's firewall is blocking this shop's server, so crypto payments cannot start. Ask ZazaPay support to allow it${e.ray ? ` and give them this Cloudflare ray ID: ${e.ray}` : ""}.`;
+        return null;
+      }
       const status = e instanceof ProviderError ? e.status : null;
       problems.push(status === 401 || status === 403 ? `ZazaPay did not let this key read the ${what}. Check that the key is active and has the ${scope} permission.` : `The ${what} could not be read right now.`);
       return null;
     }
   };
   const [balances, payouts] = await Promise.all([read("balances", "wallets:read", () => client.balances()), read("payouts", "payments:read", () => client.payouts())]);
-  return { configured: true, balances, payouts, problems };
+  return { configured: true, balances, payouts, problems: blocked ? [blocked, ...problems] : problems };
 }
 
 /** Whether the configured provider can safely be offered right now. */

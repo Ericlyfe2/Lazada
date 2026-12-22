@@ -39,6 +39,8 @@ export interface FakeZazapay {
     ghsRate: number;
     /** How many of the next calls are told to slow down (429). */
     busy: number;
+    /** How many of the next calls a firewall in front of ZazaPay blocks (403 with a web page). */
+    blocked: number;
     balances: Record<string, unknown>[];
     payouts: Record<string, unknown>[];
     noWalletScope: boolean;

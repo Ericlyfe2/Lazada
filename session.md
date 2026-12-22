@@ -1596,3 +1596,17 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
   (`GET /admin/payments/zazapay`, `payments:view`, reads only). Balances need `wallets:read` on the key.
 - Left out: Bitcoin Lightning (ZazaPay does not allow it with automatic payouts) and price quotes (no sample in the docs).
 - No migration. Checks on scratch `lazaada_fresh`: API 802 (10 new), Playwright 91, shared 62, web unit 13, types, source lint and build, all clean.
+
+### 2026-12-22 — ZazaPay switched on
+- The owner set the webhook in ZazaPay, added the keys in Vercel and redeployed. Live now offers `zazapay` (orders $50 and up) and `cod`;
+  unsigned webhook 401, health 200. No real payment yet, so the key and signing secret are not proven.
+- The first API key was pasted into a chat; the owner was told to revoke it (not confirmed).
+- CI for `23c40be` failed once on a random USDT test (`usdtPayments.test.ts`, "never lets one transfer pay for two orders", about 1 in 99)
+  and passed on re-run. Not fixed.
+
+### 2026-12-22 — ZazaPay: first live order refused by its firewall (pushed to `main` at the owner's request)
+- Live log: `zazapay_refused`, 403, `message: null`. ZazaPay answers a bad key with 401 and a JSON message (tried with a made-up key from
+  this computer), so this most likely came from Cloudflare in front of it, blocking Vercel. Not proven: the log had no ray ID.
+- Now a 403 that is not JSON is logged with `blocked`, `ray` and `mitigated`, and Admin > Payments says so with the ray ID.
+- This explains the block; it does not lift it. ZazaPay support has to allow the server. Vercel's addresses change.
+- Checks: API 803 (1 new), shared 62, web unit 13, ZazaPay browser tests 3, types and lint pass. Full browser suite not rerun.
