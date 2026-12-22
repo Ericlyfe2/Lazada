@@ -5,6 +5,7 @@ import { parse } from "../../lib/errors.js";
 import { cardInclude, toCard, toSeller } from "../products/mapper.js";
 import { listProducts } from "../products/service.js";
 import { storefront } from "../storefront/service.js";
+import { flashSaleProducts } from "./flashSale.js";
 
 export const homeRouter = Router();
 
@@ -25,18 +26,19 @@ homeRouter.get("/home", async (req, res) => {
   const discounted = await prisma.product.findMany({
     where: { status: "ACTIVE", seller: { status: "APPROVED" }, compareAtMinor: { not: null } },
     orderBy: [{ soldCount: "desc" }, { id: "asc" }],
-    take: 12,
+    take: 2,
     include: cardInclude,
   });
   const cards = discounted.map((r) => toCard(r, ctx));
+  const flash = (await flashSaleProducts(req, res)).map((r) => toCard(r, ctx));
   const feed = await listProducts(parse(productsQuerySchema, req.query), ctx);
 
   const payload: HomePayload = {
     serverNow: new Date(now).toISOString(),
     trending: ["sketchbook", "phone case", "wireless earbuds", "backpack", "sneakers"],
     categories: await topCategories(),
-    promos: { products: cards.slice(0, 2), voucher: toMoney(5000n, ctx) },
-    flashSale: { endsAt: endsAt.toISOString(), items: cards.slice(2, 5) },
+    promos: { products: cards, voucher: toMoney(5000n, ctx) },
+    flashSale: { endsAt: endsAt.toISOString(), items: flash },
     feed,
     rateStale: ctx.stale,
   };

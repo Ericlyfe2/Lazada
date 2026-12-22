@@ -1632,3 +1632,11 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - **USDT:** starting it again returns the same payment and amount. Choosing another way to pay closes it if no transaction ID was given.
 - **Fee:** customers and staff see "Service fee" ($6.00, unchanged). The code and database still say `tax`.
 - Tests: new `cartKept.test.ts` (14), USDT browser test extended. Ten older test files now empty the cart before each separate purchase; no expected amounts changed. API 822, browser 92, shared 62, web 13, types, lint and build pass.
+
+### 2026-12-22: Flash Sale shows different products on every visit (pushed to `main` at the owner's request)
+- Before: always the same three (places 3 to 5 of the best-selling discounted products).
+- Now: `home/flashSale.ts` picks three from every discounted, in-stock product. A browser cookie `flash` (random seed + position,
+  180 days) means nothing repeats for that browser until all have been shown (392 in the seed data), then a new shuffle starts.
+- A reload, a new visit or signing in picks again (switching currency does too). Moving around the shop keeps the same three
+  (`staleTime: Infinity` on the home query). Cookie Policy mentions the cookie.
+- Tests: new `flashSale.test.ts` (5) and `e2e/flashSale.spec.ts`. API 827, browser 93, shared 62, web 13, types, lint, build pass.

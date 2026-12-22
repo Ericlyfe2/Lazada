@@ -158,7 +158,7 @@ export function CookiePolicyPage() {
       <section className="space-y-2">
         <H>Strictly necessary</H>
         <p>
-          A signed guest-cart cookie so the items in your basket survive a page reload, and a session cookie once you sign
+          A signed guest-cart cookie so the items in your basket survive a page reload, a small cookie that remembers which Flash Sale items you have already been shown, and a session cookie once you sign
           in so you stay signed in. The site will not work properly without these, so they are always on.
         </p>
       </section>

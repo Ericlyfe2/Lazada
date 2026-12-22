@@ -31,7 +31,8 @@ export function HomePage() {
     toast("Visual search is coming soon — for now, type what you're looking for.", "info");
     if (imageInputRef.current) imageInputRef.current.value = "";
   };
-  const home = useQuery({ queryKey: ["home", currency], queryFn: () => (takeEarly<HomePayload>("home", currency)?.catch(() => api<HomePayload>("/home?limit=1")) ?? api<HomePayload>("/home?limit=1")) });
+  // Asked once per visit (and again on sign-in), so the Flash Sale does not swap while the shopper moves around.
+  const home = useQuery({ queryKey: ["home", currency], staleTime: Infinity, queryFn: () => (takeEarly<HomePayload>("home", currency)?.catch(() => api<HomePayload>("/home?limit=1")) ?? api<HomePayload>("/home?limit=1")) });
 
   useEffect(() => {
     const on = () => setScrolled(window.scrollY > 40);
