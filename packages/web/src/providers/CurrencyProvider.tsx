@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { DEFAULT_DISPLAY_CURRENCY, DISPLAY_CURRENCIES, type CurrencyCode, type MePayload } from "@lazaada/shared";
 import { api, setApiCurrency } from "../lib/api";
 import { useAuth } from "./AuthProvider";
@@ -20,6 +20,8 @@ function initial(): CurrencyCode {
 
 interface CurrencyState {
   currency: CurrencyCode;
+  /** What the server offers (its SUPPORTED_CURRENCIES); one entry means there is nothing to switch. */
+  available: readonly CurrencyCode[];
   setCurrency: (c: CurrencyCode) => void;
 }
 const Ctx = createContext<CurrencyState | null>(null);
@@ -27,13 +29,32 @@ const Ctx = createContext<CurrencyState | null>(null);
 export function CurrencyProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   const { user } = useAuth();
-  const [currency, setState] = useState<CurrencyCode>(initial);
+  const [chosen, setState] = useState<CurrencyCode>(initial);
+  const list = useQuery({
+    queryKey: ["currencies"],
+    queryFn: () => api<{ currencies: { code: string }[] }>("/currencies"),
+    staleTime: Infinity,
+  });
+  // Until the server answers, keep the tab's choice and offer no switch (the server shows dollars for a
+  // currency it does not offer anyway); once it answers, a choice it does not offer falls back to dollars.
+  const available = useMemo(
+    () => (list.data ? DISPLAY_CURRENCIES.filter((c) => list.data.currencies.some((x) => x.code === c)) : [chosen]),
+    [list.data, chosen],
+  );
+  const currency = available.includes(chosen) ? chosen : DEFAULT_DISPLAY_CURRENCY;
   // Must be set before any child query runs.
   setApiCurrency(currency);
+  useEffect(() => {
+    if (currency === chosen) return;
+    // the tab asked for a currency the server stopped offering: forget it and fetch the prices again in dollars
+    try { sessionStorage.setItem(STORAGE_KEY, currency); } catch { /* storage can be blocked */ }
+    setState(currency);
+    void qc.invalidateQueries();
+  }, [currency, chosen, qc]);
 
   const setCurrency = useCallback(
     (c: CurrencyCode) => {
-      if (c === currency) return;
+      if (c === currency || !available.includes(c)) return;
       setApiCurrency(c);
       try { sessionStorage.setItem(STORAGE_KEY, c); } catch { /* the choice then lasts until the page is reloaded */ }
       setState(c);
@@ -41,10 +62,10 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
       // every price on screen was converted by the server, so ask again
       void qc.invalidateQueries();
     },
-    [currency, qc, user],
+    [currency, available, qc, user],
   );
 
-  const value = useMemo(() => ({ currency, setCurrency }), [currency, setCurrency]);
+  const value = useMemo(() => ({ currency, available, setCurrency }), [currency, available, setCurrency]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

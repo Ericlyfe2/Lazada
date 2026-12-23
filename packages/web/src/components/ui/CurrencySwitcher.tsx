@@ -1,13 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { DISPLAY_CURRENCIES, SYMBOL } from "@lazaada/shared";
+import { SYMBOL } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { useCurrency } from "../../providers/CurrencyProvider";
 
 export function CurrencySwitcher() {
-  const { currency, setCurrency } = useCurrency();
+  const { currency, available, setCurrency } = useCurrency();
+  if (available.length < 2) return null;
   return (
     <div role="group" aria-label="Currency" className="inline-flex shrink-0 overflow-hidden rounded-pill border border-hairline bg-surface">
-      {DISPLAY_CURRENCIES.map((c) => (
+      {available.map((c) => (
         <button
           key={c}
           type="button"

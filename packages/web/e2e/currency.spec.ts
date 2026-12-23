@@ -43,6 +43,20 @@ test("an old link or tab that asks for pounds is shown dollars", async ({ page }
   await expect(firstPrice(page)).toContainText("$");
 });
 
+test("with only dollars offered by the server, there is no switch and a tab left on cedis shows dollars", async ({ page }) => {
+  await page.route("**/api/v1/currencies", (route) =>
+    route.fulfill({ json: { base: "USD", currencies: [{ code: "USD", symbol: "$", exponent: 2, rate: "1", rateAsOf: new Date().toISOString() }] } }),
+  );
+  await page.addInitScript(() => sessionStorage.setItem("currency", "GHS"));
+  await page.goto("/search");
+  await expect(firstPrice(page)).toContainText("$");
+  await expect(firstPrice(page)).not.toContainText("GH");
+  await expect(page.getByRole("group", { name: "Currency" })).toHaveCount(0);
+  await expect(page.getByRole("note")).toHaveCount(0);
+  await page.goto("/");
+  await expect(page.getByRole("group", { name: "Currency" })).toHaveCount(0);
+});
+
 test("signing up with a US number keeps prices in dollars", async ({ page }) => {
   await page.goto("/register");
   await page.getByLabel("First name").fill("Ama");

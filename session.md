@@ -136,7 +136,7 @@ admin with `pnpm make-admin <email>` after signing up.
 Shop pages: `/`, `/mall`, `/search`, `/c/:slug`, `/p/:slug`, `/cart`, `/checkout`, `/pay/return`, `/orders`,
 `/orders/:id/receipt`, `/orders/:id/track`, `/wishlist`, `/account`, `/wallet`, `/support`, `/sell`, `/deliveries`,
 sign-in pages and legal pages. Admin pages sit under `/admin` with a grouped sidebar (a bottom bar on phones).
-A USD/GHS switch sits in the page bar; a note says cedi prices are converted and charged in dollars. Vercel Web
+A USD/GHS switch sits in the page bar when the server offers both (`SUPPORTED_CURRENCIES`; live is set to `USD`, so live has no switch); a note says cedi prices are converted and charged in dollars. Vercel Web
 Analytics loads in production builds only. Placeholders: Messages, image search, coins, vouchers, games.
 
 ## 8. Run and test locally
@@ -1654,3 +1654,9 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - Asked to "wire up" Paystack from its Transaction and Authentication pages. Already wired (2026-12-14): initialize, verify, list (daily look back), webhook. Charge authorization, partial debit, timeline, totals and export are still not used (no saved cards or Paystack reporting in the shop).
 - Gap from the Authentication page, fixed in `payments/config.ts`: restricted keys (`rk_`). `rk_test_` now counts as test mode (it was treated as live), and an `rk_` key without `PAYSTACK_WEBHOOK_SECRET` keeps Paystack off with that reason, because the older callback signature uses the secret key and every callback would be refused. `.env.example`: scope `transactions:write`.
 - Checked: `paystackPayments.test.ts` 29/29 (1 new) on a throwaway `lazaada_fresh` (dropped), API `tsc` and eslint on the changed files. Not tried with a real Paystack key.
+
+### 2026-12-23 — Cedi switch hidden on live (owner: no GHS on live)
+- Owner: do not add a GHS rate on live, then hide the cedi switch there. No rate was added.
+- Web: `CurrencyProvider` reads `/currencies` (which already follows `SUPPORTED_CURRENCIES`); the switch shows only when two are offered, and a tab left on cedis falls back to dollars and refetches. New browser test in `currency.spec.ts`.
+- Vercel production: `SUPPORTED_CURRENCIES=USD` added (preview and development keep both).
+- Checked on a throwaway `lazaada_fresh` (dropped): `currency.spec.ts` 5/5, web `tsc`, eslint on changed files.
