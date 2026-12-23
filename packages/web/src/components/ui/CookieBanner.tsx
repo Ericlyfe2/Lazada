@@ -34,7 +34,8 @@ export function CookieBanner() {
     <div
       role="region"
       aria-label="Cookie notice"
-      className="fixed inset-x-0 bottom-16 z-40 mx-auto w-full max-w-[430px] px-3 md:bottom-4 md:max-w-xl"
+      // above the floating Help button (z-50), which would otherwise sit on "Got it"
+      className="fixed inset-x-0 bottom-16 z-[60] mx-auto w-full max-w-[430px] px-3 md:bottom-4 md:max-w-xl"
     >
       <div className="flex flex-col gap-2 rounded-card border border-hairline bg-ink-900 px-4 py-3 text-white shadow-lg sm:flex-row sm:items-center sm:justify-between">
         <p className="t-meta leading-5">

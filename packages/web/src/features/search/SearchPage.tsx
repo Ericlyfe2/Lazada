@@ -59,15 +59,14 @@ export function SearchPage() {
           <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search products" placeholder="Search Lazaada" className="min-w-0 flex-1 rounded-pill border border-hairline bg-surface-alt px-3 py-1.5 outline-none" />
           <button type="submit" className="rounded-pill bg-pink px-3 py-1.5 font-semibold text-white">Search</button>
         </form>
-        <div className="relative flex items-center justify-between px-3 pb-2">
-          <div role="group" aria-label="Sort" className="no-scrollbar flex gap-3 overflow-x-auto">
+        <div className="relative flex items-center gap-3 px-3 pb-2">
+          {/* the sort row scrolls sideways on phones; Filter stays put, set apart by a divider */}
+          <div role="group" aria-label="Sort" className="no-scrollbar flex min-w-0 flex-1 gap-4 overflow-x-auto">
             {SORTS.map((s) => (
-              <button key={s.v} type="button" aria-pressed={sort === s.v} onClick={() => patch("sort", s.v)} className={`t-body shrink-0 ${sort === s.v ? "font-semibold text-pink" : "text-ink-600"}`}>{s.l}</button>
+              <button key={s.v} type="button" aria-pressed={sort === s.v} onClick={() => patch("sort", s.v)} className={`t-body shrink-0 py-1 ${sort === s.v ? "font-semibold text-pink" : "text-ink-600"}`}>{s.l}</button>
             ))}
           </div>
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={() => setSheet(true)} className="t-body text-ink-600">Filter</button>
-          </div>
+          <button type="button" onClick={() => setSheet(true)} className="t-body shrink-0 border-l border-ink-600/30 py-1 pl-3 font-semibold text-ink-900">Filter</button>
         </div>
       </header>
 

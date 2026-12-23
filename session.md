@@ -1660,3 +1660,10 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - Web: `CurrencyProvider` reads `/currencies` (which already follows `SUPPORTED_CURRENCIES`); the switch shows only when two are offered, and a tab left on cedis falls back to dollars and refetches. New browser test in `currency.spec.ts`.
 - Vercel production: `SUPPORTED_CURRENCIES=USD` added (preview and development keep both).
 - Checked on a throwaway `lazaada_fresh` (dropped): `currency.spec.ts` 5/5, web `tsc`, eslint on changed files.
+
+### 2026-12-23 — Phone layout fixes (owner: "jammed together" on phones)
+- Live sweep at phone size (9 pages): no console errors, no sideways page scroll. Two visible faults fixed:
+  the floating Help button covered the cookie notice's "Got it" (notice now `z-[60]`, above it); on Search, "Filter" ran into
+  the sideways-scrolling sort words ("NewFilter"); Filter now stays put with a divider and the sort row scrolls under it.
+- The owner's screenshot did not arrive, so pages behind sign-in (account, admin) were not checked.
+- Checked on a throwaway `lazaada_fresh` (dropped): cookieNotice, storefront, marketplace specs 7/7, web `tsc`, eslint; phone screenshots looked at.
