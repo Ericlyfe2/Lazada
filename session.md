@@ -1667,3 +1667,8 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
   the sideways-scrolling sort words ("NewFilter"); Filter now stays put with a divider and the sort row scrolls under it.
 - The owner's screenshot did not arrive, so pages behind sign-in (account, admin) were not checked.
 - Checked on a throwaway `lazaada_fresh` (dropped): cookieNotice, storefront, marketplace specs 7/7, web `tsc`, eslint; phone screenshots looked at.
+### 2026-12-23 — Admin pages checked on a phone
+- Signed in as a super admin on a throwaway local copy and screenshotted all 25 admin pages at 375px: no console errors, failed requests or sideways scroll.
+- Fixed: in the phone card layout of admin tables, a cell with several lines (Users: name, email, "No phone · id") spilled its later lines into the label column and overlapped. Every line now stays in the value column and long emails wrap (`tokens.css`, applies to all admin tables).
+- Seen but left: Products lists 50 products per page as tall cards (long scroll); Payments has a long provider list before the records tabs.
+- Checked: adminSweep, adminUsers, members specs 13/13; scratch DB dropped.

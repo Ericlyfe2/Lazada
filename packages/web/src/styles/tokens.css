@@ -301,7 +301,9 @@ tr:hover .admin-avatar { transform: rotate(-6deg) scale(1.08); }
   .admin-ui .admin-table tbody tr { padding: 12px 14px; border: 1px solid rgba(26, 26, 26, 0.07); border-radius: 18px; background: rgba(255, 255, 255, 0.96); box-shadow: 0 14px 28px -22px rgba(120, 0, 54, 0.6); animation-name: admin-in; }
   .admin-ui .admin-table tbody tr:hover { background: #fff; }
   .admin-ui .admin-table tbody td { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; align-items: center; width: 100%; padding: 6px 0; border: 0; }
-  .admin-ui .admin-table tbody td::before { content: attr(data-label); font-size: 12px; font-weight: 600; color: var(--ink-600); }
+  .admin-ui .admin-table tbody td::before { content: attr(data-label); font-size: 12px; font-weight: 600; color: var(--ink-600); align-self: start; }
+  /* a cell with several lines (name, email, phone…) keeps them all in the value column instead of spilling into the label's */
+  .admin-ui .admin-table tbody td[data-label] > * { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
   .admin-ui .admin-table tbody td:not([data-label])::before { content: none; }
   .admin-ui .admin-table tbody td:not([data-label]) { display: block; }
   .admin-ui .admin-table tbody td.admin-name-cell { display: flex; padding-bottom: 10px; border-bottom: 1px dashed #efdbe3; margin-bottom: 4px; }
