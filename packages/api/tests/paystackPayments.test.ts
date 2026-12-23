@@ -199,6 +199,21 @@ describe("what checkout offers", () => {
     Object.assign(process.env, ENV);
     expect((await health()).detail).toMatch(/test mode.*Ghana cedis/);
   });
+
+  it("takes a restricted key only with the webhook signing secret, and knows its test mode", async () => {
+    try {
+      Object.assign(process.env, ENV, { PAYSTACK_SECRET_KEY: "rk_test_vitest_restricted" });
+      delete process.env["PAYSTACK_WEBHOOK_SECRET"];
+      expect(await health()).toMatchObject({ available: false, detail: expect.stringMatching(/PAYSTACK_WEBHOOK_SECRET/) });
+      process.env["PAYSTACK_WEBHOOK_SECRET"] = "whsec_vitest";
+      const h = await health();
+      expect(h).toMatchObject({ available: true, detail: expect.stringMatching(/test mode/) });
+      expect(JSON.stringify(h)).not.toMatch(/vitest_restricted|whsec_vitest/);
+    } finally {
+      delete process.env["PAYSTACK_WEBHOOK_SECRET"];
+      Object.assign(process.env, ENV);
+    }
+  });
 });
 
 describe("paying", () => {

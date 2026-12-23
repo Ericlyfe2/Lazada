@@ -1640,3 +1640,17 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - A reload, a new visit or signing in picks again (switching currency does too). Moving around the shop keeps the same three
   (`staleTime: Infinity` on the home query). Cookie Policy mentions the cookie.
 - Tests: new `flashSale.test.ts` (5) and `e2e/flashSale.spec.ts`. API 827, browser 93, shared 62, web 13, types, lint, build pass.
+
+### 2026-12-22: typecheck and lint check
+- `pnpm typecheck` passes with nothing to fix.
+- `pnpm lint` reported 1952 errors, all in `packages/api/public` (web build output, gitignored). Added it to the ESLint ignores in `eslint.config.js`. Lint now passes. Not committed.
+- Tests: shared 62, web unit 13, API 827 of 827 on scratch `lazaada_fresh` (dropped after). Against `.env`'s `lazaada` the API run fails (51 files): that dev database stops at migration `20261223000000_catalogue_upgrade` and has an extra `20261206000001_search_index` not in the repo. Left untouched. Playwright not run.
+
+### 2026-12-23: Watch video skill installed (outside the repo)
+- Installed the `watch@claude-video` Claude Code plugin (v0.3.2, user scope) from `bradautomates/claude-video`, and with winget installed yt-dlp 2026.12.12 and Deno 2.9.10. FFmpeg 9.0.2 and Python 3.12 were already installed. Its `setup.py --json` check reports `status: ready` (local engine). No Gemini key and no speech-to-text option set yet. No project files changed.
+- Later the same day: set up WhisperX for Watch (`setup.py --install-whisperx --backend whisperx --detail balanced`). It installed WhisperX 3.8.6 in `~/.cache/watch/whisperx-venv` and downloaded the small model and the Silero model; a warm-up test on silent audio ran. Speech-to-text fallback is now local WhisperX, with balanced detail.
+
+### 2026-12-23 — Paystack restricted keys (not committed)
+- Asked to "wire up" Paystack from its Transaction and Authentication pages. Already wired (2026-12-14): initialize, verify, list (daily look back), webhook. Charge authorization, partial debit, timeline, totals and export are still not used (no saved cards or Paystack reporting in the shop).
+- Gap from the Authentication page, fixed in `payments/config.ts`: restricted keys (`rk_`). `rk_test_` now counts as test mode (it was treated as live), and an `rk_` key without `PAYSTACK_WEBHOOK_SECRET` keeps Paystack off with that reason, because the older callback signature uses the secret key and every callback would be refused. `.env.example`: scope `transactions:write`.
+- Checked: `paystackPayments.test.ts` 29/29 (1 new) on a throwaway `lazaada_fresh` (dropped), API `tsc` and eslint on the changed files. Not tried with a real Paystack key.

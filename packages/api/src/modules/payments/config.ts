@@ -177,10 +177,16 @@ export function paymentConfig(): PaymentConfig {
     webhookSecret: env("PAYSTACK_WEBHOOK_SECRET"),
     currency: paystackCurrency === "USD" ? "USD" : "GHS",
     baseUrl: (env("PAYSTACK_API_BASE_URL") ?? "https://api.paystack.co").replace(/\/$/, ""),
-    testMode: get("PAYSTACK_SECRET_KEY").startsWith("sk_test_"),
+    // Secret (sk_) or restricted (rk_) key; each has a test and a live variant.
+    testMode: /^(sk|rk)_test_/.test(get("PAYSTACK_SECRET_KEY")),
   }));
-  // The two mistakes that are easy to make: the public key in the secret's place, and a currency we cannot convert to.
-  if (paystack.config?.secretKey.startsWith("pk_")) paystack.missing.push("PAYSTACK_SECRET_KEY (this is the public key; use the one that starts with sk_)");
+  // The mistakes that are easy to make: the public key in the secret's place, and a currency we cannot convert to.
+  if (paystack.config?.secretKey.startsWith("pk_")) paystack.missing.push("PAYSTACK_SECRET_KEY (this is the public key; use the one that starts with sk_ or rk_)");
+  // Paystack signs the older callback header with the secret key, which a restricted key is not: without the
+  // signing secret every callback would be refused, so a restricted key needs it.
+  if (paystack.config?.secretKey.startsWith("rk_") && !paystack.config.webhookSecret) {
+    paystack.missing.push("PAYSTACK_WEBHOOK_SECRET (needed with a restricted rk_ key)");
+  }
   if (paystack.config && paystackCurrency !== "USD" && paystackCurrency !== "GHS") paystack.missing.push("PAYSTACK_CURRENCY (GHS or USD)");
   if (paystack.missing.length > 0) paystack.config = null;
 
