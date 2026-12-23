@@ -45,11 +45,24 @@ test("admin adds a product, edits its price inline, sees it in US dollars on the
   await sections.getByRole("link", { name: "Products" }).click();
   await expect(sections).toBeHidden();
 
+  // on a phone the list is short cards, a dozen to a page, all closed, and the add form waits behind a button
+  const cards = page.getByRole("list", { name: "Products" }).getByRole("listitem");
+  await expect(cards).toHaveCount(12);
+  await expect(cards.first().getByRole("button", { expanded: false })).toBeVisible();
+  await expect(page.getByLabel("New product title")).toHaveCount(0);
+  await page.getByRole("button", { name: "New product" }).click();
   await page.getByLabel("New product title").fill(title);
   await page.getByLabel("New product price in USD").fill("12.34");
   await page.getByRole("button", { name: "Add product" }).click();
+  await expect(page.getByRole("status")).toHaveText("Product added.");
+  await expect(page.getByLabel("New product title")).toHaveCount(0);
 
+  // a search that finds exactly one product opens its card by itself; tapping its line closes and reopens it
   await page.getByLabel("Filter products").fill(title);
+  await expect(cards).toHaveCount(1);
+  await page.getByRole("button", { name: `Close ${title}` }).click();
+  await expect(page.getByRole("button", { name: `Edit price of ${title}`, exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: `Open ${title}` }).click();
   const priceBtn = page.getByRole("button", { name: `Edit price of ${title}`, exact: true });
   await expect(priceBtn).toHaveText("12.34");
 

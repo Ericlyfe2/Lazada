@@ -177,6 +177,18 @@ for (const size of [SIZES[0], SIZES[2]]) {
       await expect(overview).toBeVisible();
       await expect(overview.getByText("Confirmed by a provider")).toBeVisible();
       await expect(overview.getByText("Recorded by hand")).toBeVisible();
+      // providers: one folded line on a phone (none here is set up and off), every card on larger screens
+      const fold = page.locator("details", { hasText: "Payment providers" });
+      if (size.name === "phone") {
+        await expect(fold.locator("summary")).toContainText(/\d+ available/);
+        await expect(fold).not.toHaveAttribute("open");
+        await expect(page.getByText("Stablecoin", { exact: false })).toBeHidden();
+        await fold.locator("summary").click();
+        await expect(fold).toHaveAttribute("open");
+        await fold.locator("summary").click();
+      } else {
+        await expect(fold).toHaveCount(0);
+      }
       await healthy(page, `${size.name} payments records`);
 
       await page.getByRole("tab", { name: "Online attempts" }).click();

@@ -1672,3 +1672,10 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - Fixed: in the phone card layout of admin tables, a cell with several lines (Users: name, email, "No phone · id") spilled its later lines into the label column and overlapped. Every line now stays in the value column and long emails wrap (`tokens.css`, applies to all admin tables).
 - Seen but left: Products lists 50 products per page as tall cards (long scroll); Payments has a long provider list before the records tabs.
 - Checked: adminSweep, adminUsers, members specs 13/13; scratch DB dropped.
+
+### 2026-12-23 — Admin Products and Payments compact on phones
+- Products (below 48rem): 12 per page (was 50; the API already took `take`), each a one-line card (title, price, status, stock: out / low at 5 or less / count). Tap opens the same editors as the table, one card at a time; a search that finds exactly one product opens it by itself. The add form sits behind "New product" and closes after a save ("Product added."). The title filter moved outside the disabled form, so view-only roles can now search (desktop too).
+- Payments (phone): providers fold into one line ("5 available · 3 not set up"), opening by itself while a set-up provider is off and listing those first; the per-provider table shows only providers with attempts in the period, else one line. Overview figures two across.
+- Logic in `features/admin/compact.ts` (9 unit tests); `lib/useMediaQuery.ts`. Desktop and tablet layouts unchanged.
+- Checked on a throwaway `lazaada_fresh` (dropped): admin, paymentsBrowser (3 sizes), members, adminSweep, adminUsers, marketplace, zazapayCheckout 27/27; web unit 22; tsc, eslint, build; phone screenshots looked at.
+- Slip, no harm: one test run started from the wrong folder with no database set; checked afterwards that the dev database `lazaada` got no new users, products or orders.

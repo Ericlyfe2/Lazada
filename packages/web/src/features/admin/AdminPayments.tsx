@@ -13,6 +13,7 @@ import {
   type AdminPaymentList,
   type FlashcoinAdminReport,
   type PaymentsSummary,
+  type ProviderHealth,
   type ProviderStatusReport,
   type ReconciliationKind,
   type ReconciliationReport,
@@ -20,9 +21,11 @@ import {
 } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { downloadFile } from "../../lib/download";
+import { usePhone } from "../../lib/useMediaQuery";
 import { useAuth } from "../../providers/AuthProvider";
 import { ErrorCard } from "../../components/ui/States";
 import { Table, inputCls } from "./cells";
+import { activeProviders, providerSummary } from "./compact";
 
 const TAKE = 25;
 
@@ -84,20 +87,26 @@ function Overview({ range }: { range: Range }) {
     queryFn: () => api<PaymentsSummary>(`/admin/payments/summary?${key}`),
     placeholderData: (prev) => prev,
   });
+  const phone = usePhone();
   if (q.isError) return <ErrorCard message="Could not load the payments overview." onRetry={() => void q.refetch()} />;
   if (!q.data) return <div className="skeleton h-28 rounded-card" aria-hidden="true" />;
   const s = q.data;
+  // a phone lists only providers that had attempts in the period; rows of zeros say nothing
+  const rows = phone ? activeProviders(s.byProvider) : s.byProvider;
   return (
     <section aria-label="Payments overview" className="space-y-2">
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
         <Figure label="Confirmed by a provider" value={`$${s.verifiedCollected}`} note="Money a payment provider confirmed" />
         <Figure label="Recorded by hand" value={`$${s.manuallyRecorded}`} note="Pay on delivery, or a manual entry. Not provider-confirmed." />
         <Figure label="Waiting on a provider" value={`$${s.initiatedPending.amount}`} note={`${s.initiatedPending.count} open attempt${s.initiatedPending.count === 1 ? "" : "s"}. Not collected yet.`} />
         <Figure label="Refunded" value={`$${s.refunded}`} note="From recorded refunds" />
         <Figure label="Record mismatches" value={String(s.discrepancies)} tone={s.discrepancies > 0 ? "text-mall" : "text-accent-green"} note={s.discrepancies > 0 ? "See the Reconciliation tab" : "Nothing to fix"} />
       </div>
+      {rows.length === 0 ? (
+        <p className="t-meta rounded-card border border-hairline bg-surface p-3 text-ink-600">No online payment attempts in this period.</p>
+      ) : (
       <Table caption="Online payments by provider" head={["Provider", "Attempts", "Succeeded", "Failed", "Expired", "Open", "Collected"]}>
-        {s.byProvider.map((p) => (
+        {rows.map((p) => (
           <tr key={p.provider}>
             <td className="px-2">{p.label}</td>
             <td className="px-2 tabular-nums">{p.attempts}</td>
@@ -109,6 +118,7 @@ function Overview({ range }: { range: Range }) {
           </tr>
         ))}
       </Table>
+      )}
     </section>
   );
 }
@@ -195,22 +205,43 @@ function ProviderStrip() {
     queryFn: () => api<ProviderStatusReport>("/admin/payments/providers"),
     refetchInterval: 60_000,
   });
+  const phone = usePhone();
   if (q.isError) return <ErrorCard message="Could not load provider status." onRetry={() => void q.refetch()} />;
   if (!q.data) return <div className="skeleton h-20 rounded-card" aria-hidden="true" />;
-  return (
-    <div className="grid gap-2 sm:grid-cols-3">
-      {q.data.providers.map((p) => (
-        <div key={p.provider} className="rounded-card border border-hairline bg-surface p-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="t-body font-semibold">{p.label}</p>
-            <Badge tone={p.available ? "bg-accent-green/10 text-accent-green" : "bg-mall/10 text-mall"}>
-              {p.available ? "Available" : p.configured ? "Off" : "Not configured"}
-            </Badge>
-          </div>
-          <p className="t-meta mt-1 text-ink-600">{p.detail}</p>
-        </div>
-      ))}
+  const card = (p: ProviderHealth) => (
+    <div key={p.provider} className="rounded-card border border-hairline bg-surface p-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="t-body font-semibold">{p.label}</p>
+        <Badge tone={p.available ? "bg-accent-green/10 text-accent-green" : "bg-mall/10 text-mall"}>
+          {p.available ? "Available" : p.configured ? "Off" : "Not configured"}
+        </Badge>
+      </div>
+      <p className="t-meta mt-1 text-ink-600">{p.detail}</p>
     </div>
+  );
+  if (!phone) return <div className="grid gap-2 sm:grid-cols-3">{q.data.providers.map(card)}</div>;
+  const s = providerSummary(q.data.providers);
+  return (
+    // one line on a phone; it opens by itself while a set-up provider is off, so a problem is never folded away
+    <ProviderFold key={String(s.needsAttention)} startOpen={s.needsAttention} summary={s.text} alert={s.needsAttention}>
+      {s.ordered.map(card)}
+    </ProviderFold>
+  );
+}
+
+function ProviderFold({ startOpen, summary, alert, children }: { startOpen: boolean; summary: string; alert: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(startOpen);
+  return (
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)} className="rounded-card border border-hairline bg-surface">
+      <summary className="flex cursor-pointer items-center justify-between gap-2 p-3">
+        <span className="min-w-0">
+          <span className="t-body block font-semibold">Payment providers</span>
+          <span className={`t-meta block ${alert ? "font-semibold text-mall" : "text-ink-600"}`}>{summary}</span>
+        </span>
+        <span className="t-meta shrink-0 text-ink-600">{open ? "Hide" : "Show"}</span>
+      </summary>
+      <div className="space-y-2 border-t border-hairline p-2">{children}</div>
+    </details>
   );
 }
 
