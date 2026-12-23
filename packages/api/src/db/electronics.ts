@@ -1,13 +1,13 @@
 import type { DraftItem } from "./drafts.js";
 
 /**
- * Consoles and gaming laptops. Every price is one a US shop was asking for that exact configuration; where each came
+ * Consoles (under Gaming) and gaming laptops (under Computers). Every price is one a US shop was asking for that exact configuration; where each came
  * from, and when, is in docs/electronics-price-sources.md. Prices move: check them again before making an item active.
  * Photos under a Creative Commons licence need their credit shown, so it is part of the specifications.
  */
 const SLIM_PHOTO = { "Photo credit": "Kskhh, CC BY-SA 4.0, via Wikimedia Commons (resized)" };
 const ps = (key: string, title: string, description: string, priceMinor: bigint, photo: string | null, model: string, specs: Record<string, string>): DraftItem =>
-  ({ sku: `ELC-${key}`, slug: `${key}-elc`, title, description, categorySlug: "electronics", priceMinor, photo, brand: "Sony", model, specs });
+  ({ sku: `ELC-${key}`, slug: `${key}-elc`, title, description, categorySlug: "gaming", priceMinor, photo, brand: "Sony", model, specs });
 const laptop = (key: string, brand: string, model: string, title: string, priceMinor: bigint, photo: string | null, specs: Record<string, string>): DraftItem =>
   ({ sku: `ELC-${key}`, slug: `${key}-elc`, title, description: `${title}. ${specs["Processor"]}, ${specs["Graphics"]}, ${specs["Memory"]} memory and ${specs["Storage"]} storage.`, categorySlug: "computers", priceMinor, photo, brand, model, specs });
 

@@ -217,5 +217,25 @@ products show the credit in their specifications; keep it there for as long as t
 | ps5-pro | File:PlayStation 5 Pro no disc drive.jpg | BeatEmUps | CC BY 3.0 | [source](https://commons.wikimedia.org/wiki/File:PlayStation_5_Pro_no_disc_drive.jpg) |
 | rog-strix-g16 | File:ROG Strix G16 2026-08-08 ASUS 03.jpg | P1898 | CC BY 4.0 | [source](https://commons.wikimedia.org/wiki/File:ROG_Strix_G16_2026-08-08_ASUS_03.jpg) |
 | ps5-slim | File:Playstation 5 modèle slim (édition standard avec lecteur de disque amovible.png | Back to our history | CC0 | [source](https://commons.wikimedia.org/wiki/File:Playstation_5_mod%C3%A8le_slim_(%C3%A9dition_standard_avec_lecteur_de_disque_amovible.png) |
+| dualsense-white | File:Playstation DualSense Controller.png | Alex Cochrane | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Playstation_DualSense_Controller.png) |
+| dualsense-midnight-black | File:Playstation 5 DualSense controller in Midnight Black, 2026-02-07 (front).jpg | Chris Woodrich | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Playstation_5_DualSense_controller_in_Midnight_Black,_2026-02-07_(front).jpg) |
+| dualsense-cobalt-blue | File:DualSense Wireless Controller Cobalt Blue.jpg | Sonson2 | CC0 | [source](https://commons.wikimedia.org/wiki/File:DualSense_Wireless_Controller_Cobalt_Blue.jpg) |
+| dualsense-edge | File:DualSense Edge Controller.jpg | Sonson2 | CC0 | [source](https://commons.wikimedia.org/wiki/File:DualSense_Edge_Controller.jpg) |
+| playstation-portal | File:PlayStation Portal.jpg | ArlindoPereira | CC BY 4.0 | [source](https://commons.wikimedia.org/wiki/File:PlayStation_Portal.jpg) |
+| xbox-series-x | File:Xbox Series X 2 (transparent background).png | Der. Bellemer | CC BY 4.0 | [source](https://commons.wikimedia.org/wiki/File:Xbox_Series_X_2_(transparent_background).png) |
+| xbox-controller-robot-white | File:Xbox Series S with controller (transparent background).png (cropped) | AsmodeanUnderscore | CC BY 4.0 | [source](https://commons.wikimedia.org/wiki/File:Xbox_Series_S_with_controller_(transparent_background).png) |
+| switch-2 | File:Joy-Con 2 mit Nintendo Switch 2 und Docking Station 20250605 01.png | PantheraLeo1359531 | CC BY 4.0 | [source](https://commons.wikimedia.org/wiki/File:Joy-Con_2_mit_Nintendo_Switch_2_und_Docking_Station_20250605_01.png) |
+| switch-oled-white | File:Nintendo Switch OLED model (white).jpg | Evan0512 | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Nintendo_Switch_OLED_model_(white).jpg) |
+| switch-lite-grey | File:Nintendo Switch Lite Grey - 01.jpg | DYVER | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Nintendo_Switch_Lite_Grey_-_01.jpg) |
+| switch-lite-turquoise | File:Nintendo Switch Lite (turquoise) - 1.jpg | KKPCW | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Nintendo_Switch_Lite_(turquoise)_-_1.jpg) |
+| joy-con-2 | File:Beide Joy-Con 2 20250607 RAW-Export.png | PantheraLeo1359531 | CC BY 4.0 | [source](https://commons.wikimedia.org/wiki/File:Beide_Joy-Con_2_20250607_RAW-Export.png) |
+| switch-2-pro-controller | File:Switch 2 Pro Controller.jpg | 茅野ふたば | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Switch_2_Pro_Controller.jpg) |
+| steam-deck-oled | File:Steam Deck OLED framsida hemskärm.jpg | SparklesTrainNerd | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Steam_Deck_OLED_framsida_hemsk%C3%A4rm.jpg) |
+| sandisk-ultra-usb3 | File:Sandisk Ultra USB Flash Drive.png | Korail2012 | CC BY-SA 3.0 | [source](https://commons.wikimedia.org/wiki/File:Sandisk_Ultra_USB_Flash_Drive.png) |
+| sandisk-ultra-flair | File:SanDisk Ultra Flair 128GB (Front).jpg | ScienceOS | CC BY 4.0 | [source](https://commons.wikimedia.org/wiki/File:SanDisk_Ultra_Flair_128GB_(Front).jpg) |
+| xbox-elite-series-2 | File:Controller Xbox Elite 2.jpg (cropped) | A7N8X | CC0 | [source](https://commons.wikimedia.org/wiki/File:Controller_Xbox_Elite_2.jpg) |
+| wd-elements-2tb | File:2TB WD Elements Portable 1 2016-07-03.jpg | Fastily | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:2TB_WD_Elements_Portable_1_2016-07-03.jpg) |
 
 The items ending in `-illustration` are drawings made for this project, not photographs, and say so on the picture.
+
+Most gaming-gear photos (`db/gaming.ts`, added 2026-12-23) are CC BY or CC BY-SA, not CC0: each of those products shows its credit under "Photo credit" in its specifications. Several were cropped or trimmed and all were resized.

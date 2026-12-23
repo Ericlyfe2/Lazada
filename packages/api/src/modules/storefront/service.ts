@@ -61,7 +61,7 @@ export async function storefront(ctx: RateContext): Promise<Omit<StorefrontPaylo
   shelf("deals", "Deals you don't want to miss", "/search?deals=true", deals);
   shelf("recent", "Recently added", "/search?sort=newest", recent);
   shelf("supplier", "From our suppliers", "/search?seller=lazaada-marketplace&sort=newest", fromSuppliers);
-  for (const [key, title, slugs] of [["electronics", "Electronics", ["electronics", "phones-tablets", "computers"]], ["fashion", "Fashion", ["fashion", "shoes", "bags"]], ["home", "Home", ["appliances", "kitchen", "furniture-decor"]], ["beauty", "Beauty", ["beauty"]]] as const) {
+  for (const [key, title, slugs] of [["electronics", "Electronics", ["electronics", "phones-tablets", "computers"]], ["gaming", "Gaming", ["gaming"]], ["fashion", "Fashion", ["fashion", "shoes", "bags"]], ["home", "Home", ["appliances", "kitchen", "furniture-decor"]], ["beauty", "Beauty", ["beauty"]]] as const) {
     shelf(key, title, `/c/${slugs[0]}`, await find(inCategories([...slugs]), [{ soldCount: "desc" }, { id: "asc" }]));
   }
 

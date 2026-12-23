@@ -1,14 +1,16 @@
-/** Adds one of our prepared lists to a shop as drafts: `tsx src/scripts/addDrafts.ts jewellery|electronics <shop-slug> [--remote]`. */
+/** Adds one of our prepared lists to a shop as drafts: `tsx src/scripts/addDrafts.ts jewellery|electronics|gaming <shop-slug> [--remote]`. */
 import "../config/env.js"; // loads .env before anything reads DATABASE_URL
 import { addDrafts } from "../db/drafts.js";
 import { ELECTRONICS } from "../db/electronics.js";
+import { GAMING, setUpGaming } from "../db/gaming.js";
+import { demoPhotoUrls } from "../db/demoPhotos.js";
 import { jewelleryDrafts } from "../db/jewellery.js";
 import { prisma } from "../db/prisma.js";
 
 const [list, shop, flag] = process.argv.slice(2);
-const items = list === "jewellery" ? jewelleryDrafts() : list === "electronics" ? ELECTRONICS : null;
+const items = list === "jewellery" ? jewelleryDrafts() : list === "electronics" ? ELECTRONICS : list === "gaming" ? GAMING : null;
 if (!items || !shop || (flag !== undefined && flag !== "--remote")) {
-  console.error("Usage: addDrafts.ts jewellery|electronics <shop-slug> [--remote]");
+  console.error("Usage: addDrafts.ts jewellery|electronics|gaming <shop-slug> [--remote]");
   process.exit(2);
 }
 const local = /@(localhost|127\.0\.0\.1)[:/]/.test(process.env["DATABASE_URL"] ?? "");
@@ -17,6 +19,11 @@ if (!local && flag !== "--remote") {
   process.exit(2);
 }
 try {
+  // Consoles live under Gaming, so the category has to exist before either list goes in.
+  if (list === "gaming" || list === "electronics") {
+    const { moved } = await setUpGaming(prisma, demoPhotoUrls("dualsense-white", 0)[0] ?? null);
+    if (moved) console.log(`Moved ${moved} PlayStations into Gaming.`);
+  }
   const { added, skipped } = await addDrafts(prisma, shop, items);
   console.log(`${local ? "Local" : "Remote"} database: added ${added.length} drafts, left ${skipped.length} already there.`);
 } catch (e) {
