@@ -73,8 +73,8 @@ products show the credit in their specifications; keep it there for as long as t
 | steam-iron | File:Philips steam iron model HD 1256 A.jpg | Unknown | CC0 | [source](https://commons.wikimedia.org/wiki/File:Philips_steam_iron_model_HD_1256_A.jpg) |
 | deep-freezer-200l | File:Freezer 1.jpg | Unknown | CC0 | [source](https://commons.wikimedia.org/wiki/File:Freezer_1.jpg) |
 | air-fryer-4l | Air fryer illustration | Drawn for this demo catalogue | CC0 | drawn for this project |
-| kente-print-shirt | File:Traditional Kente of Volta region.jpg | Unknown | CC0 | [source](https://commons.wikimedia.org/wiki/File:Traditional_Kente_of_Volta_region.jpg) |
-| ankara-dress | File:Igbo woman wearing kiri kiri star fabric attire with Ichafu.jpg | Unknown | CC0 | [source](https://commons.wikimedia.org/wiki/File:Igbo_woman_wearing_kiri_kiri_star_fabric_attire_with_Ichafu.jpg) |
+| kente-print-shirt | File:Check Shirt (183265525).jpeg (cropped) | Sohail Ahmed | CC0 | [source](https://commons.wikimedia.org/wiki/File:Check_Shirt_(183265525).jpeg) |
+| ankara-dress | File:2008 Dries van Noten dress, printed silk 01.jpg | Rhode Island School of Design Museum | CC0 | [source](https://commons.wikimedia.org/wiki/File:2008_Dries_van_Noten_dress,_printed_silk_01.jpg) |
 | cargo-trousers | File:Cargo pants 001.jpg | Unknown | CC0 | [source](https://commons.wikimedia.org/wiki/File:Cargo_pants_001.jpg) |
 | cargo-trousers | Top 10 Best Cargo Pants for Women & Men | samuelemunemu321 | Public domain | [source](https://www.flickr.com/photos/144303299@N04/51915195883) |
 | running-sneakers | Running Shoes | JESHOOTS.com | CC0 | [source](https://stocksnap.io/photo/running-shoes-645GI8G1W4) |
@@ -94,12 +94,11 @@ products show the credit in their specifications; keep it there for as long as t
 | slim-fit-jeans | File:Levi's 501 jeans 'small e' Red Tab (2025-12-19) 4.jpg | Unknown | CC0 | [source](https://commons.wikimedia.org/wiki/File:Levi%27s_501_jeans_%27small_e%27_Red_Tab_%282025-12-19%29_4.jpg) |
 | hoodie | File:Hoodie m7agar.jpg | Unknown | CC0 | [source](https://commons.wikimedia.org/wiki/File:Hoodie_m7agar.jpg) |
 | hoodie | File:Man in a red hoodie sitting on steps, São Paulo.jpg | Unknown | CC0 | [source](https://commons.wikimedia.org/wiki/File:Man_in_a_red_hoodie_sitting_on_steps,_S%C3%A3o_Paulo.jpg) |
-| palm-oil-1l | File:Products of Palm oil.jpg | Unknown | CC0 | [source](https://commons.wikimedia.org/wiki/File:Products_of_Palm_oil.jpg) |
-| palm-oil-1l | File:RED OIL (Manja).jpg | Unknown | CC0 | [source](https://commons.wikimedia.org/wiki/File:RED_OIL_%28Manja%29.jpg) |
+| palm-oil-1l | File:Coconut-oil-on-wooden-spoon.jpg | greek food ta mystika | CC0 | [source](https://commons.wikimedia.org/wiki/File:Coconut-oil-on-wooden-spoon.jpg) |
 | jollof-rice-spice-mix | Colorful Spices | Foodie Girl | CC0 | [source](https://stocksnap.io/photo/colorful-spices-S1T2EZBMKB) |
 | jollof-rice-spice-mix | Colorful Spices | Foodie Girl | CC0 | [source](https://stocksnap.io/photo/colorful-spices-MGEIK1MVQX) |
 | jollof-rice-spice-mix | colori | ky0nch3ng | CC0 | [source](https://www.flickr.com/photos/148714304@N03/36910555396) |
-| gari-5kg | File:White garri made from cassava.jpg | Unknown | CC0 | [source](https://commons.wikimedia.org/wiki/File:White_garri_made_from_cassava.jpg) |
+| gari-5kg | File:Flour 01.jpg | Shams948 | CC0 | [source](https://commons.wikimedia.org/wiki/File:Flour_01.jpg) |
 | tom-brown-cereal-1kg | File:Fruit and Honey French Oatmeal 2.jpg | Unknown | CC0 | [source](https://commons.wikimedia.org/wiki/File:Fruit_and_Honey_French_Oatmeal_2.jpg) |
 | tom-brown-cereal-1kg | File:Oatmeal with butternut.jpg | Unknown | CC0 | [source](https://commons.wikimedia.org/wiki/File:Oatmeal_with_butternut.jpg) |
 | cocoa-powder-500g | Cocoa Powder | Jess Watters | CC0 | [source](https://stocksnap.io/photo/cocoa-powder-1TAD4EJHVV) |

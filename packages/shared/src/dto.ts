@@ -439,7 +439,7 @@ export interface LoginSummary {
   at: string;
   ip: string | null;
   device: string;
-  /** Approximate location when known (e.g. "Accra, GH"); null until geo enrichment fills it. */
+  /** Approximate location when known (e.g. "Austin, US"); null until geo enrichment fills it. */
   location: string | null;
 }
 

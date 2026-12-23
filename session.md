@@ -1697,3 +1697,11 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - Owner then asked: make them all active. Done in LIVE for the 36 `GAM-*` products only (all were untouched drafts): stock 10, ACTIVE. No supplier cost entered yet.
 - Undo: archive the `GAM-*` products; move the 7 PlayStation `ELC-*` products back to Electronics.
 - Checked on a throwaway `lazaada_fresh` (dropped): API 833/833, tsc, eslint; script run twice (second run adds nothing). Live API: `/categories` shows Gaming 7.
+
+### 2026-12-23 — Ghana names removed from the live shop (LIVE database changed at the owner's request)
+- Owner: "Anything about Ghana, Africa remove it and make it US" (screenshot: a product sold by "Adinkra Fashion House, Kumasi").
+- Cause: the code went US in `9f158dc`, but the live rows were made by the older Ghana seed and never renamed.
+- LIVE, via `scripts/renameToUs.ts --remote` (new `db/usNames.ts`): the 12 old shops renamed to the seed's US shops (name, link, city, logo; e.g. Adinkra Fashion House → Heritage Fashion House, Atlanta, GA; Kumasi Tech Hub → Brooklyn Tech Hub), 5 other shops' Ghana cities changed (Accra → Austin, TX, etc.), 357 product titles and links renamed by the seed's `DISPLAY_NAME` list (Gari → Tapioca Flour, Kente Print Shirt → Patterned Shirt, ...), 943 generated descriptions rewritten. Descriptions a person typed and people's own addresses and phone numbers were not touched. Rerunning changes nothing; `--dry-run` reports without keeping anything.
+- Pictures: kente cloth, an Ankara dress, palm oil and gari photos replaced by CC0 photos of a check shirt, a printed dress, coconut oil and flour (`docs/demo-photo-credits.md`); 53 live products repointed. Some photo file names still contain old words (e.g. `ghana-honey-…jpg`); shoppers do not see them.
+- Old shop links (`/s/kumasi-tech-hub` etc.) now 404. Checkout on live only offers crypto, so the Ghana payment code (Paystack cedis, MoMo) stays off and unseen.
+- Checked: API 837/837 on a throwaway DB (dropped), lint, tsc. Live API: products show US shops and cities; home page text has no Ghana words.
