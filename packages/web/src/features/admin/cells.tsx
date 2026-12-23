@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../../lib/api";
+import { usePhone } from "../../lib/useMediaQuery";
+import { phoneSlice } from "./compact";
 
 const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : "Save failed");
 
@@ -164,4 +166,21 @@ export function Pager({ data, noun, onPage }: { data: { total: number; page: num
       <button type="button" disabled={page * take >= total} onClick={() => onPage(page + 1)} className={button}>Next</button>
     </nav>
   );
+}
+
+/**
+ * On a phone, a long read-only list (a history or log) shows its newest `limit` rows with a "Show all" button below;
+ * larger screens always show everything. Not for lists of editable rows: an edit can re-sort a row out of view.
+ */
+export function useShortList<T>(items: readonly T[], limit: number, noun: string): { shown: readonly T[]; more: ReactNode } {
+  const phone = usePhone();
+  const [all, setAll] = useState(false);
+  if (!phone || all) return { shown: items, more: null };
+  const { shown, hidden } = phoneSlice(items, limit);
+  const more = hidden > 0 ? (
+    <button type="button" onClick={() => setAll(true)} className="t-body w-full rounded-pill border border-hairline bg-surface px-4 py-2 font-semibold text-ink-900">
+      Show all {items.length} {noun} ({hidden} more)
+    </button>
+  ) : null;
+  return { shown, more };
 }

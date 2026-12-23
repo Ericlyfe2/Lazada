@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProviderHealth } from "@lazaada/shared";
-import { activeProviders, openProductId, providerSummary, stockState, statusTone } from "./compact";
+import { activeProviders, openProductId, phoneSlice, providerSummary, stockState, statusTone } from "./compact";
 
 const provider = (label: string, configured: boolean, available: boolean): ProviderHealth =>
   ({ provider: label.toUpperCase(), label, configured, available, detail: "", checkedAt: "" }) as ProviderHealth;
@@ -56,5 +56,13 @@ describe("active providers", () => {
   it("drops rows with no attempts", () => {
     const row = (provider: string, attempts: number) => ({ provider, label: provider, attempts, succeeded: 0, failed: 0, expired: 0, pending: 0, collected: "0.00" });
     expect(activeProviders([row("A", 0), row("B", 2), row("C", 0)] as never).map((r) => r.label)).toEqual(["B"]);
+  });
+});
+
+describe("phoneSlice", () => {
+  it("keeps the first rows and counts the rest", () => {
+    expect(phoneSlice(["a", "b", "c", "d"], 2)).toEqual({ shown: ["a", "b"], hidden: 2 });
+    expect(phoneSlice(["a"], 10)).toEqual({ shown: ["a"], hidden: 0 });
+    expect(phoneSlice([], 3)).toEqual({ shown: [], hidden: 0 });
   });
 });

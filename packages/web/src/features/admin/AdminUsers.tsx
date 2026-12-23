@@ -13,7 +13,7 @@ const DELETED_OPTIONS = [["active","Active accounts"],["deleted","Deleted"],["al
 const SORTS = [["newest","Newest"],["oldest","Oldest"],["email","Email"],["last_login","Last login"],["orders","Orders"]] as const;
 
 function Stat({ label, value }: { label: string; value: number | string }) {
-  return <div className="rounded-card border border-hairline bg-surface p-3"><p className="t-meta text-ink-600">{label}</p><p className="mt-1 text-2xl font-semibold text-ink-900">{value}</p></div>;
+  return <div className="rounded-card border border-hairline bg-surface p-2 md:p-3"><p className="t-meta text-ink-600">{label}</p><p className="mt-1 text-lg font-semibold text-ink-900 md:text-2xl">{value}</p></div>;
 }
 
 function badge(status: string) {
@@ -48,7 +48,7 @@ export function AdminUsers() {
       </div>
 
       {stats.data ? (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
+        <div className="grid grid-cols-3 gap-2 md:grid-cols-4 md:gap-3 xl:grid-cols-7">
           <Stat label="Total users" value={stats.data.total} />
           <Stat label="Active" value={stats.data.active} />
           <Stat label="Suspended" value={stats.data.suspended} />

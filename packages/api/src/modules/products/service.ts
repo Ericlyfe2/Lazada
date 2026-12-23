@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { COLLECTIONS, isPlaceholderEmail, toMoney, type Page, type ProductCard, type ProductDetail, type ProductsQuery, type RateContext } from "@lazaada/shared";
+import { COLLECTIONS, isPlaceholderEmail, toMoney, type CategoryNode, type Page, type ProductCard, type ProductDetail, type ProductsQuery, type RateContext } from "@lazaada/shared";
 import { createHash } from "node:crypto";
 import { bestSellers } from "../storefront/sales.js";
 import { prisma } from "../../db/prisma.js";
@@ -228,4 +228,21 @@ export async function getProductDetail(slug: string, ctx: RateContext): Promise<
     seller: toSeller(row.seller),
     rateStale: false,
   };
+}
+
+/** Every category with the number of products a shopper can buy in it, its subcategories included (as filtering by it does). */
+export async function categoryTree(): Promise<CategoryNode[]> {
+  const [rows, counts] = await Promise.all([
+    prisma.category.findMany({ orderBy: [{ sort: "asc" }, { name: "asc" }] }),
+    prisma.product.groupBy({ by: ["categoryId"], where: { status: "ACTIVE", seller: { status: "APPROVED" } }, _count: { _all: true } }),
+  ]);
+  const own = new Map(counts.map((c) => [c.categoryId, c._count._all]));
+  const byParent = new Map<string | null, typeof rows>();
+  for (const r of rows) byParent.set(r.parentId, [...(byParent.get(r.parentId) ?? []), r]);
+  const build = (parentId: string | null): CategoryNode[] =>
+    (byParent.get(parentId) ?? []).map((c) => {
+      const children = build(c.id);
+      return { id: c.id, name: c.name, slug: c.slug, iconUrl: c.iconUrl, productCount: (own.get(c.id) ?? 0) + children.reduce((n, k) => n + k.productCount, 0), children };
+    });
+  return build(null);
 }

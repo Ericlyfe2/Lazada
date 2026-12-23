@@ -3,7 +3,7 @@ import { toMoney, productsQuerySchema, type CategoryNode, type HomePayload, type
 import { prisma } from "../../db/prisma.js";
 import { parse } from "../../lib/errors.js";
 import { cardInclude, toCard, toSeller } from "../products/mapper.js";
-import { listProducts } from "../products/service.js";
+import { categoryTree, listProducts } from "../products/service.js";
 import { storefront } from "../storefront/service.js";
 import { flashSaleProducts } from "./flashSale.js";
 
@@ -13,9 +13,7 @@ const FLASH_WINDOW_MS = 3 * 60 * 60 * 1000;
 
 async function topCategories(): Promise<CategoryNode[]> {
   // a category with nothing to sell is not offered on the home page
-  const onSale = { status: "ACTIVE" as const, seller: { status: "APPROVED" as const } };
-  const rows = await prisma.category.findMany({ where: { parentId: null, OR: [{ products: { some: onSale } }, { children: { some: { products: { some: onSale } } } }] }, orderBy: [{ sort: "asc" }] });
-  return rows.map((c) => ({ id: c.id, name: c.name, slug: c.slug, iconUrl: c.iconUrl, children: [] }));
+  return (await categoryTree()).filter((c) => c.productCount > 0).map((c) => ({ ...c, children: [] }));
 }
 
 homeRouter.get("/home", async (req, res) => {

@@ -39,6 +39,8 @@ export interface CategoryNode {
   name: string;
   slug: string;
   iconUrl: string | null;
+  /** Products on sale in this category and its subcategories. */
+  productCount: number;
   children: CategoryNode[];
 }
 

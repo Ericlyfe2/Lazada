@@ -30,6 +30,27 @@ for (const [name, device] of Object.entries(sizes)) {
       expect(problems).toEqual([]);
     });
 
+    test("the Categories tab lists only categories with something to buy, and each opens its own list", async ({ page }) => {
+      const problems = watch(page);
+      await page.goto("/");
+      await page.getByRole("link", { name: "Categories", exact: true }).filter({ visible: true }).first().click();
+      await expect(page).toHaveURL(/\/categories$/);
+      const list = page.getByRole("list", { name: "Categories" });
+      await expect(list.getByRole("listitem").first()).toBeVisible();
+      // each tile says how many items it holds, never zero
+      const counts = await list.locator(":scope > li").evaluateAll((lis) => lis.map((li) => li.textContent ?? ""));
+      expect(counts.length).toBeGreaterThan(0);
+      for (const text of counts) expect(text).toMatch(/[1-9][\d,]* items?$/);
+      await list.getByRole("link", { name: /Kitchen & Dining/ }).click();
+      await expect(page).toHaveURL(/\/c\/kitchen$/);
+      await expect(page.locator('a[href^="/p/"]').first()).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+      // the old Messages address goes to customer support
+      await page.goto("/messages");
+      await expect(page).toHaveURL(/\/support$/);
+      expect(problems).toEqual([]);
+    });
+
     test("a product page, its quantity and shelves, and a missing one", async ({ page }) => {
       const problems = watch(page);
       await page.goto("/search?inStock=true&sort=newest");

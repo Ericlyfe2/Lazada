@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ROLE_LABELS, type AdminActivityEntry, type AdminRole } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { ErrorCard } from "../../components/ui/States";
-import { Table } from "./cells";
+import { Table, useShortList } from "./cells";
 
 const outcome = (status: number | null) => (status === null ? "Not confirmed" : status < 400 ? "Done" : "Refused");
 
@@ -17,9 +17,11 @@ export function AdminActivity() {
 const sent = (value: unknown) => (value ? JSON.stringify(value) : "");
 
 export function History({ caption, items }: { caption: string; items: AdminActivityEntry[] }) {
+  const list = useShortList(items, 15, "changes");
   return (
+    <>
     <Table caption={caption} head={["When", "Admin", "Action", "Before", "Sent", "Result"]}>
-      {items.map((e) => (
+      {list.shown.map((e) => (
         <tr key={e.id}>
           <td className="px-2">{new Date(e.at).toLocaleString()}</td>
           <td className="px-2">{e.admin}{e.role ? <span className="t-meta block text-ink-600">{ROLE_LABELS[e.role as AdminRole] ?? e.role}</span> : null}</td>
@@ -30,5 +32,7 @@ export function History({ caption, items }: { caption: string; items: AdminActiv
         </tr>
       ))}
     </Table>
+    {list.more}
+    </>
   );
 }

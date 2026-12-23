@@ -315,6 +315,17 @@ tr:hover .admin-avatar { transform: rotate(-6deg) scale(1.08); }
   .admin-ui .admin-btn { min-height: 46px; }
   .admin-ui .admin-form input:not([type="checkbox"]) { min-height: 46px; font-size: 16px; }
 }
+/* phones: a row card puts two fields on each line, label above value, so a row is about half as tall.
+   The first field (the name), multi-line name cells and cells with no label (expanded details) keep the full width. */
+@media (max-width: 767px) {
+  .admin-ui .admin-table tbody { gap: 8px; }
+  .admin-ui .admin-table tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; row-gap: 2px; padding: 10px 12px; border-radius: 14px; }
+  .admin-ui .admin-table tbody td { display: flex; flex-direction: column; align-items: stretch; gap: 1px; padding: 3px 0; }
+  .admin-ui .admin-table tbody td::before { font-size: 11px; line-height: 14px; font-weight: 600; }
+  .admin-ui .admin-table tbody td:first-child, .admin-ui .admin-table tbody td.admin-name-cell, .admin-ui .admin-table tbody td:not([data-label]) { grid-column: 1 / -1; }
+  .admin-ui .admin-table tbody td.admin-name-cell { flex-direction: row; align-items: center; padding-bottom: 6px; margin-bottom: 2px; }
+  .admin-ui .admin-select { max-width: 100%; }
+}
 @media (max-width: 767px) {
   .admin-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
   .admin-stat { padding: 8px 6px 8px 12px; border-radius: 12px; }

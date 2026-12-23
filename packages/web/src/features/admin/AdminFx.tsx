@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { AdminFxRate } from "@lazaada/shared";
 import { ErrorCard } from "../../components/ui/States";
-import { Table, TextCell } from "./cells";
+import { Table, TextCell, useShortList } from "./cells";
 import { useAdminList, useAdminMutations, useCan } from "./hooks";
 
 const QUOTES = ["GBP", "GHS"] as const;
@@ -12,6 +12,7 @@ export function AdminFx() {
   const { create } = useAdminMutations("fx-rates");
   const [note, setNote] = useState<string | null>(null);
   const latest = (q: string) => list.data?.items.find((r) => r.quote === q);
+  const ledger = useShortList(list.data?.items ?? [], 10, "rates");
   return (
     <>
       {mayManage ? null : <p className="t-meta text-ink-600">Your role can view exchange rates but not change them.</p>}
@@ -38,8 +39,9 @@ export function AdminFx() {
       </div>
       {list.isError ? <ErrorCard onRetry={() => void list.refetch()} /> : null}
       {list.data ? (
+        <>
         <Table caption="FX rate ledger" head={["Currency", "Rate", "Source", "Fetched"]}>
-          {list.data.items.map((r) => (
+          {ledger.shown.map((r) => (
             <tr key={r.id}>
               <td className="px-2">{r.quote}</td>
               <td className="px-2 tabular-nums">{r.rate}</td>
@@ -48,6 +50,8 @@ export function AdminFx() {
             </tr>
           ))}
         </Table>
+        {ledger.more}
+        </>
       ) : <div className="skeleton h-32 rounded-card" aria-hidden="true" />}
       </fieldset>
     </>

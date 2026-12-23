@@ -34,7 +34,7 @@ export function placeOf(pathname: string): Place {
     case "/checkout": return { ...page("Checkout", "/cart", { label: "Cart", to: "/cart" }), fixed: "Back to cart" };
     case "/search": return page("Search");
     case "/account": return page("Account");
-    case "/messages": return page("Messages");
+    case "/categories": return page("Categories");
     case "/support": return page("Customer support");
     case "/orders": return page("My orders", "/account", ACCOUNT);
     case "/wishlist": return page("Wishlist", "/account", ACCOUNT);
@@ -114,8 +114,8 @@ export function PageNav() {
 
 const FOOTER: { title: string; links: [to: string, label: string][] }[] = [
   { title: "Shop", links: [["/", "Home"], ["/mall", "Mall"], ["/search", "All products"], ["/cart", "Cart"], ["/wishlist", "Wishlist"]] },
-  { title: "My account", links: [["/account", "Account"], ["/orders", "My orders"], ["/messages", "Messages"], ["/sell", "Sell on Lazaada"]] },
-  { title: "Help", links: [["/about", "About Lazaada"], ["/faq", "FAQ"], ["/shipping", "Shipping & delivery"], ["/returns", "Returns & refunds"], ["/messages", "Contact support"]] },
+  { title: "My account", links: [["/account", "Account"], ["/orders", "My orders"], ["/sell", "Sell on Lazaada"]] },
+  { title: "Help", links: [["/about", "About Lazaada"], ["/faq", "FAQ"], ["/shipping", "Shipping & delivery"], ["/returns", "Returns & refunds"], ["/support", "Contact support"]] },
   { title: "Legal", links: [["/terms", "Terms of Service"], ["/privacy", "Privacy Policy"], ["/cookies", "Cookie Policy"]] },
 ];
 

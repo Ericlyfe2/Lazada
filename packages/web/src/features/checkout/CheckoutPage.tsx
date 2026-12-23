@@ -889,7 +889,7 @@ export function CheckoutPage() {
 
                 {methods && !locked && offline.length === 0 && !online.some((m) => m.available && !tooSmall(m)) ? (
                   <p role="alert" className="t-body mt-3 text-mall" data-testid="no-payment">
-                    There is no way to pay for this order right now. Your cart is saved. <Link to="/messages" className="underline underline-offset-2">Contact us</Link>
+                    There is no way to pay for this order right now. Your cart is saved. <Link to="/support" className="underline underline-offset-2">Contact us</Link>
                   </p>
                 ) : null}
 

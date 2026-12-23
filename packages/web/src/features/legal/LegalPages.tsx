@@ -9,7 +9,7 @@ function LegalPage({ title, updated, children }: { title: string; updated: strin
       <p className="mt-1 t-meta text-ink-400">Last updated {updated}</p>
       <div className="legal mt-6 space-y-5 t-body leading-6 text-ink-600">{children}</div>
       <p className="mt-8 border-t border-hairline pt-5 t-meta text-ink-400">
-        Questions? <Link to="/messages" className="font-semibold text-pink">Message our support team</Link>.
+        Questions? <Link to="/support" className="font-semibold text-pink">Message our support team</Link>.
       </p>
     </article>
   );
@@ -28,7 +28,7 @@ function InfoPage({ title, lead, children }: { title: string; lead?: string; chi
       {lead ? <p className="mt-2 t-body leading-6 text-ink-600">{lead}</p> : null}
       <div className="mt-6 space-y-6 t-body leading-6 text-ink-600">{children}</div>
       <p className="mt-8 border-t border-hairline pt-5 t-meta text-ink-400">
-        Still need help? <Link to="/messages" className="font-semibold text-pink">Message our support team</Link>.
+        Still need help? <Link to="/support" className="font-semibold text-pink">Message our support team</Link>.
       </p>
     </article>
   );
@@ -82,7 +82,7 @@ const FAQS: { q: string; a: ReactNode }[] = [
   { q: "How do I track my order?", a: <p>Open <Link to="/orders" className="font-semibold text-pink">My orders</Link> and choose your order. When a courier is carrying your parcel you can follow them live on the map until it&apos;s delivered.</p> },
   { q: "Can I return something?", a: <p>Most items can be returned within 30 days if unused and in their original packaging. Refunds go back to your original payment method. See <Link to="/returns" className="font-semibold text-pink">Returns &amp; Refunds</Link>.</p> },
   { q: "How do I sell on Lazaada?", a: <p><Link to="/sell" className="font-semibold text-pink">Apply to open a shop</Link>. Once your shop is approved you can list products, manage stock and receive payouts.</p> },
-  { q: "How do I contact support?", a: <p><Link to="/messages" className="font-semibold text-pink">Message our support team</Link> with your order number and we&apos;ll help.</p> },
+  { q: "How do I contact support?", a: <p><Link to="/support" className="font-semibold text-pink">Message our support team</Link> with your order number and we&apos;ll help.</p> },
 ];
 
 export function FaqPage() {
@@ -223,7 +223,7 @@ export function ReturnsPage() {
         <H>Wrong or damaged items</H>
         <p>
           If an order arrives damaged, faulty or not as described,{" "}
-          <Link to="/messages" className="font-semibold text-pink">message our support team</Link> with your order number and
+          <Link to="/support" className="font-semibold text-pink">message our support team</Link> with your order number and
           a photo. We will arrange a replacement or a full refund at no cost to you.
         </p>
       </section>

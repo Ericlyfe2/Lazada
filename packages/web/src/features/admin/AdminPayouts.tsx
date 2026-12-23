@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PayoutOwed, PayoutView } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { ErrorCard } from "../../components/ui/States";
-import { Table } from "./cells";
+import { Table, useShortList } from "./cells";
 import { useCan } from "./hooks";
 
 export function AdminPayouts() {
@@ -13,6 +13,7 @@ export function AdminPayouts() {
     mutationFn: (body: { sellerId: string; amount: string; reference: string }) => api("/admin/payouts", { method: "POST", body }),
     onSettled: () => qc.invalidateQueries({ queryKey: ["admin"] }),
   });
+  const history = useShortList(list.data?.history ?? [], 10, "payouts");
   const pay = (row: PayoutOwed) => {
     const reference = window.prompt(`Send $${row.owed} to ${row.seller}, then enter the transfer reference`);
     if (reference?.trim()) record.mutate({ sellerId: row.sellerId, amount: row.owed, reference });
@@ -39,7 +40,7 @@ export function AdminPayouts() {
       )}
       {list.data.history.length ? (
         <Table caption="Past payouts" head={["Date", "Shop", "Amount USD", "Reference"]}>
-          {list.data.history.map((p) => (
+          {history.shown.map((p) => (
             <tr key={p.id}>
               <td className="px-2">{new Date(p.createdAt).toLocaleDateString()}</td>
               <td className="px-2">{p.seller}</td>
@@ -49,6 +50,7 @@ export function AdminPayouts() {
           ))}
         </Table>
       ) : null}
+      {history.more}
     </>
   );
 }

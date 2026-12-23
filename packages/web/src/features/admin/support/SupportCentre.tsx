@@ -37,7 +37,7 @@ const dur = (s: number | null) => (s === null ? "—" : s < 3600 ? `${Math.round
 const PRIORITY_TONE: Record<string, string> = { LOW: "bg-slate-100 text-slate-700", NORMAL: "bg-sky-100 text-sky-800", HIGH: "bg-amber-100 text-amber-900", URGENT: "bg-red-100 text-red-800" };
 
 function Card({ label, value, testId }: { label: string; value: string | number; testId?: string }) {
-  return <div className="rounded-card border border-hairline bg-surface p-3" data-testid={testId}><p className="t-meta text-ink-600">{label}</p><p className="mt-1 text-xl font-semibold text-ink-900">{value}</p></div>;
+  return <div className="rounded-card border border-hairline bg-surface p-2 md:p-3" data-testid={testId}><p className="t-meta text-ink-600">{label}</p><p className="mt-1 text-lg font-semibold text-ink-900 md:text-xl">{value}</p></div>;
 }
 
 export function SupportCentre() {
@@ -65,7 +65,7 @@ export function SupportCentre() {
       </div>
       {overview.isError ? <ErrorCard onRetry={() => void overview.refetch()} /> : null}
       {s ? (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6" aria-label="Support statistics">
+        <div className="grid grid-cols-3 gap-2 md:grid-cols-4 md:gap-3 xl:grid-cols-6" aria-label="Support statistics">
           <Card label="Total conversations" value={s.total} testId="stat-total" />
           <Card label="Open" value={s.open} />
           <Card label="Unassigned" value={s.unassigned} testId="stat-unassigned" />

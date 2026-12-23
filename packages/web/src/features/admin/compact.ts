@@ -47,3 +47,9 @@ export function providerSummary(providers: ProviderHealth[]) {
 export function activeProviders(rows: PaymentsSummary["byProvider"]): PaymentsSummary["byProvider"] {
   return rows.filter((p) => p.attempts > 0);
 }
+
+/** A long read-only list on a phone: its first `limit` rows, and how many more "Show all" would add. */
+export function phoneSlice<T>(items: readonly T[], limit: number): { shown: T[]; hidden: number } {
+  const shown = items.slice(0, limit);
+  return { shown, hidden: items.length - shown.length };
+}

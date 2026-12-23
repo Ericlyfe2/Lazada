@@ -3,7 +3,7 @@ import { AppShell } from "./AppShell";
 import { RouteError } from "./RouteError";
 import { GuestOnly, RequireAuth } from "./guards";
 import { HomePage } from "../features/home/HomePage";
-import { MessagesPage, NotFoundPage } from "../features/misc/Misc";
+import { NotFoundPage } from "../features/misc/Misc";
 
 /* Everything except Home loads on demand. */
 const lazyPage = (load: () => Promise<{ [k: string]: unknown }>, name: string) => ({
@@ -25,7 +25,9 @@ export const router = createBrowserRouter([
       { index: true, element: <HomePage /> },
       { path: "mall", ...lazyPage(() => import("../features/mall/MallPage"), "MallPage") },
       { path: "account", ...lazyPage(() => import("../features/account/AccountPage"), "AccountPage") },
-      { path: "messages", element: <MessagesPage /> },
+      { path: "categories", ...lazyPage(() => import("../features/categories/CategoriesPage"), "CategoriesPage") },
+      // seller chat was never built; old "Contact support" links and bookmarks land on the working support page
+      { path: "messages", element: <Navigate to="/support" replace /> },
       { path: "search", ...lazyPage(() => import("../features/search/SearchPage"), "SearchPage") },
       { path: "c/:slug", ...lazyPage(() => import("../features/search/SearchPage"), "SearchPage") },
       { path: "p/:slug", ...lazyPage(() => import("../features/product/ProductPage"), "ProductPage") },

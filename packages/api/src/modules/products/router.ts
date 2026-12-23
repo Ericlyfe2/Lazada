@@ -1,8 +1,8 @@
 import { Router } from "express";
-import { productsQuerySchema, type CategoryNode } from "@lazaada/shared";
+import { productsQuerySchema } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { AppError, param, parse } from "../../lib/errors.js";
-import { getProductDetail, listProducts, listProductsCached, relatedProducts } from "./service.js";
+import { categoryTree, getProductDetail, listProducts, listProductsCached, relatedProducts } from "./service.js";
 import { toSeller } from "./mapper.js";
 
 export const productsRouter = Router();
@@ -25,19 +25,9 @@ productsRouter.get("/products/:slug/related", async (req, res) => {
 });
 
 productsRouter.get("/categories", async (_req, res) => {
-  const rows = await prisma.category.findMany({ orderBy: [{ sort: "asc" }, { name: "asc" }] });
-  const byParent = new Map<string | null, typeof rows>();
-  for (const r of rows) byParent.set(r.parentId, [...(byParent.get(r.parentId) ?? []), r]);
-  const build = (parentId: string | null): CategoryNode[] =>
-    (byParent.get(parentId) ?? []).map((c) => ({
-      id: c.id,
-      name: c.name,
-      slug: c.slug,
-      iconUrl: c.iconUrl,
-      children: build(c.id),
-    }));
-  res.setHeader("Cache-Control", "public, max-age=3600");
-  res.json({ categories: build(null) });
+  // counts change as products go on and off sale, so keep the cached copy short
+  res.setHeader("Cache-Control", "public, max-age=300");
+  res.json({ categories: await categoryTree() });
 });
 
 productsRouter.get("/sellers/:slug", async (req, res) => {

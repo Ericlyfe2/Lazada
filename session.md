@@ -134,10 +134,10 @@ admin with `pnpm make-admin <email>` after signing up.
 ## 7. Web app
 
 Shop pages: `/`, `/mall`, `/search`, `/c/:slug`, `/p/:slug`, `/cart`, `/checkout`, `/pay/return`, `/orders`,
-`/orders/:id/receipt`, `/orders/:id/track`, `/wishlist`, `/account`, `/wallet`, `/support`, `/sell`, `/deliveries`,
+`/categories`, `/orders/:id/receipt`, `/orders/:id/track`, `/wishlist`, `/account`, `/wallet`, `/support`, `/sell`, `/deliveries`,
 sign-in pages and legal pages. Admin pages sit under `/admin` with a grouped sidebar (a bottom bar on phones).
 A USD/GHS switch sits in the page bar when the server offers both (`SUPPORTED_CURRENCIES`; live is set to `USD`, so live has no switch); a note says cedi prices are converted and charged in dollars. Vercel Web
-Analytics loads in production builds only. Placeholders: Messages, image search, coins, vouchers, games.
+Analytics loads in production builds only. A Categories tab (bottom bar on phones, `/categories`) lists categories with something on sale and how many; it replaced the Messages placeholder, and `/messages` now goes to `/support`. Placeholders: image search, coins, vouchers, games.
 
 ## 8. Run and test locally
 
@@ -1679,3 +1679,11 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - Logic in `features/admin/compact.ts` (9 unit tests); `lib/useMediaQuery.ts`. Desktop and tablet layouts unchanged.
 - Checked on a throwaway `lazaada_fresh` (dropped): admin, paymentsBrowser (3 sizes), members, adminSweep, adminUsers, marketplace, zazapayCheckout 27/27; web unit 22; tsc, eslint, build; phone screenshots looked at.
 - Slip, no harm: one test run started from the wrong folder with no database set; checked afterwards that the dev database `lazaada` got no new users, products or orders.
+
+### 2026-12-23 — Categories tab; rest of admin compact on phones
+- Owner: wants a categories tab instead of everything on the home page; rest of admin compact on phones.
+- `/categories` page: tiles with item counts, linking to `/c/:slug`; empty categories hidden (live today: Shoes, Furniture & Decor, Baby & Children, Automotive, Other). It replaces the Messages tab, which was a placeholder; `/messages` goes to `/support` and the old links point there.
+- API: `categoryTree()` in products service gives each category `productCount` (on sale: active product, approved shop; subcategories included). `/categories` uses it (cache 5 min, was 1 h), and the home page top categories reuse it instead of their own copy of the rule. Test: `categoryCounts.test.ts` (counts match the product list).
+- Admin on phones (below 768px): table cards put fields two per line; stat tiles three across on Users and Support; read-only history lists (FX ledger 10, Activity 15, past payouts 10) show the newest rows with "Show all". Lists people edit (Sellers, Categories) are not cut, so a row being changed never vanishes. FX page went from 10,489px to 1,961px tall on a phone.
+- Catalogue gap, not done: Electronics is 7 PlayStations, Computers 6 gaming laptops; no gamepads, flash drives or SSDs and no Gaming category. Adding products to live needs the owner's say and real prices.
+- Checked on a throwaway `lazaada_fresh` (dropped): full browser suite 96/96, API 829/829, shared 62, web unit 24, tsc, lint.
