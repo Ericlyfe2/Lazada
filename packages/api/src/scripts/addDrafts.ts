@@ -1,7 +1,8 @@
-/** Adds one of our prepared lists to a shop as drafts: `tsx src/scripts/addDrafts.ts jewellery|electronics|gaming|phones <shop-slug> [--remote]`. */
+/** Adds one of our prepared lists to a shop as drafts: `tsx src/scripts/addDrafts.ts jewellery|electronics|gaming|phones|gadgets <shop-slug> [--remote]`. */
 import "../config/env.js"; // loads .env before anything reads DATABASE_URL
 import { addDrafts } from "../db/drafts.js";
 import { ELECTRONICS } from "../db/electronics.js";
+import { GADGETS } from "../db/gadgets.js";
 import { GAMING, setUpGaming } from "../db/gaming.js";
 import { demoPhotoUrls } from "../db/demoPhotos.js";
 import { jewelleryDrafts } from "../db/jewellery.js";
@@ -10,9 +11,9 @@ import { prisma } from "../db/prisma.js";
 import { bumpFeedVersion, redis } from "../db/redis.js";
 
 const [list, shop, flag] = process.argv.slice(2);
-const items = list === "jewellery" ? jewelleryDrafts() : list === "electronics" ? ELECTRONICS : list === "gaming" ? GAMING : list === "phones" ? PHONES : null;
+const items = list === "jewellery" ? jewelleryDrafts() : list === "electronics" ? ELECTRONICS : list === "gaming" ? GAMING : list === "phones" ? PHONES : list === "gadgets" ? GADGETS : null;
 if (!items || !shop || (flag !== undefined && flag !== "--remote")) {
-  console.error("Usage: addDrafts.ts jewellery|electronics|gaming|phones <shop-slug> [--remote]");
+  console.error("Usage: addDrafts.ts jewellery|electronics|gaming|phones|gadgets <shop-slug> [--remote]");
   process.exit(2);
 }
 const local = /@(localhost|127\.0\.0\.1)[:/]/.test(process.env["DATABASE_URL"] ?? "");

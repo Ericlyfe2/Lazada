@@ -243,11 +243,27 @@ products show the credit in their specifications; keep it there for as long as t
 | iphone-air-cloud-white | File:IPhone Air (Cloud White) - Backside.jpg | AzureSaturn | CC0 | [source](https://commons.wikimedia.org/wiki/File:IPhone_Air_(Cloud_White)_-_Backside.jpg) |
 | iphone-16-ultramarine | File:Back view of iPhone 16 Ultramarine.jpg | メイド理世 | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Back_view_of_iPhone_16_Ultramarine.jpg) |
 | galaxy-s26 | File:Galaxy S26.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Galaxy_S26.jpg) |
+| galaxy-s26-plus | File:Galaxy S26 Plus.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Galaxy_S26_Plus.jpg) |
+| galaxy-s26-ultra | File:Galaxy S26 Ultra - 4.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Galaxy_S26_Ultra_-_4.jpg) |
 | galaxy-s25-black | File:Galaxy S25 Black (front).png | Mandy Harper | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Galaxy_S25_Black_(front).png) |
 | galaxy-s25-ultra | File:Rear view of the Samsung Galaxy S25 Ultra smartphone.jpg | HuangWending18072009 | CC0 | [source](https://commons.wikimedia.org/wiki/File:Rear_view_of_the_Samsung_Galaxy_S25_Ultra_smartphone.jpg) |
 | pixel-9a-peony | File:Pixel 9a back.jpg | Maksdroider | CC BY 4.0 | [source](https://commons.wikimedia.org/wiki/File:Pixel_9a_back.jpg) |
 | pixel-10-pro-moonstone | File:Arrière du Google Pixel 10 Pro pierre de lune de 256 Go.jpg | Fabe56 | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Arri%C3%A8re_du_Google_Pixel_10_Pro_pierre_de_lune_de_256_Go.jpg) |
 | oneplus-13-black | File:OnePlus 13 back.jpg | Maksdroider | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:OnePlus_13_back.jpg) |
+| airpods-4-anc | File:AirPods 4 ANC and case.jpg | SimplyPops | CC0 | [source](https://commons.wikimedia.org/wiki/File:AirPods_4_ANC_and_case.jpg) |
+| airpods-pro-3 | File:AirPods Pro 3 with case.jpg | Auggie G | CC BY 3.0 | [source](https://commons.wikimedia.org/wiki/File:AirPods_Pro_3_with_case.jpg) |
+| ipad-pro-11-m5-silver | File:IPad Pro (11-inch, M5, Silver) - Backside.jpg | AzureSaturn | CC0 | [source](https://commons.wikimedia.org/wiki/File:IPad_Pro_(11-inch,_M5,_Silver)_-_Backside.jpg) |
+| ipad-pro-13-m5-space-black | File:IPad Pro (13-inch, M5, Space Black) - Backside.jpg | AzureSaturn | CC0 | [source](https://commons.wikimedia.org/wiki/File:IPad_Pro_(13-inch,_M5,_Space_Black)_-_Backside.jpg) |
+| apple-vision-pro-m5 | File:Apple Vision Pro (M5, 2025) with Dual Knit Band on Display (cropped).jpg | AzureSaturn | CC0 | [source](https://commons.wikimedia.org/wiki/File:Apple_Vision_Pro_(M5,_2025)_with_Dual_Knit_Band_on_Display_(cropped).jpg) |
+| dji-osmo-pocket-3 | File:DJI Osmo Pocket 3 - 1.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:DJI_Osmo_Pocket_3_-_1.jpg) |
+| fujifilm-x100vi-silver | File:Fujifilm X100VI 25 may 2024c.jpg | 昼落ち | CC0 | [source](https://commons.wikimedia.org/wiki/File:Fujifilm_X100VI_25_may_2024c.jpg) |
+| airpods-max-2-midnight | File:AirPods Max 2 Midnight model.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:AirPods_Max_2_Midnight_model.jpg) |
+| shokz-openrun-grey | File:Shokz Openrun (grey).jpg | Lëa-Kim Châteauneuf | CC BY-SA 2.0 | [source](https://commons.wikimedia.org/wiki/File:Shokz_Openrun_(grey).jpg) |
+| soundcore-space-q45-black | File:Anker Soundcore Space Q45.jpg | Tatsuo Yamashita | CC BY 2.0 | [source](https://commons.wikimedia.org/wiki/File:Anker_Soundcore_Space_Q45.jpg) |
+| casio-f91w-black | File:Casio F-91W-5138.jpg | Raimond Spekking | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Casio_F-91W-5138.jpg) |
+| fujifilm-x-m5-silver-kit | File:Fujifilm X-M5 - 2.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Fujifilm_X-M5_-_2.jpg) |
+| fujifilm-x-t50-black-kit | File:Fujifilm X-T50 - 1.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Fujifilm_X-T50_-_1.jpg) |
+| canon-powershot-v1 | File:Canon PowerShot V1.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Canon_PowerShot_V1.jpg) |
 | switch-2 | File:Joy-Con 2 mit Nintendo Switch 2 und Docking Station 20250605 01.png | PantheraLeo1359531 | CC BY 4.0 | [source](https://commons.wikimedia.org/wiki/File:Joy-Con_2_mit_Nintendo_Switch_2_und_Docking_Station_20250605_01.png) |
 | switch-oled-white | File:Nintendo Switch OLED model (white).jpg | Evan0512 | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Nintendo_Switch_OLED_model_(white).jpg) |
 | switch-lite-grey | File:Nintendo Switch Lite Grey - 01.jpg | DYVER | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Nintendo_Switch_Lite_Grey_-_01.jpg) |

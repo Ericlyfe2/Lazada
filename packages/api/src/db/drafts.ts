@@ -15,6 +15,10 @@ export interface DraftItem {
   specs?: Readonly<Record<string, string>>;
 }
 
+/** The "Photo credit" spec for a Wikimedia Commons picture whose licence asks for one (CC BY, CC BY-SA). */
+export const commonsCredit = (who: string, licence: string, changes = "placed on a blurred copy of itself") =>
+  ({ "Photo credit": `${who}, ${licence}, via Wikimedia Commons (${changes})` });
+
 /**
  * Adds items to one shop as drafts with no stock: shoppers cannot see or buy them until somebody checks the price, sets
  * the stock and makes them active. Items already there (by SKU) keep their price, stock, status and text, so it is safe

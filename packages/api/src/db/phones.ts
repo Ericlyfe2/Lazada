@@ -1,11 +1,11 @@
-import type { DraftItem } from "./drafts.js";
+import { commonsCredit, type DraftItem } from "./drafts.js";
 
 /**
  * Unlocked phones at US shop prices. They go in as hidden drafts with no stock, like the other lists. Where each price
  * came from, and when, is in docs/phone-price-sources.md. Prices move, so check them before taking an order.
  * Every phone has a photo of that exact model from Wikimedia Commons. Credits are only shown where the licence asks for them.
  */
-const credit = (who: string, licence: string, changes = "placed on a blurred copy of itself") => ({ "Photo credit": `${who}, ${licence}, via Wikimedia Commons (${changes})` });
+const credit = commonsCredit;
 const phone = (key: string, brand: string, model: string, title: string, description: string, priceMinor: bigint, storage: string, specs: Record<string, string> = {}): DraftItem =>
   ({ sku: `PHN-${key}`, slug: `${key}-phn`, title, description, categorySlug: "phones-tablets", priceMinor, photo: key, brand, model, specs: { Condition: "New", Storage: storage, Network: "Unlocked", ...specs } });
 
@@ -18,6 +18,8 @@ export const PHONES: readonly DraftItem[] = [
   phone("iphone-16-ultramarine", "Apple", "iPhone 16", "Apple iPhone 16 128GB – Ultramarine (Unlocked)", "6.1-inch screen, the A18 chip, a 48MP dual camera and the Camera Control button.", 82_900n, "128GB", { Colour: "Ultramarine", ...credit("メイド理世", "CC BY-SA 4.0") }),
   // Samsung
   phone("galaxy-s26", "Samsung", "Galaxy S26", "Samsung Galaxy S26 256GB (Unlocked)", "Samsung's 2026 flagship with a 6.3-inch AMOLED screen at up to 120Hz and Galaxy AI.", 99_999n, "256GB", credit("Kyu3a", "CC BY-SA 4.0")),
+  phone("galaxy-s26-plus", "Samsung", "Galaxy S26+", "Samsung Galaxy S26+ 256GB (Unlocked)", "6.7-inch QHD+ AMOLED screen at up to 120Hz, a bigger battery than the S26, and Galaxy AI.", 119_999n, "256GB", credit("Kyu3a", "CC BY-SA 4.0", "cropped, placed on a blurred copy of itself")),
+  phone("galaxy-s26-ultra", "Samsung", "Galaxy S26 Ultra", "Samsung Galaxy S26 Ultra 256GB (Unlocked)", "Samsung's top 2026 phone with a built-in S Pen, a 200MP main camera, the Privacy Display and Galaxy AI.", 139_999n, "256GB", credit("Kyu3a", "CC BY-SA 4.0", "cropped, placed on a blurred copy of itself")),
   phone("galaxy-s25-black", "Samsung", "Galaxy S25", "Samsung Galaxy S25 128GB (Unlocked)", "6.2-inch AMOLED screen at up to 120Hz, the Snapdragon 8 Elite for Galaxy chip and 12GB of memory.", 79_999n, "128GB", credit("Mandy Harper", "CC BY-SA 4.0", "background extended")),
   phone("galaxy-s25-ultra", "Samsung", "Galaxy S25 Ultra", "Samsung Galaxy S25 Ultra 256GB (Unlocked)", "6.9-inch AMOLED screen, a built-in S Pen and a 200MP main camera.", 129_999n, "256GB"),
   // Google

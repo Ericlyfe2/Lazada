@@ -11,6 +11,8 @@ supplier's price and check it is still current.
 | iPhone Air 256GB | $1,099 | Apple, after the September 2026 rise | |
 | iPhone 17 Pro 256GB (Silver, Cosmic Orange) | $1,099 | Launch price | **Check**: no current price found; Apple may have stopped selling it after the iPhone 18 Pro |
 | Galaxy S26 256GB | $999.99 | Samsung, after the October 2026 rise (TechRepublic, PhoneArena) | Launch price was $899.99 |
+| Galaxy S26+ 256GB | $1,199.99 | Samsung, after the October 2026 rise (TechRepublic, Tom's Guide) | Launch price was $1,099.99 |
+| Galaxy S26 Ultra 256GB | $1,399.99 | Samsung.com list price, after the October 2026 rise | Samsung.com was selling some colours for $1,049.99–$1,199.99 in December 2026 |
 | Galaxy S25 128GB | $799.99 | Launch price | **Check**: no 2026 price found; often sold for less now the S26 is out |
 | Galaxy S25 Ultra 256GB | $1,299.99 | Launch price | **Check**: no 2026 price found |
 | Pixel 9a 128GB | $499 | Google Store | The Pixel 10a is out, so this may drop |

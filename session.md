@@ -1744,3 +1744,19 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - LIVE: 15 products on Brooklyn Tech Hub (11 phones, 4 gaming), all with photos. The owner then asked to make them active: done, ACTIVE with stock 10 (only untouched drafts were changed). All 15 product pages open on the live site.
 - Checked on a throwaway `lazaada_fresh` (dropped): API 840/840, tsc, lint.
 - Undo: archive the `PHN-*` products and the 4 new `GAM-*` products.
+
+### 2026-12-24 — 14 gadgets and 2 more phones, all with photos (LIVE database changed at the owner's request)
+- Owner: "add more items with photos and do not stop add more and more items with photos and make no mistake".
+- New list `packages/api/src/db/gadgets.ts` (`GDG-*`), run with `addDrafts.ts gadgets <shop>`. `tests/phones.test.ts` became `tests/catalogueLists.test.ts`, which checks both lists. `commonsCredit` moved to `drafts.ts` so the two lists share it.
+  - Earbuds and tablets: AirPods 4 ANC $179, AirPods Pro 3 $249, iPad Pro 11 M5 $1,199, iPad Pro 13 M5 $1,499.
+  - Headphones: AirPods Max 2 Midnight $549, Shokz OpenRun Grey $129.95, Soundcore Space Q45 $139.99.
+  - Watch: Casio F-91W $29.95 (Watches & Jewellery). Headset: Vision Pro M5 $3,699.
+  - Cameras: Osmo Pocket 3 $499, X100VI $1,799.95, X-M5 kit $999, X-T50 kit $1,599, PowerShot V1 $979.
+- Phones (added to `PHONES`): Galaxy S26+ $1,199.99 and S26 Ultra $1,399.99, Samsung's prices after the October 2026 rise.
+- Sources are in `docs/gadget-price-sources.md` and `docs/phone-price-sources.md`. Vision Pro, Osmo Pocket 3, PowerShot V1 and Casio are flagged **Check**.
+- Dropped because a newer model came out in autumn 2026: iPad mini A17 Pro, MacBook Pro M5, Apple TV 4K (3rd gen) and HomePod mini. Their 4 drafts were already on live and were deleted from it (guarded: DRAFT, stock 0, exactly 4). Their uploaded photos stay unused in storage, which is harmless.
+- Also found: Apple stopped selling the iPhone 17 Pro on 2026-09-09 (the iPhone 18 Pro is $1,199). Google's Pixel 11 Pro ($1,099) replaced the Pixel 10 Pro. OnePlus left the US in 2026. All three are already live listings; it is the owner's call whether to keep them.
+- Not used: the Ray-Ban photo (an optical frame) and the Bialetti photo (taken apart); the Joy-Con 2 photo (it may not show the Charging Grip); the 990 EVO Plus photo (back label only); Kindle Colorsoft (unclear which generation).
+- Checked on a throwaway `lazaada_fresh` (dropped): API 843/843, tsc, lint.
+- LIVE: 14 `GDG-*` and 2 new `PHN-*` products on Brooklyn Tech Hub. The owner then asked to make them active: done, ACTIVE with stock 10 (only untouched drafts were changed). All 16 product pages open on the live site. Owner asked to commit and push it all.
+- Undo: archive the `GDG-*` drafts and `PHN-galaxy-s26-plus` / `PHN-galaxy-s26-ultra`.
