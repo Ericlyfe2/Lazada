@@ -52,3 +52,12 @@ Added 2026-12-24 (prices looked up that day):
 | SanDisk Ultra 32GB microSDHC | $18.50 | Walmart | **Check**: undated listing |
 
 No item has a supplier cost yet, so none should be made active until the owner enters one.
+
+Added 2026-12-24, second batch (prices looked up that day):
+
+| Item | Price used | Where it came from | Notes |
+|---|---|---|---|
+| Meta Quest 3S 128GB | $296.99 | Meta store; VR.org, 2026-11-25 | Xbox Edition bundle is a different product |
+| PlayStation VR2 | $399.99 | Sony list price since March 2025 | **Check**: PS Direct US showed it out of stock in September 2026 |
+| Logitech G29 Driving Force | $299.99 | List price (Tom's Hardware) | Amazon often has it at $180 to $230 |
+| Xbox Adaptive Controller | $99.99 | Microsoft Store; Target | |

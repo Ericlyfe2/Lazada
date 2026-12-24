@@ -233,6 +233,21 @@ products show the credit in their specifications; keep it there for as long as t
 | dualsense-chroma-pearl | File:DualSense Controller Chroma Pearl.jpg (background extended) | Sonson2 | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:DualSense_Controller_Chroma_Pearl.jpg) |
 | switch-pro-controller | File:Nintendo-Switch-Pro-Controller-FL.jpg | Evan-Amos | Public domain | [source](https://commons.wikimedia.org/wiki/File:Nintendo-Switch-Pro-Controller-FL.jpg) |
 | joy-con-charging-grip | File:Nintendo-Switch-JoyCon-Grip-Chargeable-01.jpg | Evan-Amos | Public domain | [source](https://commons.wikimedia.org/wiki/File:Nintendo-Switch-JoyCon-Grip-Chargeable-01.jpg) |
+| meta-quest-3s | File:Meta Quest 3S left side.jpg | Jakub T. Jankiewicz | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Meta_Quest_3S_left_side.jpg) |
+| playstation-vr2 | File:PlayStation VR2.jpg | ArlindoPereira | CC BY 4.0 | [source](https://commons.wikimedia.org/wiki/File:PlayStation_VR2.jpg) |
+| logitech-g29 | File:Logitech G29 steering wheel.jpg | Antoineets | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Logitech_G29_steering_wheel.jpg) |
+| xbox-adaptive-controller | File:Xbox Adaptive Controller V&A.JPG | Geni | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Xbox_Adaptive_Controller_V%26A.JPG) |
+| iphone-17-lavender | File:IPhone 17 (Lavender) - Backside.jpg | AzureSaturn | CC0 | [source](https://commons.wikimedia.org/wiki/File:IPhone_17_(Lavender)_-_Backside.jpg) |
+| iphone-17-pro-silver | File:IPhone 17 Pro (Silver) - Backside.jpg | AzureSaturn | CC0 | [source](https://commons.wikimedia.org/wiki/File:IPhone_17_Pro_(Silver)_-_Backside.jpg) |
+| iphone-17-pro-cosmic-orange | File:IPhone 17 Pro backside (Cosmic Orange) (Oct 1, 2025).jpg | 茅野ふたば | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:IPhone_17_Pro_backside_(Cosmic_Orange)_(Oct_1,_2025).jpg) |
+| iphone-air-cloud-white | File:IPhone Air (Cloud White) - Backside.jpg | AzureSaturn | CC0 | [source](https://commons.wikimedia.org/wiki/File:IPhone_Air_(Cloud_White)_-_Backside.jpg) |
+| iphone-16-ultramarine | File:Back view of iPhone 16 Ultramarine.jpg | メイド理世 | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Back_view_of_iPhone_16_Ultramarine.jpg) |
+| galaxy-s26 | File:Galaxy S26.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Galaxy_S26.jpg) |
+| galaxy-s25-black | File:Galaxy S25 Black (front).png | Mandy Harper | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Galaxy_S25_Black_(front).png) |
+| galaxy-s25-ultra | File:Rear view of the Samsung Galaxy S25 Ultra smartphone.jpg | HuangWending18072009 | CC0 | [source](https://commons.wikimedia.org/wiki/File:Rear_view_of_the_Samsung_Galaxy_S25_Ultra_smartphone.jpg) |
+| pixel-9a-peony | File:Pixel 9a back.jpg | Maksdroider | CC BY 4.0 | [source](https://commons.wikimedia.org/wiki/File:Pixel_9a_back.jpg) |
+| pixel-10-pro-moonstone | File:Arrière du Google Pixel 10 Pro pierre de lune de 256 Go.jpg | Fabe56 | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Arri%C3%A8re_du_Google_Pixel_10_Pro_pierre_de_lune_de_256_Go.jpg) |
+| oneplus-13-black | File:OnePlus 13 back.jpg | Maksdroider | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:OnePlus_13_back.jpg) |
 | switch-2 | File:Joy-Con 2 mit Nintendo Switch 2 und Docking Station 20250605 01.png | PantheraLeo1359531 | CC BY 4.0 | [source](https://commons.wikimedia.org/wiki/File:Joy-Con_2_mit_Nintendo_Switch_2_und_Docking_Station_20250605_01.png) |
 | switch-oled-white | File:Nintendo Switch OLED model (white).jpg | Evan0512 | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Nintendo_Switch_OLED_model_(white).jpg) |
 | switch-lite-grey | File:Nintendo Switch Lite Grey - 01.jpg | DYVER | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Nintendo_Switch_Lite_Grey_-_01.jpg) |

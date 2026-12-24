@@ -1729,3 +1729,18 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - Checked on a throwaway `lazaada_fresh` (dropped): API 838/838, tsc, lint. Live: 7 drafts with photos, no-photo count 11.
 - Owner asked to commit and push it all.
 - Undo: archive the 7 new `GAM-*` drafts.
+
+### 2026-12-24 — 11 phones and 4 more gaming items, all with photos (LIVE database changed at the owner's request)
+- Owner: "add more gaming items with photos and more phone items".
+- New list `packages/api/src/db/phones.ts` (`PHN-*`, Phones & Tablets, unlocked). Script: `addDrafts.ts phones <shop>`. Test: `tests/phones.test.ts`.
+  - iPhone 17 Lavender $929, iPhone 17 Pro Silver and Cosmic Orange $1,099, iPhone Air Cloud White $1,099, iPhone 16 Ultramarine $829.
+  - Galaxy S26 $999.99, Galaxy S25 $799.99, Galaxy S25 Ultra $1,299.99.
+  - Pixel 9a Peony $499, Pixel 10 Pro Moonstone $1,099, OnePlus 13 Black Eclipse $899.99.
+  - Sources are in `docs/phone-price-sources.md`. Six of these are launch prices, flagged **Check**.
+- Gaming (added to `GAMING`): Meta Quest 3S $296.99, PlayStation VR2 $399.99, Logitech G29 $299.99, Xbox Adaptive Controller $99.99. Sources are in `docs/gaming-price-sources.md`.
+- Photos: Commons, exact model. Many phone photos are shop demo units held in a hand, with the security tether visible. The Pixel 9a shot was cropped to remove a price tag. Each photo was squared over a blurred copy of itself. Credits are in specs (none for CC0) and in `docs/demo-photo-credits.md`.
+- Not used: the iPhone 16e (its screen shows Chinese text), the PS5 Pro (already listed with a photo), the original Steam Controller and the yellow Analogue Pocket (not sold now).
+- Uploaded but unused: `demo/xbox-series-x-1tb-a072d5b8.jpg` and its card copy, because the Series X already has a photo. It is harmless.
+- LIVE: 15 products on Brooklyn Tech Hub (11 phones, 4 gaming), all with photos. The owner then asked to make them active: done, ACTIVE with stock 10 (only untouched drafts were changed). All 15 product pages open on the live site.
+- Checked on a throwaway `lazaada_fresh` (dropped): API 840/840, tsc, lint.
+- Undo: archive the `PHN-*` products and the 4 new `GAM-*` products.
