@@ -1760,3 +1760,13 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - Checked on a throwaway `lazaada_fresh` (dropped): API 843/843, tsc, lint.
 - LIVE: 14 `GDG-*` and 2 new `PHN-*` products on Brooklyn Tech Hub. The owner then asked to make them active: done, ACTIVE with stock 10 (only untouched drafts were changed). All 16 product pages open on the live site. Owner asked to commit and push it all.
 - Undo: archive the `GDG-*` drafts and `PHN-galaxy-s26-plus` / `PHN-galaxy-s26-ultra`.
+
+### 2026-12-24 — 9 more phones, watches and cameras, all with photos (LIVE: hidden drafts only)
+- Owner: "add more items with photos".
+- Phones (`PHONES`): iPhone 18 Pro Glacier $1,199, iPhone 18 Pro Max Burgundy $1,299, Galaxy Z Flip8 $1,199.99, Z Fold8 $1,899.99, Z Fold8 Ultra $2,099.99 (all 256GB, unlocked).
+- Gadgets (`GADGETS`): Galaxy Watch9 40mm Bluetooth $379.99 and Watch Ultra2 47mm LTE $699.99 (Watches & Jewellery); Sony RX10 V $2,298; Fujifilm instax mini Evo Cinema $409.95.
+- Photos: Kyu3a on Commons (CC BY-SA 4.0), shop demo units. The model name is on the screen or display card. Each was cropped and placed on a blurred copy of itself. Credits are in specs and in `docs/demo-photo-credits.md`. Prices are in `docs/phone-price-sources.md` and `docs/gadget-price-sources.md`.
+- Not used: Lumix ZS99 (the only US price found did not match), Powerbeats Pro 2, Studio Buds+, AeroFit 2 Pro and Fitbit Air (the photos show only the case, a hand or a wrist).
+- Checked on a throwaway `lazaada_fresh` (dropped): API 843/843, tsc, lint.
+- LIVE: 9 drafts on Brooklyn Tech Hub, with stock 0 and hidden. Not activated and not committed; waiting for the owner.
+- Undo: archive those 9 drafts.

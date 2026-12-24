@@ -23,6 +23,10 @@ iPhone, Apple Watch and AirPods prices did not change then.
 | Shokz OpenRun (Grey) | $129.95 | Shokz US and Target | Amazon often has it for about $88 |
 | Soundcore Space Q45 (Black) | $139.99 | Walmart, Nov 2026 | List price $149.99 |
 | Casio F-91W-1 (Black) | $29.95 | Casio US, Sept 2026 (Notebookcheck) | **Check**: shops sell it for $20 to $30, and Casio's page showed no price on 2026-11-26 |
+| Galaxy Watch9 40mm (Bluetooth) | $379.99 | Samsung launch price (Gadget Hacks) | On sale for $339.99 at Christmas 2026 |
+| Galaxy Watch Ultra2 47mm (LTE) | $699.99 | Samsung launch price (Tech Times) | On sale for $629.99 at Christmas 2026 |
+| Sony RX10 V | $2,298 | US shops (Bedfords; Camera Decision) | The RX10 IV launched at $1,698 |
+| Fujifilm instax mini Evo Cinema | $409.95 | US list price (Y.M.Cinema) | Amazon has had it for $378.99 |
 
 ## Left out because a newer model is on sale
 

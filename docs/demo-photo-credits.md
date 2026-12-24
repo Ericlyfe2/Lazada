@@ -245,6 +245,11 @@ products show the credit in their specifications; keep it there for as long as t
 | galaxy-s26 | File:Galaxy S26.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Galaxy_S26.jpg) |
 | galaxy-s26-plus | File:Galaxy S26 Plus.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Galaxy_S26_Plus.jpg) |
 | galaxy-s26-ultra | File:Galaxy S26 Ultra - 4.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Galaxy_S26_Ultra_-_4.jpg) |
+| iphone-18-pro-glacier | File:IPhone 18 Pro (Glacier model) - 4.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:IPhone_18_Pro_(Glacier_model)_-_4.jpg) |
+| iphone-18-pro-max-burgundy | File:IPhone 18 Pro Max (burgundy model) - 1.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:IPhone_18_Pro_Max_(burgundy_model)_-_1.jpg) |
+| galaxy-z-flip8 | File:Galaxy Z Flip8 - 1.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Galaxy_Z_Flip8_-_1.jpg) |
+| galaxy-z-fold8 | File:Galaxy Z Fold8 - 1.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Galaxy_Z_Fold8_-_1.jpg) |
+| galaxy-z-fold8-ultra | File:Galaxy Z Fold8 Ultra - 1.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Galaxy_Z_Fold8_Ultra_-_1.jpg) |
 | galaxy-s25-black | File:Galaxy S25 Black (front).png | Mandy Harper | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Galaxy_S25_Black_(front).png) |
 | galaxy-s25-ultra | File:Rear view of the Samsung Galaxy S25 Ultra smartphone.jpg | HuangWending18072009 | CC0 | [source](https://commons.wikimedia.org/wiki/File:Rear_view_of_the_Samsung_Galaxy_S25_Ultra_smartphone.jpg) |
 | pixel-9a-peony | File:Pixel 9a back.jpg | Maksdroider | CC BY 4.0 | [source](https://commons.wikimedia.org/wiki/File:Pixel_9a_back.jpg) |
@@ -264,6 +269,10 @@ products show the credit in their specifications; keep it there for as long as t
 | fujifilm-x-m5-silver-kit | File:Fujifilm X-M5 - 2.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Fujifilm_X-M5_-_2.jpg) |
 | fujifilm-x-t50-black-kit | File:Fujifilm X-T50 - 1.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Fujifilm_X-T50_-_1.jpg) |
 | canon-powershot-v1 | File:Canon PowerShot V1.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Canon_PowerShot_V1.jpg) |
+| galaxy-watch9-40mm | File:Galaxy Watch9 40mm.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Galaxy_Watch9_40mm.jpg) |
+| galaxy-watch-ultra2-47mm | File:Galaxy Watch Ultra2.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Galaxy_Watch_Ultra2.jpg) |
+| sony-rx10-v | File:Sony RX10 V (DSC-RX10M5) - 1.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Sony_RX10_V_(DSC-RX10M5)_-_1.jpg) |
+| instax-mini-evo-cinema | File:Fujifilm Instax mini Evo Cinema - 1.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Fujifilm_Instax_mini_Evo_Cinema_-_1.jpg) |
 | switch-2 | File:Joy-Con 2 mit Nintendo Switch 2 und Docking Station 20250605 01.png | PantheraLeo1359531 | CC BY 4.0 | [source](https://commons.wikimedia.org/wiki/File:Joy-Con_2_mit_Nintendo_Switch_2_und_Docking_Station_20250605_01.png) |
 | switch-oled-white | File:Nintendo Switch OLED model (white).jpg | Evan0512 | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Nintendo_Switch_OLED_model_(white).jpg) |
 | switch-lite-grey | File:Nintendo Switch Lite Grey - 01.jpg | DYVER | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Nintendo_Switch_Lite_Grey_-_01.jpg) |

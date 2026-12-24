@@ -13,6 +13,11 @@ supplier's price and check it is still current.
 | Galaxy S26 256GB | $999.99 | Samsung, after the October 2026 rise (TechRepublic, PhoneArena) | Launch price was $899.99 |
 | Galaxy S26+ 256GB | $1,199.99 | Samsung, after the October 2026 rise (TechRepublic, Tom's Guide) | Launch price was $1,099.99 |
 | Galaxy S26 Ultra 256GB | $1,399.99 | Samsung.com list price, after the October 2026 rise | Samsung.com was selling some colours for $1,049.99–$1,199.99 in December 2026 |
+| iPhone 18 Pro 256GB (Glacier) | $1,199 | Apple, launched 2026-09-09 (MacRumors, 9to5Mac) | |
+| iPhone 18 Pro Max 256GB (Burgundy) | $1,299 | Apple, launched 2026-09-09 (MacRumors, 9to5Mac) | |
+| Galaxy Z Flip8 256GB | $1,199.99 | Samsung US, after its July 2026 rise (Sammy Fans) | |
+| Galaxy Z Fold8 256GB | $1,899.99 | Samsung.com | |
+| Galaxy Z Fold8 Ultra 256GB | $2,099.99 | Samsung.com list price | Samsung.com has sold it for $1,799.99–$1,899.99 |
 | Galaxy S25 128GB | $799.99 | Launch price | **Check**: no 2026 price found; often sold for less now the S26 is out |
 | Galaxy S25 Ultra 256GB | $1,299.99 | Launch price | **Check**: no 2026 price found |
 | Pixel 9a 128GB | $499 | Google Store | The Pixel 10a is out, so this may drop |
