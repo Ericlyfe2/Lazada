@@ -273,6 +273,17 @@ products show the credit in their specifications; keep it there for as long as t
 | galaxy-watch-ultra2-47mm | File:Galaxy Watch Ultra2.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Galaxy_Watch_Ultra2.jpg) |
 | sony-rx10-v | File:Sony RX10 V (DSC-RX10M5) - 1.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Sony_RX10_V_(DSC-RX10M5)_-_1.jpg) |
 | instax-mini-evo-cinema | File:Fujifilm Instax mini Evo Cinema - 1.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Fujifilm_Instax_mini_Evo_Cinema_-_1.jpg) |
+| soundcore-space-one-blue | File:Anker Soundcore Space One.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Anker_Soundcore_Space_One.jpg) |
+| beats-fit-pro-white | File:Beats Fit Pro - 9.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Beats_Fit_Pro_-_9.jpg) |
+| beats-solo-buds-red | File:Beats Solo Buds Red model - 4.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Beats_Solo_Buds_Red_model_-_4.jpg) |
+| beats-studio-buds-plus-transparent | File:Beats studio buds + trans model - 7.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Beats_studio_buds_%2B_trans_model_-_7.jpg) |
+| galaxy-watch9-44mm | File:Galaxy Watch9 44mm.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Galaxy_Watch9_44mm.jpg) |
+| powerbeats-pro-2-jet-black | File:Powerbeats Pro 2 Black model - 8.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Powerbeats_Pro_2_Black_model_-_8.jpg) |
+| shokz-opendots-one-black | File:Shokz OpenDots One - 6.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Shokz_OpenDots_One_-_6.jpg) |
+| shokz-openfit-2-black | File:Shokz OpenFit 2 - 2.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Shokz_OpenFit_2_-_2.jpg) |
+| shokz-openfit-pro-black | File:Shokz OpenFit Pro - 4.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Shokz_OpenFit_Pro_-_4.jpg) |
+| shokz-openrun-pro-2 | File:Shokz OpenRun Pro 2 - 4.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Shokz_OpenRun_Pro_2_-_4.jpg) |
+| sony-linkbuds-clip-black | File:Sony LinkBuds Clip - 3.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Sony_LinkBuds_Clip_-_3.jpg) |
 | switch-2 | File:Joy-Con 2 mit Nintendo Switch 2 und Docking Station 20250605 01.png | PantheraLeo1359531 | CC BY 4.0 | [source](https://commons.wikimedia.org/wiki/File:Joy-Con_2_mit_Nintendo_Switch_2_und_Docking_Station_20250605_01.png) |
 | switch-oled-white | File:Nintendo Switch OLED model (white).jpg | Evan0512 | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Nintendo_Switch_OLED_model_(white).jpg) |
 | switch-lite-grey | File:Nintendo Switch Lite Grey - 01.jpg | DYVER | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Nintendo_Switch_Lite_Grey_-_01.jpg) |

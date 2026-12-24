@@ -1795,3 +1795,11 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - Applied to live 2026-12-24: 943 archived, 159 real items left on sale. Backup of the IDs: C:/Users/Ericl/Documents/lazaada-backups/demo-archive-2026-12-24.json (outside the repo).
 - Checks: lint 0, api tsc 0, api vitest 72 files / 841 tests passed.
 - Committed and pushed to main.
+
+## 2026-12-24: real items, batch 1 (free exact photos only)
+
+- The user chose free exact photos only (Wikimedia Commons). Commons search was rate limited, so photos came from Kyu3a's shop photos (kyu_u.txt in the scratchpad).
+- Added 11 items to `gadgets.ts`: Powerbeats Pro 2, Beats Fit Pro, Studio Buds +, Solo Buds, Shokz OpenFit 2, OpenFit Pro, OpenDots ONE, OpenRun Pro 2, Sony LinkBuds Clip, Soundcore Space One, Galaxy Watch9 44mm. Prices and their sources are in docs/gadget-price-sources.md; credits are in docs/demo-photo-credits.md.
+- Left out, with reasons in the price doc: ATH-M20xBT (photo is the wired model), Kindles (photos show the old models), iPhone 17e and 17 Pro Max (no current unlocked price), LUMIX ZS99 (price unclear), DJI.
+- Live: photos uploaded; addDrafts.ts gadgets brooklyn-tech-hub --remote added 11; all 11 are ACTIVE with stock 10 and every page returns 200. Live now has 170 real items on sale.
+- Checks: api tsc 0, catalogueLists 5/5.

@@ -39,3 +39,21 @@ These were first added and then taken out, because Apple released a newer model 
 
 The M5 iPad Pro is still Apple's current iPad Pro; the next one is not expected before spring 2027.
 The DJI Osmo Pocket 4 is not sold in the US (DJI is on the FCC Covered List), so the Pocket 3 stays.
+
+## December 2026 batch (looked up 2026-12-24)
+
+| Item | Price used | Where it came from | Notes |
+|---|---|---|---|
+| Powerbeats Pro 2 | $249.99 | Beats and Target list price | |
+| Beats Fit Pro | $199.99 | Verizon and Beats list price | Often on sale for about $149 |
+| Beats Studio Buds + | $169.99 | Verizon and Target list price | Target had it at $99.99 |
+| Beats Solo Buds | $79.99 | Verizon list price | |
+| Shokz OpenFit 2 | $179.95 | Shokz comparison page, TechRadar launch price | |
+| Shokz OpenFit Pro | $249.95 | Shokz and REI | |
+| Shokz OpenDots ONE | $199.95 | Shokz list price, Verizon | Shokz sale price $159.95 |
+| Sony LinkBuds Clip | $229.99 | US launch price, January 2026 (Android Authority, Gizmochina) | |
+| Shokz OpenRun Pro 2 | $179.95 | Shokz regular price, TechRadar launch price | Often on sale for $120–$140 |
+| Soundcore Space One | $99.99 | List price (Best Buy, Amazon) | $69.99 on sale on 2026-12-14 |
+| Galaxy Watch9 44mm Bluetooth | $409.99 | Samsung US and Abt | |
+
+Left out: Audio-Technica ATH-M20xBT (the only Commons photo is described as the wired ATH-M20x), Kindle Colorsoft and Paperwhite (the photos show the older models; new ones came out in 2026), iPhone 17e and iPhone 17 Pro Max (no unlocked price after the September 2026 rise was found), Panasonic LUMIX ZS99 (the US price changed from $499.99 to $699.99 and the date was not clear), DJI drones (DJI is on the FCC Covered List).
