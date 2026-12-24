@@ -5,9 +5,6 @@ import { fetchRatesOnce } from "../../jobs/fetchRates.js";
 import { runPaymentsMaintenance } from "../../jobs/paymentsMaintenance.js";
 import { processDeliveries } from "../notifications/service.js";
 import { escalate } from "../support/service.js";
-import { generateProducts, rng } from "../../db/catalog.js";
-import { bumpFeedVersion } from "../../db/redis.js";
-import { prisma } from "../../db/prisma.js";
 import { runDueJobs, scheduleDueJobs } from "../sourcing/jobs.js";
 
 function safeEqual(a: string, b: string): boolean {
@@ -27,20 +24,6 @@ export const fxRefreshHandler: RequestHandler = async (req, res) => {
   assertCron(req);
   await fetchRatesOnce();
   res.json({ ok: true });
-};
-
-const NEW_PER_CATEGORY = 6;
-
-/** Daily drop of fresh dummy products (8 categories x 6). Safe to call twice in a day: the second call is a no-op. */
-export const newArrivalsHandler: RequestHandler = async (req, res) => {
-  assertCron(req);
-  const day = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-  const tag = `d${day}`;
-  const already = await prisma.product.count({ where: { slug: { contains: `-${tag}-` } } });
-  if (already > 0) return void res.json({ ok: true, created: 0, note: "already dropped today" });
-  const created = await generateProducts(prisma, { perCategory: NEW_PER_CATEGORY, rand: rng(Number(day)), tag });
-  await bumpFeedVersion();
-  res.json({ ok: true, created });
 };
 
 /** Reconciles payments, closes abandoned attempts and reports discrepancies. Safe to call as often as wanted. */

@@ -229,7 +229,7 @@ describe("hostile input", () => {
   });
 
   it("refuses cron and admin endpoints to anonymous callers with no detail about how they work", async () => {
-    for (const path of ["/api/v1/internal/sourcing", "/api/v1/internal/fx-refresh", "/api/v1/internal/payments-maintenance", "/api/v1/internal/new-arrivals"]) {
+    for (const path of ["/api/v1/internal/sourcing", "/api/v1/internal/fx-refresh", "/api/v1/internal/payments-maintenance"]) {
       const res = await request(app).get(path).set("Authorization", "Bearer guess");
       expect([401, 503], path).toContain(res.status);
     }

@@ -18,6 +18,9 @@ async function verifiedProductIds(): Promise<string[]> {
   return rows.map((r) => r.id);
 }
 
+/** Items made by the demo generator (src/db/catalog.ts): made-up titles, random prices and one stock photo per item type. Their SKUs give them away. */
+export const DEMO_PRODUCT: Prisma.ProductWhereInput = { variants: { some: { OR: [{ sku: { startsWith: "SKU-s-" } }, { sku: { startsWith: "SKU-d" } }] } } };
+
 export interface CatalogueProgress {
   target: number;
   verified: number;
@@ -53,10 +56,9 @@ export async function catalogueAudit(): Promise<CatalogueAudit> {
   const [onSale, sourced, demo, noImage, placeholder, noDescription, noBrand, outOfStock, dupes, suppliers, verified, connected, progress] = await Promise.all([
     prisma.product.count({ where: on }),
     prisma.product.count({ where: { ...on, source: "SOURCED" } }),
-    // the demo generator's SKUs
-    prisma.product.count({ where: { ...on, variants: { some: { OR: [{ sku: { startsWith: "SKU-s-" } }, { sku: { startsWith: "SKU-d" } }] } } } }),
+    prisma.product.count({ where: { ...on, ...DEMO_PRODUCT } }),
     prisma.product.count({ where: { ...on, images: { none: {} } } }),
-    prisma.product.count({ where: { ...on, images: { some: { OR: [{ url: { contains: "picsum.photos" } }, { url: { contains: "unsplash.com" } }] } } } }),
+    prisma.product.count({ where: { ...on, images: { some: { OR: [{ url: { contains: "picsum.photos" } }, { url: { contains: "unsplash.com" } }, { url: { contains: "/no-photo-" } }] } } } }),
     prisma.product.count({ where: { ...on, description: "" } }),
     prisma.product.count({ where: { ...on, brand: null } }),
     prisma.product.count({ where: { ...on, variants: { none: { stock: { gt: 0 } } } } }),

@@ -17,7 +17,7 @@ import { authRouter } from "./modules/auth/router.js";
 import { facebookRouter } from "./modules/auth/facebook.js";
 import { cartRouter } from "./modules/cart/router.js";
 import { communicationsCronHandler } from "./modules/communications/router.js";
-import { assertCron, fxRefreshHandler, newArrivalsHandler, paymentsMaintenanceHandler, sourcingHandler } from "./modules/currency/cronRouter.js";
+import { assertCron, fxRefreshHandler, paymentsMaintenanceHandler, sourcingHandler } from "./modules/currency/cronRouter.js";
 import { currencyRouter } from "./modules/currency/router.js";
 import { homeRouter } from "./modules/home/router.js";
 import { ordersRouter } from "./modules/orders/router.js";
@@ -55,7 +55,6 @@ export function createApp(): Express {
   app.get("/health", (_req, res) => void res.json({ ok: true }));
 
   app.get("/api/v1/internal/fx-refresh", fxRefreshHandler);
-  app.get("/api/v1/internal/new-arrivals", newArrivalsHandler);
   app.get("/api/v1/internal/payments-maintenance", paymentsMaintenanceHandler);
   app.get("/api/v1/internal/sourcing", sourcingHandler);
   app.get("/api/v1/internal/communications", communicationsCronHandler(assertCron));

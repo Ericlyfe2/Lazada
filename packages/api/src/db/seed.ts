@@ -8,7 +8,21 @@ const rand = rng(20261206);
 const between = (lo: number, hi: number) => lo + Math.floor(rand() * (hi - lo + 1));
 const PER_CATEGORY = 125; // 8 categories x 125 = 1000 products
 
+/** The seed deletes every user, order and product, then fills the shop with made-up demo items: local databases only. */
+function assertLocalDatabase(): void {
+  let host = "";
+  try {
+    host = new URL(process.env["DATABASE_URL"] ?? "").hostname;
+  } catch {
+    // an unparsable URL is refused below
+  }
+  if (!["localhost", "127.0.0.1", "[::1]", "::1"].includes(host)) {
+    throw new Error(`Refusing to seed ${host || "an unknown database"}: the seed wipes all data and adds demo products, so it only runs against localhost.`);
+  }
+}
+
 async function main() {
+  assertLocalDatabase();
   // wipe in FK-safe order (rates are an append-only ledger in prod; dev seed resets it)
   await prisma.$transaction([
     prisma.wishlistItem.deleteMany(), prisma.review.deleteMany(), prisma.orderItem.deleteMany(), prisma.order.deleteMany(),

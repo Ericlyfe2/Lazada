@@ -1782,3 +1782,16 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
   - Under the seller on a product: "View shop", plus Chat and Call. Chat opens `/support?about=<title>`, with the topic set to Product enquiries and the subject "Question about <title>" (`SupportChat`/`SupportPage` take `about`). Call uses the support number. Sellers have no inbox of their own, so these reach Lazaada support, and the page says so.
 - Proof: new `e2e/phoneShell.spec.ts` (Pixel 7, 4 tests: the tab order; save, reload, wishlist, unsave; Chat prefills; the panel stays inside the screen with no sideways scroll). Also re-ran support, storefront and checkoutDraft (12). Web unit 24/24, tsc and lint clean. The browser tests ran on a throwaway `lazaada_fresh`, now dropped.
 - Committed and pushed to main.
+
+## 2026-12-24: same photo on many phones (demo catalogue)
+
+- Cause: 943 of the 1,102 live items were made by the demo generator (src/db/catalog.ts), not by suppliers: an adjective plus an item type plus a number for the title, a random price, and one stock photo per item type. Every "Smartphone 128GB #n" shares one photo. The seed made 940 of them; the daily new-arrivals route added more. No supplier products are on live (0 rows), so supplier import duplicates are not the cause.
+- The 159 real items: no missing photos, no zero prices, no repeated titles. The 11 gaming items that share a picture all use the no-photo placeholder.
+- Removed the new-arrivals route (cronRouter.ts, createApp.ts, its tests).
+- The seed now refuses any database that is not localhost.
+- Duplicate check (sourcing/dedupe.ts): a different size (512GB vs 1TB) or colour (White vs Black) now means different products. Before, the 159 real items gave 10 false LIKELY matches; now 0. Tests added in sourcingCore.test.ts.
+- The catalogue health check (sourcing/audit.ts) shares the DEMO_PRODUCT rule and counts no-photo placeholders.
+- New src/scripts/archiveDemoProducts.ts: a dry run by default, local databases only unless --remote is given. It archives demo items and keeps their rows, orders and reviews; it writes a backup of the IDs and one AdminAction entry. Running it twice changes nothing.
+- Applied to live 2026-12-24: 943 archived, 159 real items left on sale. Backup of the IDs: C:/Users/Ericl/Documents/lazaada-backups/demo-archive-2026-12-24.json (outside the repo).
+- Checks: lint 0, api tsc 0, api vitest 72 files / 841 tests passed.
+- Committed and pushed to main.

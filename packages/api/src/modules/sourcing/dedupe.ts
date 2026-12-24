@@ -38,6 +38,24 @@ export function jaccard(a: string[], b: string[]): number {
   return inter / (A.size + B.size - inter);
 }
 
+/** Sizes and capacities a title states, e.g. "512gb", "1tb", "20000mah", "1.5l". Two titles naming different ones are different products. */
+export function sizesOf(title: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of title.toLowerCase().matchAll(/(?<![a-z0-9.])(\d+(?:\.\d+)?)\s?(tb|gb|mb|mah|wh|w|ml|l|oz|qt|gal|kg|g|lb|mm|cm|in|inch|ft)(?![a-z0-9])/g)) {
+    out.add(`${Number(m[1])}${m[2] === "inch" ? "in" : m[2]}`);
+  }
+  return out;
+}
+
+const COLOURS = new Set(["black", "white", "grey", "gray", "silver", "gold", "rose", "blue", "navy", "red", "green", "pink", "purple", "violet", "lavender", "orange", "yellow", "brown", "beige", "cream", "turquoise", "teal", "pearl", "graphite", "titanium", "burgundy", "coral", "mint", "olive", "carbon"]);
+
+/** Colour words a title names. Two titles naming different colours are different listings (each colour is its own product here). */
+export function coloursOf(title: string): Set<string> {
+  return new Set(titleTokens(title).map((t) => (t === "gray" ? "grey" : t)).filter((t) => COLOURS.has(t)));
+}
+
+const differ = (a: Set<string>, b: Set<string>): boolean => a.size > 0 && b.size > 0 && (a.size !== b.size || [...a].some((x) => !b.has(x)));
+
 export interface Match {
   confidence: Confidence;
   score: number;
@@ -63,6 +81,9 @@ export function compare(a: Comparable, b: Comparable): Match {
   const modelClash = !!mA && !!mB && mA !== mB;
   if (brandClash || modelClash) return { confidence: "DISTINCT", score: Math.round(sim * 40), reason: brandClash ? "different brands" : "different model codes" };
   if (optionsDiffer) return { confidence: "DISTINCT", score: Math.round(sim * 40), reason: "different variant options" };
+  // "Steam Deck OLED 512GB" and "... 1TB", or a white and a black controller, share brand and model but are not one product.
+  if (differ(sizesOf(a.title), sizesOf(b.title))) return { confidence: "DISTINCT", score: Math.round(sim * 40), reason: "different size or capacity" };
+  if (differ(coloursOf(a.title), coloursOf(b.title))) return { confidence: "DISTINCT", score: Math.round(sim * 40), reason: "different colours" };
   if (brandSame && modelSame && sim >= 0.5) return { confidence: "LIKELY", score: 90, reason: "same brand, model code and similar title" };
   if (modelSame && sim >= 0.6) return { confidence: "LIKELY", score: 80, reason: "same model code and similar title" };
   if (sim >= 0.85) return { confidence: "POSSIBLE", score: Math.round(60 + (sim - 0.85) * 100), reason: "very similar title (no barcode or model code to confirm)" };

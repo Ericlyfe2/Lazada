@@ -181,4 +181,17 @@ describe("sourcing duplicate detection", () => {
     expect(m.confidence).not.toBe("EXACT");
     expect(compare({ title: "Blue cotton t shirt for men", options: ["S", "M"] }, { title: "Blue cotton t shirt for men", options: ["XL", "XXL"] }).confidence).toBe("DISTINCT");
   });
+  it("storage sizes and colours of one model stay separate products", () => {
+    const pairs: [string, string][] = [
+      ["Valve Steam Deck OLED 512GB", "Valve Steam Deck OLED 1TB"],
+      ["Sony PlayStation 4 Slim 1TB, Black (Refurbished)", "Sony PlayStation 4 Slim 500GB, Black (Refurbished)"],
+      ["Sony DualSense Wireless Controller for PS5 – White", "Sony DualSense Wireless Controller for PS5 – Midnight Black"],
+      ["Apple iPhone 17 Pro 256GB – Silver (Unlocked)", "Apple iPhone 17 Pro 256GB – Cosmic Orange (Unlocked)"],
+      ["Nintendo Switch Lite – Grey", "Nintendo Switch Lite – Turquoise"],
+    ];
+    for (const [a, b] of pairs) expect(compare({ title: a }, { title: b }).confidence, `${a} / ${b}`).toBe("DISTINCT");
+    // the same size and colour written differently is still one product
+    expect(compare({ title: "Valve Steam Deck OLED 1 TB", brand: "Valve" }, { title: "Valve Steam Deck OLED 1TB", brand: "Valve" }).reason).not.toBe("different size or capacity");
+    expect(compare({ title: "Nintendo Switch Lite Gray" }, { title: "Nintendo Switch Lite Grey" }).reason).not.toBe("different colours");
+  });
 });
