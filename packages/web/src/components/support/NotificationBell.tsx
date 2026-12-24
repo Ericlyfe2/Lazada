@@ -44,7 +44,7 @@ export function NotificationBell({ staff = false }: { staff?: boolean }) {
         {unread ? <span className="absolute -right-1.5 -top-1.5 min-w-4 rounded-full bg-pink px-1 text-center text-[10px] font-bold leading-4 text-white" data-testid="notification-count">{unread > 99 ? "99+" : unread}</span> : null}
       </button>
       {open ? (
-        <div role="dialog" aria-label="Notifications" className="absolute right-0 top-10 z-50 w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-card border border-hairline bg-surface shadow-xl">
+        <div role="dialog" aria-label="Notifications" className="fixed inset-x-3 top-12 z-50 overflow-hidden md:absolute md:inset-x-auto md:right-0 md:top-10 md:w-[22rem] rounded-card border border-hairline bg-surface shadow-xl">
           <div className="flex items-center justify-between border-b border-hairline px-3 py-2">
             <p className="t-body font-semibold">Notifications</p>
             {unread ? <button type="button" onClick={() => void read()} className="t-meta text-pink underline">Mark all read</button> : null}

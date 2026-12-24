@@ -1770,3 +1770,15 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - Checked on a throwaway `lazaada_fresh` (dropped): API 843/843, tsc, lint.
 - LIVE: 9 products on Brooklyn Tech Hub. The owner then asked to make them active: done, ACTIVE with stock 10 (only untouched drafts were changed). All 9 product pages open on the live site. Owner asked to commit and push it all.
 - Undo: archive those 9 drafts.
+
+### 2026-12-24 — Phone fixes: notifications panel, tabs, wishlist heart, asking about an item
+- Owner sent a phone screenshot of the support page. In it the notifications panel ran off the left edge, the header was cramped ("Customer sup…"), and the tabs included Mall and Messages. The owner asked to drop Mall, make the wishlist easy to use, put message/call under the product instead of a full tab, and fix the phone layout.
+- The screenshot was of an older build. Live already had Categories in place of Messages, and USD only (no GHS button).
+- Fixes (web only, no API change):
+  - Notifications panel (`NotificationBell.tsx`): on phones it is pinned to the screen (`fixed inset-x-3`), so it can no longer run off the left. It stays anchored under the bell from `md` up.
+  - Header (`PageNav.tsx`): Back is arrow-only below `sm` (still labelled "Go back"), which gives the page title more room.
+  - Tabs (`AppShell.tsx`): Home, Categories, Wishlist, Cart, Account. Mall is gone from the tabs; `/mall` and its Home and footer links stay.
+  - Wishlist heart (`ProductPage.tsx`): reads the saved list, so it is filled when the item is already saved. A tap saves or removes it, with `aria-pressed`. Before, it only filled after a tap and could not unsave.
+  - Under the seller on a product: "View shop", plus Chat and Call. Chat opens `/support?about=<title>`, with the topic set to Product enquiries and the subject "Question about <title>" (`SupportChat`/`SupportPage` take `about`). Call uses the support number. Sellers have no inbox of their own, so these reach Lazaada support, and the page says so.
+- Proof: new `e2e/phoneShell.spec.ts` (Pixel 7, 4 tests: the tab order; save, reload, wishlist, unsave; Chat prefills; the panel stays inside the screen with no sideways scroll). Also re-ran support, storefront and checkoutDraft (12). Web unit 24/24, tsc and lint clean. The browser tests ran on a throwaway `lazaada_fresh`, now dropped.
+- Committed and pushed to main.

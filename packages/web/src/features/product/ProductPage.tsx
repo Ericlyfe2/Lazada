@@ -17,6 +17,7 @@ import { Icon } from "../../components/ui/Icon";
 import { PriceTag } from "../../components/ui/PriceTag";
 import { RatingStars } from "../../components/ui/RatingStars";
 import { ErrorCard, Section } from "../../components/ui/States";
+import { useSupportConfig } from "../../components/support/SupportChat";
 
 export function ProductPage() {
   const { slug = "" } = useParams();
@@ -25,6 +26,7 @@ export function ProductPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const add = useAddToCart();
+  const support = useSupportConfig();
   const [variantId, setVariantId] = useState<string | undefined>();
   const [dot, setDot] = useState(0);
   const [qty, setQty] = useState(1);
@@ -62,10 +64,14 @@ export function ProductPage() {
     }
   };
 
+  // The wishlist is the source of truth for the heart: filled when this product is saved, and a tap saves or removes it.
+  const wishlist = useQuery({ queryKey: ["wishlist", currency], queryFn: () => api<{ items: ProductCard[] }>("/wishlist"), enabled: Boolean(user) });
+  const saved = Boolean(p && wishlist.data?.items.some((i) => i.id === p.id));
   const wish = useMutation({
-    mutationFn: () => api(`/wishlist/${p?.id ?? ""}`, { method: "POST" }),
+    mutationFn: (save: boolean) => api(`/wishlist/${p?.id ?? ""}`, { method: save ? "POST" : "DELETE" }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["wishlist"] }),
   });
+  const heart = wish.isPending ? wish.variables : saved;
 
   if (q.error instanceof ApiError && q.error.status === 404) return <NotFoundPage />;
   if (q.isError) return <ErrorCard onRetry={() => void q.refetch()} message="Couldn't load this product." />;
@@ -145,15 +151,27 @@ export function ProductPage() {
         ) : null}
       </Section>
 
-      <Section className="flex items-center justify-between p-3 lg:order-4 lg:col-start-2 lg:rounded-card lg:p-5">
-        <Link to={`/search?seller=${p.seller.slug}`} className="flex items-center gap-2">
-          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-pink-soft font-bold text-pink">{p.seller.name.charAt(0)}</span>
-          <span>
-            <span className="t-body block font-semibold">{p.seller.name}</span>
-            <span className="t-meta text-ink-600">{p.seller.isMall ? "LazMall · " : ""}{p.seller.city}</span>
+      <Section className="p-3 lg:order-4 lg:col-start-2 lg:rounded-card lg:p-5">
+        <Link to={`/search?seller=${p.seller.slug}`} className="flex items-center justify-between gap-2" aria-label={`View shop: ${p.seller.name}`}>
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-pink-soft font-bold text-pink">{p.seller.name.charAt(0)}</span>
+            <span className="min-w-0">
+              <span className="t-body block truncate font-semibold">{p.seller.name}</span>
+              <span className="t-meta text-ink-600">{p.seller.isMall ? "LazMall · " : ""}{p.seller.city}</span>
+            </span>
           </span>
+          <span className="t-meta flex shrink-0 items-center gap-0.5 font-semibold text-pink">View shop<Icon name="chevron" size={14} /></span>
         </Link>
-        <Icon name="chevron" size={16} />
+        {/* Questions about an item go to Lazaada support, who answer for the shop; sellers have no inbox of their own. */}
+        <p className="t-meta mt-3 text-ink-600">Questions about this item? Our support team answers for the shop.</p>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <Link to={`/support?about=${encodeURIComponent(p.title)}`} data-testid="ask-about-item" className="t-body flex items-center justify-center gap-1.5 rounded-pill border border-hairline py-2 font-semibold hover:border-pink/50 hover:text-pink">
+            <Icon name="chat" size={16} />Chat
+          </Link>
+          <a href={support.data?.telUrl ?? "tel:+15715041126"} className="t-body flex items-center justify-center gap-1.5 rounded-pill border border-hairline py-2 font-semibold hover:border-pink/50 hover:text-pink">
+            <Icon name="phone" size={16} />Call
+          </a>
+        </div>
       </Section>
 
       <Section className="p-3 lg:order-5 lg:col-start-2 lg:rounded-card lg:p-5">
@@ -182,11 +200,14 @@ export function ProductPage() {
       <div className="fixed bottom-14 left-1/2 z-30 flex w-full max-w-[430px] -translate-x-1/2 items-center gap-2 border-t border-hairline bg-surface p-2 md:bottom-0 lg:static lg:z-auto lg:order-3 lg:col-start-2 lg:mb-2 lg:max-w-none lg:translate-x-0 lg:rounded-card lg:border lg:p-4">
         <button
           type="button"
-          aria-label="Add to wishlist"
-          onClick={() => (user ? wish.mutate() : void navigate(loginNext))}
+          aria-label={heart ? "Remove from wishlist" : "Save to wishlist"}
+          aria-pressed={heart}
+          data-testid="wishlist-toggle"
+          onClick={() => (user ? wish.mutate(!heart) : void navigate(loginNext))}
+          disabled={wish.isPending || (Boolean(user) && wishlist.isPending)}
           className="flex h-10 w-10 items-center justify-center text-ink-600"
         >
-          <Icon name="heart" filled={wish.isSuccess} className={wish.isSuccess ? "text-pink" : ""} />
+          <Icon name="heart" filled={heart} className={heart ? "text-pink" : ""} />
         </button>
         <button
           type="button"

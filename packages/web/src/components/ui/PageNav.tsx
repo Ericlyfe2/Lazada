@@ -76,9 +76,9 @@ export function PageNav() {
           {place.fixed}
         </Link>
       ) : (
-        <button type="button" aria-label="Go back" onClick={back} className={`${button} shrink-0 pl-2 pr-3 t-meta font-semibold`}>
+        <button type="button" aria-label="Go back" onClick={back} className={`${button} shrink-0 px-2 t-meta font-semibold sm:pl-2 sm:pr-3`}>
           <Icon name="back" size={16} />
-          Back
+          <span className="hidden sm:inline">Back</span>
         </button>
       )}
       <nav aria-label="Breadcrumb" className="min-w-0 flex-1">

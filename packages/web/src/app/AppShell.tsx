@@ -10,8 +10,8 @@ import { NotificationBell } from "../components/support/NotificationBell";
 
 const TABS: { to: string; label: string; icon: IconName }[] = [
   { to: "/", label: "Home", icon: "home" },
-  { to: "/mall", label: "Mall", icon: "mall" },
   { to: "/categories", label: "Categories", icon: "grid" },
+  { to: "/wishlist", label: "Wishlist", icon: "heart" },
   { to: "/cart", label: "Cart", icon: "cart" },
   { to: "/account", label: "Account", icon: "user" },
 ];

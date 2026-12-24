@@ -39,10 +39,10 @@ function Availability({ cfg }: { cfg: SupportConfigDto | undefined }) {
   );
 }
 
-function StartForm({ orderId, onStarted }: { orderId: string | null; onStarted: (t: SupportThreadDto) => void }) {
+function StartForm({ orderId, about, onStarted }: { orderId: string | null; about: string | null; onStarted: (t: SupportThreadDto) => void }) {
   const { user } = useAuth();
   const clientId = useRef(crypto.randomUUID());
-  const [f, setF] = useState({ category: (orderId ? "ORDERS" : "OTHER") as SupportCategory, subject: "", body: "", name: "", email: "", website: "" });
+  const [f, setF] = useState({ category: (orderId ? "ORDERS" : about ? "PRODUCTS" : "OTHER") as SupportCategory, subject: about ? `Question about ${about}`.slice(0, 120) : "", body: "", name: "", email: "", website: "" });
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {
@@ -189,7 +189,8 @@ function Thread({ id, recoveryCode, onBack, active }: { id: string; recoveryCode
 }
 
 /** List → new / thread. `initial` opens a conversation straight away (from a notification link or ?c=). */
-export function SupportChat({ initial = null, orderId = null, active = true, startNew = false }: { initial?: string | null; orderId?: string | null; active?: boolean; startNew?: boolean }) {
+/** `about` (a product title) starts the new-conversation form with that product as the subject. */
+export function SupportChat({ initial = null, orderId = null, about = null, active = true, startNew = false }: { initial?: string | null; orderId?: string | null; about?: string | null; active?: boolean; startNew?: boolean }) {
   const qc = useQueryClient();
   const mine = useMyConversations();
   const [view, setView] = useState<{ kind: "list" } | { kind: "new" } | { kind: "thread"; id: string; code: string | null }>(initial ? { kind: "thread", id: initial, code: null } : startNew ? { kind: "new" } : { kind: "list" });
@@ -200,7 +201,7 @@ export function SupportChat({ initial = null, orderId = null, active = true, sta
     return (
       <div className="space-y-2">
         <button type="button" onClick={() => setView({ kind: "list" })} className="flex items-center gap-1 t-meta text-ink-600"><Icon name="back" size={14} />Back</button>
-        <StartForm orderId={orderId} onStarted={opened} />
+        <StartForm orderId={orderId} about={about} onStarted={opened} />
       </div>
     );
   }
