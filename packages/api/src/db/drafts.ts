@@ -17,18 +17,40 @@ export interface DraftItem {
 
 /**
  * Adds items to one shop as drafts with no stock: shoppers cannot see or buy them until somebody checks the price, sets
- * the stock and makes them active. Items already there (by SKU) are left exactly as they are, so it is safe to repeat.
+ * the stock and makes them active. Items already there (by SKU) keep their price, stock, status and text, so it is safe
+ * to repeat. The one change made to them: one still showing "No photo yet" gets its picture once the list has one.
  */
-export async function addDrafts(prisma: PrismaClient, sellerSlug: string, items: readonly DraftItem[]): Promise<{ added: string[]; skipped: string[] }> {
+export async function addDrafts(prisma: PrismaClient, sellerSlug: string, items: readonly DraftItem[]): Promise<{ added: string[]; skipped: string[]; photoed: string[] }> {
   const seller = await prisma.seller.findUnique({ where: { slug: sellerSlug } });
   if (!seller) throw new Error(`No shop called "${sellerSlug}"`);
   const categories = new Map((await prisma.category.findMany({ where: { slug: { in: items.map((i) => i.categorySlug) } } })).map((c) => [c.slug, c.id]));
   for (const i of items) if (!categories.has(i.categorySlug)) throw new Error(`The ${i.categorySlug} category does not exist`);
   return prisma.$transaction(async (tx) => {
-    const have = new Set((await tx.productVariant.findMany({ where: { sku: { in: items.map((i) => i.sku) } }, select: { sku: true } })).map((v) => v.sku));
-    const added: string[] = [], skipped: string[] = [];
+    const have = new Map((await tx.productVariant.findMany({
+      where: { sku: { in: items.map((i) => i.sku) } },
+      select: { sku: true, product: { select: { id: true, specs: true, images: { select: { url: true } } } } },
+    })).map((v) => [v.sku, v.product]));
+    const added: string[] = [], skipped: string[] = [], photoed: string[] = [];
     for (const i of items) {
-      if (have.has(i.sku)) { skipped.push(i.title); continue; }
+      const product = have.get(i.sku);
+      if (product) {
+        skipped.push(i.title);
+        // Only the placeholder is replaced: a picture somebody uploaded, or any second picture, is never touched.
+        if (i.photo !== null && product.images.length === 1 && product.images[0]!.url === NO_PHOTO_URL) {
+          const credit = i.specs?.["Photo credit"];
+          const specs = product.specs !== null && typeof product.specs === "object" && !Array.isArray(product.specs) ? product.specs : {};
+          await tx.productImage.deleteMany({ where: { productId: product.id } });
+          await tx.product.update({
+            where: { id: product.id },
+            data: {
+              images: { create: demoPhotoUrls(i.photo, 0).map((url, sort) => ({ url, sort })) },
+              ...(credit === undefined ? {} : { specs: { ...specs, "Photo credit": credit } }),
+            },
+          });
+          photoed.push(i.title);
+        }
+        continue;
+      }
       const photos = i.photo === null ? [NO_PHOTO_URL] : demoPhotoUrls(i.photo, 0);
       await tx.product.create({
         data: {
@@ -40,6 +62,6 @@ export async function addDrafts(prisma: PrismaClient, sellerSlug: string, items:
       });
       added.push(i.title);
     }
-    return { added, skipped };
+    return { added, skipped, photoed };
   }, { timeout: 60_000 });
 }

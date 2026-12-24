@@ -223,6 +223,8 @@ products show the credit in their specifications; keep it there for as long as t
 | playstation-portal | File:PlayStation Portal.jpg | ArlindoPereira | CC BY 4.0 | [source](https://commons.wikimedia.org/wiki/File:PlayStation_Portal.jpg) |
 | xbox-series-x | File:Xbox Series X 2 (transparent background).png | Der. Bellemer | CC BY 4.0 | [source](https://commons.wikimedia.org/wiki/File:Xbox_Series_X_2_(transparent_background).png) |
 | xbox-controller-robot-white | File:Xbox Series S with controller (transparent background).png (cropped) | AsmodeanUnderscore | CC BY 4.0 | [source](https://commons.wikimedia.org/wiki/File:Xbox_Series_S_with_controller_(transparent_background).png) |
+| xbox-controller-carbon-black | File:Xbox Series Controller Carbon Black.jpg (cropped) | uKER | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Xbox_Series_Controller_Carbon_Black.jpg) |
+| logitech-f310 | File:Logitech F310, forward.jpg (cropped, wall extended below) | FreeMediaKid! | CC BY 4.0 | [source](https://commons.wikimedia.org/wiki/File:Logitech_F310,_forward.jpg) |
 | switch-2 | File:Joy-Con 2 mit Nintendo Switch 2 und Docking Station 20250605 01.png | PantheraLeo1359531 | CC BY 4.0 | [source](https://commons.wikimedia.org/wiki/File:Joy-Con_2_mit_Nintendo_Switch_2_und_Docking_Station_20250605_01.png) |
 | switch-oled-white | File:Nintendo Switch OLED model (white).jpg | Evan0512 | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Nintendo_Switch_OLED_model_(white).jpg) |
 | switch-lite-grey | File:Nintendo Switch Lite Grey - 01.jpg | DYVER | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Nintendo_Switch_Lite_Grey_-_01.jpg) |

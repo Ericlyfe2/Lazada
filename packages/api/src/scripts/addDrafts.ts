@@ -6,6 +6,7 @@ import { GAMING, setUpGaming } from "../db/gaming.js";
 import { demoPhotoUrls } from "../db/demoPhotos.js";
 import { jewelleryDrafts } from "../db/jewellery.js";
 import { prisma } from "../db/prisma.js";
+import { bumpFeedVersion, redis } from "../db/redis.js";
 
 const [list, shop, flag] = process.argv.slice(2);
 const items = list === "jewellery" ? jewelleryDrafts() : list === "electronics" ? ELECTRONICS : list === "gaming" ? GAMING : null;
@@ -24,11 +25,14 @@ try {
     const { moved } = await setUpGaming(prisma, demoPhotoUrls("dualsense-white", 0)[0] ?? null);
     if (moved) console.log(`Moved ${moved} PlayStations into Gaming.`);
   }
-  const { added, skipped } = await addDrafts(prisma, shop, items);
-  console.log(`${local ? "Local" : "Remote"} database: added ${added.length} drafts, left ${skipped.length} already there.`);
+  const { added, skipped, photoed } = await addDrafts(prisma, shop, items);
+  console.log(`${local ? "Local" : "Remote"} database: added ${added.length} drafts, left ${skipped.length} already there, gave ${photoed.length} of those their photo.`);
+  for (const t of photoed) console.log(`  photo added: ${t}`);
+  if (photoed.length) await bumpFeedVersion(); // cached home and product lists would otherwise keep "No photo yet" for a while
 } catch (e) {
   console.error(e instanceof Error ? e.message : e);
   process.exitCode = 1;
 } finally {
   await prisma.$disconnect();
+  redis.disconnect(); // an open cache connection would keep the script running after it is done
 }

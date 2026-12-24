@@ -68,4 +68,27 @@ describe("gaming gear, flash drives and hard drives", () => {
       expect(p.images.map((i) => i.url)).toEqual(g.photo === null ? [NO_PHOTO_URL] : demoPhotoUrls(g.photo, 0));
     }
   });
+
+  it("gives an item already on sale its photo once the list has one, and changes nothing else", async () => {
+    const pad = GAMING.find((g) => g.sku === "GAM-xbox-controller-carbon-black")!;
+    const f310 = GAMING.find((g) => g.sku === "GAM-logitech-f310")!;
+    expect(pad.photo).not.toBeNull();
+    await prisma.product.deleteMany({ where: mine });
+    // as they went live before their photos were found: "No photo yet", then made active with stock
+    await addDrafts(prisma, SHOP, [pad, f310].map((g) => ({ ...g, photo: null, specs: { Condition: "New" } })));
+    const where = (sku: string) => ({ variants: { some: { sku } } });
+    await prisma.product.updateMany({ where: where(pad.sku), data: { status: "ACTIVE" } });
+    await prisma.productVariant.update({ where: { sku: pad.sku }, data: { stock: 10 } });
+    // the shop put up its own picture for the F310: that is never replaced
+    const own = await prisma.product.findFirstOrThrow({ where: where(f310.sku) });
+    await prisma.productImage.updateMany({ where: { productId: own.id }, data: { url: "https://example.com/shop-photo.jpg" } });
+
+    expect((await addDrafts(prisma, SHOP, [pad, f310])).photoed).toEqual([pad.title]);
+    const p = await prisma.product.findFirstOrThrow({ where: where(pad.sku), include: { images: true, variants: true } });
+    expect(p.images.map((i) => i.url)).toEqual(demoPhotoUrls(pad.photo!, 0));
+    expect(p).toMatchObject({ status: "ACTIVE", specs: { Condition: "New", "Photo credit": pad.specs!["Photo credit"] } });
+    expect(p.variants.map((v) => v.stock)).toEqual([10]);
+    expect((await prisma.productImage.findMany({ where: { productId: own.id } })).map((i) => i.url)).toEqual(["https://example.com/shop-photo.jpg"]);
+    expect((await addDrafts(prisma, SHOP, [pad, f310])).photoed).toEqual([]); // safe to run again
+  });
 });

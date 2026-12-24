@@ -1,7 +1,7 @@
 /** Renames the old Ghana shops and product names to the US ones the seed uses: `tsx src/scripts/renameToUs.ts [--dry-run] [--remote]`. Safe to run twice. */
 import "../config/env.js"; // loads .env before anything reads DATABASE_URL
 import { prisma } from "../db/prisma.js";
-import { bumpFeedVersion } from "../db/redis.js";
+import { bumpFeedVersion, redis } from "../db/redis.js";
 import { renameToUs } from "../db/usNames.js";
 
 const args = process.argv.slice(2);
@@ -22,4 +22,5 @@ try {
   process.exitCode = 1;
 } finally {
   await prisma.$disconnect();
+  redis.disconnect(); // an open cache connection would keep the script running after it is done
 }
