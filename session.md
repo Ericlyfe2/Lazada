@@ -1714,3 +1714,18 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - Fix: `addDrafts.ts` and `renameToUs.ts` now close the Redis connection when they finish. Before this they kept running after their work was done, which is why the earlier live rename run seemed to hang. Note: `.env.local` has no `REDIS_URL`, so the feed bump goes to the local Redis, and the live cache clears on its own when its time limit runs out.
 - LIVE run: `addDrafts.ts gaming brooklyn-tech-hub --remote` gave 2 items photos and added 0 drafts. A second run changed nothing and took 7s. Live API serves the new pictures. Both products are still ACTIVE with stock 10.
 - Checked on a throwaway `lazaada_fresh` (dropped): API 838/838, lint, tsc.
+
+### 2026-12-24 — One more gaming photo, and 7 new items with photos (LIVE database changed at the owner's request)
+- Owner: "find photos for the other 12 items and add more items".
+- Photo found for 1 of the 12: Seagate Expansion 2TB (STKM2000400), CC0 by "Retired electrician". It is CC0, so no credit line is shown, the same as the other CC0 items. Live run gave it the photo, and it is still ACTIVE.
+- 11 still have no photo, because no free photo of the exact item exists on Commons or Openverse: Xbox Series X Digital, Series S 1TB Carbon Black, Xbox expansion card, DualSense charging station, PULSE 3D, HyperX Cloud II, Joy-Con 2 Charging Grip, Switch microSD (SDSQXAO), SN850X 1TB heatsink, Samsung T7 1TB/2TB. The close matches are a different model (T7 Shield, an SN850X without heatsink, the Switch 1 grip, a white Series S), so I added them as their own items instead.
+- New items (7 on Brooklyn Tech Hub). Each has an exact free photo. Owner then asked to make them active: done in LIVE, stock 10, ACTIVE (only untouched drafts were changed):
+  - Gaming: DualSense Chroma Pearl $79.99, Switch Pro Controller $79.99, Joy-Con Charging Grip (Switch 1) $29.99, SanDisk 256GB microSD Express for Switch 2 $59.99.
+  - Electronics: Samsung T7 Shield 4TB $404.99, WD_BLACK SN850X 8TB $849.99, SanDisk Ultra 32GB microSDHC $18.50.
+  - Prices and how sure they are are in `docs/gaming-price-sources.md`. The 8TB SSD and T7 Shield prices are flagged.
+  - SanDisk Extreme 32GB was left out because no US price was found.
+- Photos: squared without cutting the product, either by stretching a plain background or by laying the photo over a blurred copy of itself (T7 Shield). They are in `demo/` and `demo/card/`, with credits in specs and in `docs/demo-photo-credits.md`.
+- Openverse lets anonymous users search only 10 times a day, and it does not support OR searches.
+- Checked on a throwaway `lazaada_fresh` (dropped): API 838/838, tsc, lint. Live: 7 drafts with photos, no-photo count 11.
+- Owner asked to commit and push it all.
+- Undo: archive the 7 new `GAM-*` drafts.

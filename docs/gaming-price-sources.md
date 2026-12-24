@@ -39,4 +39,16 @@ supplier's price and check it is still current. Where a shop had a short sale on
 | Samsung T7 1TB | $149.99 | Best Buy | Walmart $169.99 |
 | Samsung T7 2TB | $284.55 | Target | |
 
+Added 2026-12-24 (prices looked up that day):
+
+| Item | Price used | Where it came from | Notes |
+|---|---|---|---|
+| DualSense Chroma Pearl | $79.99 | GameStop; launch price (TechRadar) | PS Direct showed $59 on sale, out of stock |
+| Switch Pro Controller (original Switch) | $79.99 | Slickdeals post, September 2026 ("down from $80") | Sale price then was $55.99 |
+| Joy-Con Charging Grip (original Switch) | $29.99 | Walmart list price | GameStop asked $14.99 |
+| SanDisk 256GB microSD Express for Switch 2 | $59.99 | GamesRadar (US price) | **Check**: often out of stock; prices vary a lot |
+| Samsung T7 Shield 4TB | $404.99 | Samsung US list price | **Check**: Samsung showed it on sale at $279.99 |
+| WD_BLACK SN850X 8TB (no heatsink) | $849.99 | Launch price (Notebookcheck) | **Old figure**: no 2026 price found; deals ran $511 to $639 |
+| SanDisk Ultra 32GB microSDHC | $18.50 | Walmart | **Check**: undated listing |
+
 No item has a supplier cost yet, so none should be made active until the owner enters one.

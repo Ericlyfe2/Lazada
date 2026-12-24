@@ -34,7 +34,7 @@ describe("gaming gear, flash drives and hard drives", () => {
   });
 
   it("credits every photo whose licence asks for it (CC BY and BY-SA), and none that is CC0", () => {
-    const cc0 = new Set(["dualsense-cobalt-blue", "dualsense-edge", "xbox-elite-series-2"]);
+    const cc0 = new Set(["dualsense-cobalt-blue", "dualsense-edge", "xbox-elite-series-2", "seagate-expansion-2tb", "switch-pro-controller", "joy-con-charging-grip"]);
     for (const g of GAMING) {
       if (g.photo === null || cc0.has(g.photo)) continue;
       expect(g.specs?.["Photo credit"], g.title).toMatch(/, CC BY(-SA)? \d\.0, via Wikimedia Commons/);
