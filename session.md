@@ -1823,3 +1823,9 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - The Oura listing has no size option, so its description says Oura sends a sizing kit first. It was updated on live too.
 - Left out: Corsair K65 (the photo is the Japanese layout), Mac mini (the photo is the M4), Surface Pro 11 and WG-8 (no clear price).
 - Live: all 5 ACTIVE with stock 10; titles and prices are right. 190 real items are on sale.
+
+## 2026-12-25: real items, batch 5
+
+- Added 6 fixed-lens cameras to `gadgets.ts`: Fujifilm GFX100RF Black ($4,899.95), Ricoh GR IV ($1,599.95), Panasonic LUMIX L10 Silver ($1,499), Nikon COOLPIX P1100 ($1,099.95), instax WIDE Evo ($349.95), instax Pal 2 ($169.95).
+- Photos: five are CC0 photos by 昼落ち on Commons; the GR IV photo is by Strubbl (CC BY-SA 4.0). The Pal 2 photo was cropped to remove a Japanese price sign.
+- Live: all 6 ACTIVE with stock 10; titles and prices are right. 196 real items are on sale.

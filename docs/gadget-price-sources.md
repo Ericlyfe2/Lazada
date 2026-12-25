@@ -98,3 +98,16 @@ Left out: Bose QuietComfort Ultra Earbuds and Ultra Open Earbuds (the photos are
 | PENTAX WG-1000 | $279.95 | Ricoh Imaging US store | Best Buy and Newegg $226.95 |
 
 Left out: Corsair K65 RGB Mini (the photo shows the Japanese keyboard layout), Mac mini (photo is the M4; the M6 is current), Surface Pro 11 and PENTAX WG-8 (no clear US price), Motorola razr 40, Jabra Elite 8 Active and Huawei earbuds (old or not sold in the US).
+
+## Batch 5 (looked up 2026-12-25)
+
+| Item | Price used | Where it came from | Notes |
+|---|---|---|---|
+| Fujifilm GFX100RF | $4,899.95 | Fujifilm North America launch release, March 2025 | |
+| Ricoh GR IV | $1,599.95 | Ricoh US list price after the July 2026 rise (PhotoWorkout, Digital Camera World) | A Japan rise is due January 2027; the US may follow |
+| Panasonic LUMIX L10 | $1,499 | Panasonic US, RedShark News, Photography Talk (June 2026) | Titanium Gold edition $1,599 |
+| Nikon COOLPIX P1100 | $1,099.95 | Nikon USA press release | Often $1,047–$1,072 at retailers |
+| instax WIDE Evo | $349.95 | Fujifilm US release, January 2025 | |
+| instax Pal 2 | $169.95 | Fujifilm US release, September 2026 | |
+
+Left out: Fujifilm X half (a $400 rebate, so the real price is unclear), interchangeable-lens bodies such as the X-E5, X-T30 III, Nikon Z5II and Canon R6 Mark III (the photos show them with a lens), Logitech MX Master 3S ($99.99 and $119.99 both quoted), Garmin Forerunner 165 (one price found).

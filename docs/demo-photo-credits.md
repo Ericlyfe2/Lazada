@@ -298,6 +298,12 @@ products show the credit in their specifications; keep it there for as long as t
 | oura-ring-4-silver | File:OURA Ring - 2.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:OURA_Ring_-_2.jpg) |
 | shokz-openrun-air-2-black | File:OpenRun Air 2.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:OpenRun_Air_2.jpg) |
 | pentax-wg-1000-gray | File:PENTAX WG-1000.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:PENTAX_WG-1000.jpg) |
+| fujifilm-gfx100rf-black | File:Fujifilm GFX100RF 25 oct 2025a.jpg | 昼落ち | CC0 | [source](https://commons.wikimedia.org/wiki/File:Fujifilm_GFX100RF_25_oct_2025a.jpg) |
+| instax-pal-2 | File:Fujifilm Instax Pal 2 5 dec 2026a.jpg | 昼落ち | CC0 | [source](https://commons.wikimedia.org/wiki/File:Fujifilm_Instax_Pal_2_5_dec_2026a.jpg) |
+| instax-wide-evo | File:Fujifilm Instax Wide Evo 4 jul 2025a.jpg | 昼落ち | CC0 | [source](https://commons.wikimedia.org/wiki/File:Fujifilm_Instax_Wide_Evo_4_jul_2025a.jpg) |
+| nikon-coolpix-p1100 | File:Nikon Coolpix P1100 11 oct 2025a.jpg | 昼落ち | CC0 | [source](https://commons.wikimedia.org/wiki/File:Nikon_Coolpix_P1100_11_oct_2025a.jpg) |
+| lumix-l10-silver | File:Panasonic Lumix DC-L10 16 may 2026a.jpg | 昼落ち | CC0 | [source](https://commons.wikimedia.org/wiki/File:Panasonic_Lumix_DC-L10_16_may_2026a.jpg) |
+| ricoh-gr-iv | File:Ricoh GR IV von vorne 2026-03-13.jpg | Strubbl | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Ricoh_GR_IV_von_vorne_2026-03-13.jpg) |
 | powerbeats-pro-2-jet-black | File:Powerbeats Pro 2 Black model - 8.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Powerbeats_Pro_2_Black_model_-_8.jpg) |
 | shokz-opendots-one-black | File:Shokz OpenDots One - 6.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Shokz_OpenDots_One_-_6.jpg) |
 | shokz-openfit-2-black | File:Shokz OpenFit 2 - 2.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Shokz_OpenFit_2_-_2.jpg) |

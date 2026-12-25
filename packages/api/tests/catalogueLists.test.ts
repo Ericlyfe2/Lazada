@@ -13,6 +13,7 @@ const CC0 = new Set([
   "iphone-17-lavender", "iphone-17-pro-silver", "iphone-air-cloud-white", "galaxy-s25-ultra",
   "airpods-4-anc", "ipad-pro-11-m5-silver", "ipad-pro-13-m5-space-black",
   "apple-vision-pro-m5", "fujifilm-x100vi-silver",
+  "fujifilm-gfx100rf-black", "lumix-l10-silver", "nikon-coolpix-p1100", "instax-wide-evo", "instax-pal-2",
 ]);
 const LISTS: [string, readonly DraftItem[], string[]][] = [
   ["phones", PHONES, ["phones-tablets"]],
