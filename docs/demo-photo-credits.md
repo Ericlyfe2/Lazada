@@ -293,6 +293,11 @@ products show the credit in their specifications; keep it there for as long as t
 | meta-quest-3-512gb | File:Meta Quest 3 - 1.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Meta_Quest_3_-_1.jpg) |
 | rog-xbox-ally-white | File:ROG XBOX ALLY.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:ROG_XBOX_ALLY.jpg) |
 | rog-xbox-ally-x-black | File:ROG XBOX ALLY X.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:ROG_XBOX_ALLY_X.jpg) |
+| 8bitdo-pro-2-gray | File:8BitDo Pro 2 Bluetooth gamepad.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:8BitDo_Pro_2_Bluetooth_gamepad.jpg) |
+| eufy-smarttrack-card | File:Eufy Security SmartTrack Card - 1.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Eufy_Security_SmartTrack_Card_-_1.jpg) |
+| oura-ring-4-silver | File:OURA Ring - 2.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:OURA_Ring_-_2.jpg) |
+| shokz-openrun-air-2-black | File:OpenRun Air 2.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:OpenRun_Air_2.jpg) |
+| pentax-wg-1000-gray | File:PENTAX WG-1000.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:PENTAX_WG-1000.jpg) |
 | powerbeats-pro-2-jet-black | File:Powerbeats Pro 2 Black model - 8.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Powerbeats_Pro_2_Black_model_-_8.jpg) |
 | shokz-opendots-one-black | File:Shokz OpenDots One - 6.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Shokz_OpenDots_One_-_6.jpg) |
 | shokz-openfit-2-black | File:Shokz OpenFit 2 - 2.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Shokz_OpenFit_2_-_2.jpg) |

@@ -1816,3 +1816,10 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - Added 10 to `gadgets.ts`: MacBook Neo Indigo ($599), MacBook Air 13 M5 Sky Blue ($1,299, **check**), MacBook Pro 14 and 16 PROLED XDR ($2,899 / $3,399), ROG Xbox Ally ($599.99) and Ally X ($999.99), Meta Quest 3 512GB ($599.99), Kobo Clara Colour ($179.99) and Libra Colour ($259.99), JBL Clip 5 ($79.95). The gadgets list may now use the computers and gaming categories.
 - New test in catalogueLists.test.ts: the duplicate checker finds no EXACT or LIKELY pair across the phones, gadgets, gaming and electronics lists. The draft test now creates the gaming category, which the seed does not make.
 - Live: all 10 ACTIVE with stock 10; pages show the right title and price. 185 real items are on sale.
+
+## 2026-12-25: real items, batch 4
+
+- Added 5 to `gadgets.ts`: 8BitDo Pro 2 Gray ($49.99), eufy SmartTrack Card ($29.99), Oura Ring 4 Silver ($349), Shokz OpenRun Air 2 ($129.95), PENTAX WG-1000 ($279.95).
+- The Oura listing has no size option, so its description says Oura sends a sizing kit first. It was updated on live too.
+- Left out: Corsair K65 (the photo is the Japanese layout), Mac mini (the photo is the M4), Surface Pro 11 and WG-8 (no clear price).
+- Live: all 5 ACTIVE with stock 10; titles and prices are right. 190 real items are on sale.

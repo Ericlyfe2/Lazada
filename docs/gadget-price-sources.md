@@ -86,3 +86,15 @@ Left out: MacBook Pro 16 OLED (photo shows only the Apple logo), Bose Sport Open
 | JBL Clip 5 | $79.95 | List price at Walmart, Academy and others | Often on sale for about $60 |
 
 Left out: Bose QuietComfort Ultra Earbuds and Ultra Open Earbuds (the photos are the first generation; both now have a 2nd gen), Audio-Technica Sound Burger (the photo is a yellow edition), Panasonic LUMIX S9 (the photo shows a lens; the price found was body only), Canon PowerShot V10, Polaroid Now+ and Go, Logitech K855 (no US price found).
+
+## Batch 4 (looked up 2026-12-25)
+
+| Item | Price used | Where it came from | Notes |
+|---|---|---|---|
+| 8BitDo Pro 2 | $49.99 | List price at Best Buy and Walmart | Often $37–$42 on sale |
+| eufy SmartTrack Card | $29.99 | Target and Newegg; eufy US $29.88 | |
+| Oura Ring 4 Silver | $349 | Oura US store, November 2026 | Membership $5.99 a month is extra; Ring 5 is $399 |
+| Shokz OpenRun Air 2 | $129.95 | Shokz US page and launch release, August 2026 | |
+| PENTAX WG-1000 | $279.95 | Ricoh Imaging US store | Best Buy and Newegg $226.95 |
+
+Left out: Corsair K65 RGB Mini (the photo shows the Japanese keyboard layout), Mac mini (photo is the M4; the M6 is current), Surface Pro 11 and PENTAX WG-8 (no clear US price), Motorola razr 40, Jabra Elite 8 Active and Huawei earbuds (old or not sold in the US).
