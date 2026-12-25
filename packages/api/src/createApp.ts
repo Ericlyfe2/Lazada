@@ -17,12 +17,14 @@ import { authRouter } from "./modules/auth/router.js";
 import { facebookRouter } from "./modules/auth/facebook.js";
 import { cartRouter } from "./modules/cart/router.js";
 import { communicationsCronHandler } from "./modules/communications/router.js";
-import { assertCron, fxRefreshHandler, paymentsMaintenanceHandler, sourcingHandler } from "./modules/currency/cronRouter.js";
+import { assertCron, fxRefreshHandler, imageIndexHandler, paymentsMaintenanceHandler, sourcingHandler } from "./modules/currency/cronRouter.js";
 import { currencyRouter } from "./modules/currency/router.js";
 import { homeRouter } from "./modules/home/router.js";
+import { imageSearchRouter } from "./modules/imageSearch/router.js";
 import { ordersRouter } from "./modules/orders/router.js";
 import { paymentsRouter } from "./modules/payments/router.js";
 import { productsRouter } from "./modules/products/router.js";
+import { accountRouter } from "./modules/account/router.js";
 import { wishlistRouter } from "./modules/wishlist/router.js";
 import { sellerRouter } from "./modules/seller/router.js";
 import { walletRouter } from "./modules/members/wallet.js";
@@ -57,12 +59,13 @@ export function createApp(): Express {
   app.get("/api/v1/internal/fx-refresh", fxRefreshHandler);
   app.get("/api/v1/internal/payments-maintenance", paymentsMaintenanceHandler);
   app.get("/api/v1/internal/sourcing", sourcingHandler);
+  app.get("/api/v1/internal/image-index", imageIndexHandler);
   app.get("/api/v1/internal/communications", communicationsCronHandler(assertCron));
 
   const api = express.Router();
   api.use(optionalAuth);
   api.use(currencyMiddleware);
-  api.use(currencyRouter, productsRouter, homeRouter, authRouter, facebookRouter, cartRouter, ordersRouter, wishlistRouter, sellerRouter, paymentsRouter, deliveryRouter, walletRouter, depositsRouter, supportRouter, notificationsRouter);
+  api.use(currencyRouter, productsRouter, imageSearchRouter, homeRouter, authRouter, facebookRouter, cartRouter, ordersRouter, accountRouter, wishlistRouter, sellerRouter, paymentsRouter, deliveryRouter, walletRouter, depositsRouter, supportRouter, notificationsRouter);
   api.use("/admin", requireAdmin, auditAdmin, adminRouter);
   app.use("/api/v1", api);
 

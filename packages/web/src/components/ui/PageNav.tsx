@@ -33,6 +33,7 @@ export function placeOf(pathname: string): Place {
     case "/cart": return page("Cart");
     case "/checkout": return { ...page("Checkout", "/cart", { label: "Cart", to: "/cart" }), fixed: "Back to cart" };
     case "/search": return page("Search");
+    case "/image-search": return page("Image search", "/search", { label: "Search", to: "/search" });
     case "/account": return page("Account");
     case "/categories": return page("Categories");
     case "/support": return page("Customer support");
@@ -40,6 +41,13 @@ export function placeOf(pathname: string): Place {
     case "/wishlist": return page("Wishlist", "/account", ACCOUNT);
     case "/sell": return page("Sell", "/account", ACCOUNT);
     case "/wallet": return page("Wallet", "/account", ACCOUNT);
+    case "/rewards": return page("Rewards", "/account", ACCOUNT);
+    case "/vouchers": return page("Vouchers", "/account", ACCOUNT);
+    case "/payment-methods": return page("Ways to pay", "/account", ACCOUNT);
+    case "/coins": return page("Coins", "/account", ACCOUNT);
+    case "/live": return page("Live", "/account", ACCOUNT);
+    case "/affiliates": return page("Affiliates", "/account", ACCOUNT);
+    case "/games": return page("Games", "/account", ACCOUNT);
     case "/deliveries": return page("My deliveries", "/account", ACCOUNT);
     case "/pay/return": return page("Payment", "/orders", ORDERS);
     case "/login": return page("Sign in");

@@ -6,10 +6,11 @@ import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { NotFoundPage } from "../misc/Misc";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Page, ProductCard, ProductDetail, RelatedPayload } from "@lazaada/shared";
+import { useQuery } from "@tanstack/react-query";
+import type { ProductDetail, RelatedPayload } from "@lazaada/shared";
 import { api } from "../../lib/api";
 import { useAddToCart } from "../../lib/hooks";
+import { useRecentlyViewed, useRecordView } from "../../lib/mine";
 import { useAuth } from "../../providers/AuthProvider";
 import { useCurrency } from "../../providers/CurrencyProvider";
 import { HeroFx } from "../../components/ui/HeroFx";
@@ -17,6 +18,7 @@ import { Icon } from "../../components/ui/Icon";
 import { PriceTag } from "../../components/ui/PriceTag";
 import { RatingStars } from "../../components/ui/RatingStars";
 import { ErrorCard, Section } from "../../components/ui/States";
+import { WishlistButton } from "../../components/ui/WishlistButton";
 import { useSupportConfig } from "../../components/support/SupportChat";
 
 export function ProductPage() {
@@ -24,35 +26,25 @@ export function ProductPage() {
   const { currency } = useCurrency();
   const { user } = useAuth();
   const navigate = useNavigate();
-  const qc = useQueryClient();
   const add = useAddToCart();
   const support = useSupportConfig();
   const [variantId, setVariantId] = useState<string | undefined>();
   const [dot, setDot] = useState(0);
   const [qty, setQty] = useState(1);
   const [shared, setShared] = useState("");
-  // read once per product, before this page records itself
-  const [recentSlugs, setRecentSlugs] = useState<string[]>([]);
   const q = useQuery({ queryKey: ["product", currency, slug], queryFn: () => api<ProductDetail>(`/products/${slug}`) });
   const p = q.data;
   const loadedSlug = p?.slug;
   useDocumentTitle(p?.title);
 
   useEffect(() => {
-    if (!loadedSlug) return;
-    const recent = (JSON.parse(localStorage.getItem("recent") ?? "[]") as string[]).filter((s) => s !== loadedSlug);
-    setRecentSlugs(recent.slice(0, 10));
     setQty(1);
     setShared("");
-    localStorage.setItem("recent", JSON.stringify([loadedSlug, ...recent].slice(0, 12)));
   }, [loadedSlug]);
+  useRecordView(p);
 
   const more = useQuery({ queryKey: ["related", currency, slug], queryFn: () => api<RelatedPayload>(`/products/${slug}/related`), enabled: Boolean(loadedSlug) });
-  const seen = useQuery({
-    queryKey: ["recent", currency, recentSlugs],
-    queryFn: () => api<Page<ProductCard>>(`/products?${new URLSearchParams({ slugs: recentSlugs.join(","), limit: "10" }).toString()}`),
-    enabled: recentSlugs.length > 0,
-  });
+  const seen = (useRecentlyViewed().data?.items ?? []).filter((i) => i.slug !== slug).slice(0, 10);
 
   const share = async () => {
     const url = window.location.href;
@@ -63,15 +55,6 @@ export function ProductPage() {
       /* the shopper closed the share sheet, or the browser refused the clipboard */
     }
   };
-
-  // The wishlist is the source of truth for the heart: filled when this product is saved, and a tap saves or removes it.
-  const wishlist = useQuery({ queryKey: ["wishlist", currency], queryFn: () => api<{ items: ProductCard[] }>("/wishlist"), enabled: Boolean(user) });
-  const saved = Boolean(p && wishlist.data?.items.some((i) => i.id === p.id));
-  const wish = useMutation({
-    mutationFn: (save: boolean) => api(`/wishlist/${p?.id ?? ""}`, { method: save ? "POST" : "DELETE" }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["wishlist"] }),
-  });
-  const heart = wish.isPending ? wish.variables : saved;
 
   if (q.error instanceof ApiError && q.error.status === 404) return <NotFoundPage />;
   if (q.isError) return <ErrorCard onRetry={() => void q.refetch()} message="Couldn't load this product." />;
@@ -85,7 +68,6 @@ export function ProductPage() {
 
   const variant = p.variants.find((v) => v.id === (variantId ?? p.variants[0]?.id));
   const price = variant?.price ?? p.price;
-  const loginNext = `/login?next=${encodeURIComponent(`/p/${p.slug}`)}`;
 
   return (
     <div className="pb-16">
@@ -121,7 +103,6 @@ export function ProductPage() {
           {p.seller.isMall ? <span className="t-badge mr-1 rounded-badge bg-mall px-1 py-0.5 text-white">LazMall</span> : null}{p.title}
         </h1>
         <div className="flex items-center justify-between"><RatingStars rating={p.rating} sold={p.soldCount} /><Link to="/support" className="t-meta text-ink-600 underline">Questions? Ask support</Link></div>
-        {p.coinSavings ? <p className="t-meta text-accent-orange">Coins save {p.coinSavings.formatted}</p> : null}
         <p className="t-meta text-accent-green">{p.freeShipping ? "Free shipping" : "Shipping calculated at checkout"}</p>
         {p.brand ? <p className="t-meta text-ink-600">Brand: <Link to={`/search?brand=${encodeURIComponent(p.brand)}`} className="underline">{p.brand}</Link></p> : null}
         <p className="t-meta text-ink-600">SKU: {variant?.sku ?? "not stated"}</p>
@@ -198,17 +179,7 @@ export function ProductPage() {
       </Section>
 
       <div className="fixed bottom-14 left-1/2 z-30 flex w-full max-w-[430px] -translate-x-1/2 items-center gap-2 border-t border-hairline bg-surface p-2 md:bottom-0 lg:static lg:z-auto lg:order-3 lg:col-start-2 lg:mb-2 lg:max-w-none lg:translate-x-0 lg:rounded-card lg:border lg:p-4">
-        <button
-          type="button"
-          aria-label={heart ? "Remove from wishlist" : "Save to wishlist"}
-          aria-pressed={heart}
-          data-testid="wishlist-toggle"
-          onClick={() => (user ? wish.mutate(!heart) : void navigate(loginNext))}
-          disabled={wish.isPending || (Boolean(user) && wishlist.isPending)}
-          className="flex h-10 w-10 items-center justify-center text-ink-600"
-        >
-          <Icon name="heart" filled={heart} className={heart ? "text-pink" : ""} />
-        </button>
+        <WishlistButton productId={p.id} title={p.title} bare testId="wishlist-toggle" />
         <button
           type="button"
           onClick={() => add.mutate({ variantId: variant?.id ?? "", qty })}
@@ -233,7 +204,7 @@ export function ProductPage() {
       <div className="mt-3 pb-16">
         {more.data?.related.length ? <Section><ProductShelf title="You may also like" items={more.data.related} seeAllTo={`/c/${p.category.slug}`} /></Section> : null}
         {more.data?.similar.length ? <Section><ProductShelf title={p.brand ? `More from ${p.brand}` : "Similar price"} items={more.data.similar} /></Section> : null}
-        {seen.data?.items.length ? <Section><ProductShelf title="Recently viewed" items={seen.data.items} /></Section> : null}
+        {seen.length > 0 ? <Section><ProductShelf title="Recently viewed" items={seen} /></Section> : null}
       </div>
     </div>
   );

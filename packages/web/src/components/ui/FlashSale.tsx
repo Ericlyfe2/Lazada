@@ -5,6 +5,7 @@ import { CountdownTimer } from "./CountdownTimer";
 import { HorizontalRail, RailItem } from "./HorizontalRail";
 import { Icon } from "./Icon";
 import { PriceTag } from "./PriceTag";
+import { WishlistButton } from "./WishlistButton";
 
 /**
  * The home page's time-boxed deals row: a bold banner with a live countdown and the discounted products.
@@ -13,7 +14,7 @@ import { PriceTag } from "./PriceTag";
 export function FlashSale({ endsAt, serverNow, items }: { endsAt: string; serverNow: string; items: ProductCard[] }) {
   if (items.length < 2) return null;
   return (
-    <section aria-label="Flash sale" className="mb-2 px-2 lg:px-4">
+    <section id="flash-sale" aria-label="Flash sale" className="mb-2 scroll-mt-28 px-2 lg:px-4">
       <div className="overflow-hidden rounded-card" style={{ background: "linear-gradient(135deg,#d7263d,#f46036)" }}>
         <div className="flex items-center justify-between gap-2 px-3 py-2.5 text-white">
           <h2 className="flex items-center gap-2 text-lg font-extrabold tracking-tight">
@@ -32,10 +33,11 @@ export function FlashSale({ endsAt, serverNow, items }: { endsAt: string; server
             {items.map((p) => (
               <RailItem key={p.id} className="relative w-28 lg:w-40">
                 <Link to={`/p/${p.slug}`} className="block" data-testid="flash-item">
-                  <img src={p.imageUrl ?? ""} alt="" loading="lazy" className="aspect-square w-full rounded-card bg-surface-alt object-cover" />
+                  <img src={p.imageUrl ?? undefined} alt="" loading="lazy" className="aspect-square w-full rounded-card bg-surface-alt object-cover" />
                   <span className="t-meta line-clamp-2 min-h-[2.4em] text-ink-900">{p.title}</span>
                   <PriceTag price={p.price} compareAt={p.compareAt} discountPct={p.discountPct} />
                 </Link>
+                <WishlistButton productId={p.id} title={p.title} size="sm" className="absolute left-1 top-1" />
                 <AddToCartButton productId={p.id} title={p.title} size="sm" className="right-1 top-1" />
               </RailItem>
             ))}

@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { WalletRequestKind, WalletView } from "@lazaada/shared";
 import { api } from "../../lib/api";
+import { useAuth } from "../../providers/AuthProvider";
 import { cedis } from "../../lib/cedis";
 import { CryptoDeposit } from "./CryptoDeposit";
 import { ErrorCard, Section } from "../../components/ui/States";
@@ -13,7 +14,8 @@ const input = "mt-1 w-full rounded-badge border border-hairline bg-surface px-2 
 
 export function WalletPage() {
   const qc = useQueryClient();
-  const wallet = useQuery({ queryKey: ["wallet"], queryFn: () => api<WalletView>("/wallet") });
+  const { user } = useAuth();
+  const wallet = useQuery({ queryKey: ["wallet", user?.id], queryFn: () => api<WalletView>("/wallet") });
   const fresh = () => ({ kind: "DEPOSIT" as WalletRequestKind, amount: "", reference: "", key: crypto.randomUUID() });
   const [form, setForm] = useState(fresh);
   const [msg, setMsg] = useState<string | null>(null);

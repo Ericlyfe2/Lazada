@@ -222,7 +222,7 @@ export function CheckoutPage() {
   }, [user, restored, orderId, step, contact, addr, savedId, method, payment, phone]);
 
   const savedQuery = useQuery({
-    queryKey: ["saved-addresses"],
+    queryKey: ["saved-addresses", user?.id],
     queryFn: () => api<{ items: SavedAddress[] }>("/me/addresses"),
     enabled: Boolean(user),
     staleTime: 30_000,

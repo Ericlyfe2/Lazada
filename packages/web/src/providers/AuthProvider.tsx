@@ -3,8 +3,10 @@ import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { looksLikeEmail, normalizePhone, type MePayload } from "@lazaada/shared";
 import { api, ApiError, setSignedIn } from "../lib/api";
-import { authClient } from "../lib/auth";
+import { authClient, authToken } from "../lib/auth";
 import { splitName } from "../lib/authFlow";
+import { forgetPrivateData } from "../lib/privateCache";
+import { clearGuestViews } from "../lib/guestViews";
 import { PASSWORD_MIN_LENGTH } from "../lib/password";
 
 export interface RegisterInput {
@@ -31,7 +33,7 @@ export class NeedsVerificationError extends Error {
   }
 }
 
-type SdkError = { code?: string; message?: string };
+type SdkError = { code?: string; message?: string; status?: number };
 type SdkResult<T = unknown> = { data?: T | null; error?: SdkError | null };
 
 interface AuthSdk {
@@ -49,7 +51,7 @@ interface AuthSdk {
     resetPassword(input: { email: string; otp: string; password: string }): Promise<SdkResult>;
   };
   getSession(): Promise<SdkResult<{ user?: { name?: string | null } }>>;
-  signOut(): Promise<unknown>;
+  signOut(input: { fetchOptions: { keepalive: boolean } }): Promise<SdkResult | null | undefined>;
   updateUser(input: { name: string }): Promise<SdkResult>;
 }
 
@@ -57,6 +59,14 @@ const PENDING_EMAIL = "lazaada.pendingVerificationEmail";
 const PENDING_PHONE = "lazaada.pendingVerificationPhone";
 
 const sdk = async (): Promise<AuthSdk> => (await authClient()) as unknown as AuthSdk;
+
+/** Rejects when there is a Neon Auth session and it could not be ended. Someone who signed in by mobile number has none. */
+async function endAuthSession(): Promise<void> {
+  const token = authToken().catch(() => null); // asked first: signing out forgets it
+  const result = await sdk().then((a) => a.signOut({ fetchOptions: { keepalive: true } })).catch((e: unknown) => ({ error: e as SdkError }));
+  const refused = (result?.error?.status ?? 500) < 500; // the session was already over
+  if (result?.error && !refused && (await token)) throw new Error("The sign-in service did not end the session");
+}
 
 function authMessage(err: unknown, fallback: string): string {
   if (!err) return fallback;
@@ -95,6 +105,7 @@ interface AuthState {
   social: (provider: "google" | "facebook", next?: string | null) => Promise<void>;
   completeSignIn: () => Promise<MePayload>;
   saveProfile: (input: { firstName: string; lastName: string; phone?: string }) => Promise<MePayload>;
+  /** Rejects, with the person still signed in, when the shop cannot be reached. */
   logout: () => Promise<void>;
   setUser: (u: MePayload) => void;
 }
@@ -135,12 +146,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // RequireAuth redirects to sign-in instead of leaving a half-signed-in shell.
   useEffect(() => {
     const onExpired = () => {
-      setUser(null);
-      setReady(true);
+      flushSync(() => { setUser(null); setReady(true); });
+      void forgetPrivateData(qc);
     };
+    // Someone signed in or out in another tab. This tab still holds the last person's name, lists and sign-in token, so it
+    // starts again instead of showing one account under the other's name.
+    const onOtherTab = (e: StorageEvent) => { if (e.key === "hasSession") window.location.reload(); };
     window.addEventListener("lazaada:session-expired", onExpired);
-    return () => window.removeEventListener("lazaada:session-expired", onExpired);
-  }, []);
+    window.addEventListener("storage", onOtherTab);
+    return () => {
+      window.removeEventListener("lazaada:session-expired", onExpired);
+      window.removeEventListener("storage", onOtherTab);
+    };
+  }, [qc]);
 
   /** Exchanges the Neon session for a shop profile; called after every successful sign-in path. */
   const bootstrap = useCallback(async (): Promise<MePayload> => {
@@ -148,8 +166,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const me = await api<MePayload>("/auth/session", { method: "POST" });
       localStorage.setItem("hasSession", "1");
-      setUser(me);
-      await qc.invalidateQueries();
+      flushSync(() => setUser(me));
+      clearGuestViews();
+      await forgetPrivateData(qc);
+      await qc.invalidateQueries({ queryKey: ["home"] }); // its Flash Sale is chosen per visitor
       return me;
     } catch (err) {
       setSignedIn(false);
@@ -328,15 +348,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       completeSignIn,
       saveProfile,
       logout: async () => {
-        await sdk().then((a) => a.signOut()).catch(() => undefined);
-        // Clears the Facebook sign-in cookie too; harmless when there is none.
-        await api("/auth/logout", { method: "POST" }).catch(() => undefined);
+        // The shop's own session (mobile number and Facebook sign-ins) and Neon Auth's (email and Google). Both are sent at once
+        // and outlive the page, so closing the tab right after the click still signs out. If either stays open the person must
+        // not be told that it is closed. The shop's needs only its cookie: a sign-in token that ran out would be refused.
+        const ended = await Promise.allSettled([api("/auth/logout", { method: "POST", keepalive: true, noToken: true }), endAuthSession()]);
+        const failed = ended.find((r) => r.status === "rejected");
+        if (failed) throw failed.reason;
         setSignedIn(false);
         localStorage.removeItem("hasSession");
-        // Render signed-out first, so queries that need a sign-in are switched off before everything is refetched
+        // Render signed-out first, so queries that need a sign-in are switched off before the rest is fetched again
         // (otherwise they fetch once more with no session and log a 401).
         flushSync(() => setUser(null));
-        await qc.invalidateQueries();
+        await forgetPrivateData(qc);
+        await qc.invalidateQueries({ queryKey: ["home"] });
       },
     }),
     [

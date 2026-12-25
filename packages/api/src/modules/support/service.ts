@@ -181,8 +181,11 @@ async function event(tx: Prisma.TransactionClient, ticketId: string, actorId: st
 
 type Start = z.infer<typeof supportStartSchema>;
 
-/** Starts a conversation for a signed-in customer (userId) or a guest (input.guest). The same clientId twice is the same start. */
-export async function startConversation(userId: string | null, input: Start): Promise<{ thread: SupportThreadDto; recoveryCode: string | null; ticketId: string }> {
+/**
+ * Starts a conversation for a signed-in customer (userId) or a guest (input.guest). The same clientId twice is the same start.
+ * `guard` runs first in the same transaction; when it throws, nothing is created.
+ */
+export async function startConversation(userId: string | null, input: Start, guard?: (tx: Prisma.TransactionClient) => Promise<void>): Promise<{ thread: SupportThreadDto; recoveryCode: string | null; ticketId: string }> {
   if (input.website) throw new AppError(400, "VALIDATION_ERROR", "Leave the website field empty");
   if (!userId && !input.guest) throw new AppError(400, "GUEST_DETAILS_REQUIRED", "Enter your name and email, or sign in");
   // a retry of the same start returns the conversation it made
@@ -203,6 +206,7 @@ export async function startConversation(userId: string | null, input: Start): Pr
   const s = await getSettings();
   const avail = await availability();
   const ticket = await prisma.$transaction(async (tx) => {
+    await guard?.(tx);
     const t = await tx.supportTicket.create({
       data: {
         userId, subject: input.subject, category: input.category, orderId, status: "WAITING_SUPPORT", lastInboundAt: new Date(),

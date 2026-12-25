@@ -308,6 +308,15 @@ export function PrivacyPage() {
         </p>
       </section>
       <section className="space-y-2">
+        <H>Products you view and photos you search with</H>
+        <p>
+          While you are signed in we keep the last products you opened with your account, so you can find them again. You can
+          clear that list on the Account page. If you are not signed in, the list stays in your browser tab and is gone when you
+          close it. A photo you use for image search is compared with our product photos on our own server and then dropped: we
+          do not store it, and we do not send it to another company.
+        </p>
+      </section>
+      <section className="space-y-2">
         <H>Delivery tracking and location</H>
         <p>
           A delivery person can choose to share their phone's position while carrying your parcel; you see it only until

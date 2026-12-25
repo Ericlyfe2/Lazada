@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { WalletDepositDto, WalletDepositStatus, WalletDepositsView, ZazapayCoin } from "@lazaada/shared";
 import { api } from "../../lib/api";
+import { useAuth } from "../../providers/AuthProvider";
 import { cedis } from "../../lib/cedis";
 import { Section } from "../../components/ui/States";
 import { CoinPicker, ZazapayPanel } from "../checkout/ZazapayPanel";
@@ -14,7 +15,8 @@ const say = (e: unknown) => (e instanceof Error && e.message ? e.message : "Some
 
 export function CryptoDeposit({ canDeposit }: { canDeposit: boolean }) {
   const qc = useQueryClient();
-  const list = useQuery({ queryKey: ["wallet", "deposits"], queryFn: () => api<WalletDepositsView>("/wallet/deposits") });
+  const { user } = useAuth();
+  const list = useQuery({ queryKey: ["wallet", user?.id, "deposits"], queryFn: () => api<WalletDepositsView>("/wallet/deposits") });
   const [amount, setAmount] = useState("");
   const [coin, setCoin] = useState<ZazapayCoin>("USDT_TRON");
   const [key, setKey] = useState(() => crypto.randomUUID());
@@ -33,12 +35,12 @@ export function CryptoDeposit({ canDeposit }: { canDeposit: boolean }) {
   const cancel = useMutation({ mutationFn: (id: string) => api(`/wallet/deposits/${id}/cancel`, { method: "POST", body: {} }), onSettled: reload });
   // Looks at ZazaPay while an address is on screen.
   const check = useQuery({
-    queryKey: ["wallet", "deposit-check", current?.payment ? current.id : null],
+    queryKey: ["wallet", user?.id, "deposit-check", current?.payment ? current.id : null],
     enabled: Boolean(current?.payment),
     refetchInterval: 15_000,
     queryFn: async () => {
       const d = await api<WalletDepositDto>(`/wallet/deposits/${current!.id}/refresh`, { method: "POST", body: {} });
-      if (d.status !== current!.status || d.received !== current!.received) await Promise.all([list.refetch(), qc.invalidateQueries({ queryKey: ["wallet"], exact: true })]);
+      if (d.status !== current!.status || d.received !== current!.received) await Promise.all([list.refetch(), qc.invalidateQueries({ queryKey: ["wallet", user?.id], exact: true })]);
       return d;
     },
   });

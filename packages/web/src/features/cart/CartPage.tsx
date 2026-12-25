@@ -25,15 +25,15 @@ export function CartPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const confirm = useRef<HTMLDialogElement>(null);
-  const done = (data: CartPayload) => qc.setQueryData(["cart"], data);
   const failed = (e: Error) => {
     toast(e.message, "error");
     void qc.invalidateQueries({ queryKey: ["cart"] });
   };
-  const acceptPrices = async () => {
-    await api("/cart/accept-prices", { method: "POST" });
-    await qc.invalidateQueries({ queryKey: ["cart"] });
-  };
+  const acceptPrices = useMutation({
+    mutationFn: () => api("/cart/accept-prices", { method: "POST" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["cart"] }),
+    onError: failed,
+  });
   const patch = useMutation({
     mutationFn: (v: { id: string; qty?: number; variantId?: string }) => api<CartPayload>(`/cart/items/${v.id}`, { method: "PATCH", body: { qty: v.qty, variantId: v.variantId } }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["cart"] }),
@@ -42,8 +42,7 @@ export function CartPage() {
   const remove = useMutation({ mutationFn: (id: string) => api(`/cart/items/${id}`, { method: "DELETE" }), onSuccess: () => void qc.invalidateQueries({ queryKey: ["cart"] }), onError: failed });
   const clear = useMutation({
     mutationFn: () => api<CartPayload>("/cart", { method: "DELETE" }),
-    onSuccess: (data) => {
-      done(data);
+    onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["cart"] });
       confirm.current?.close();
       toast("Your cart is empty.", "info");
@@ -69,7 +68,7 @@ export function CartPage() {
       {cart.isPending ? (
         <div className="m-2 space-y-2" aria-hidden="true"><div className="skeleton h-28 rounded-card" /><div className="skeleton h-28 rounded-card" /></div>
       ) : null}
-      {d && d.groups.length === 0 ? <EmptyState title="Your cart is empty." action={{ label: "Start shopping", to: "/" }} /> : null}
+      {d && d.groups.length === 0 ? <EmptyState title="Your cart is waiting for something special." action={{ label: "Start shopping", to: "/" }} /> : null}
 
       {d && d.groups.length > 0 ? (
         <div className="flex items-center justify-between px-3 pt-2">
@@ -81,7 +80,7 @@ export function CartPage() {
       {d?.groups.some((g) => g.items.some((i) => i.previousUnitPrice)) ? (
         <div role="alert" className="mx-3 mt-2 flex flex-wrap items-center justify-between gap-2 rounded-card border border-hairline bg-surface p-3">
           <p className="t-body">Some prices changed since you added these items. The totals below use the new prices.</p>
-          <button type="button" onClick={() => void acceptPrices()} className="rounded-pill bg-pink px-4 py-1.5 t-body font-semibold text-white">OK, keep them</button>
+          <button type="button" disabled={acceptPrices.isPending} onClick={() => acceptPrices.mutate()} className="rounded-pill bg-pink px-4 py-1.5 t-body font-semibold text-white">OK, keep them</button>
         </div>
       ) : null}
 
@@ -96,7 +95,7 @@ export function CartPage() {
               const message = notice.text(i);
               return (
                 <li key={i.id} className="flex gap-3" data-testid="cart-line" data-availability={i.availability}>
-                  <img src={i.imageUrl ?? ""} alt="" className={`h-20 w-20 rounded-card object-cover ${notice.blocks ? "opacity-50" : ""}`} />
+                  <img src={i.imageUrl ?? undefined} alt="" className={`h-20 w-20 rounded-card object-cover ${notice.blocks ? "opacity-50" : ""}`} />
                   <div className="min-w-0 flex-1">
                     <p className="t-body line-clamp-2">{i.title}</p>
                     {i.variants.length > 1 ? (
@@ -173,7 +172,7 @@ export function CartPage() {
         </div>
       </dialog>
 
-      <MoreProducts title="Add more to your cart" />
+      <MoreProducts exclude={d?.groups.flatMap((g) => g.items.map((i) => i.productId)) ?? []} />
     </div>
   );
 }

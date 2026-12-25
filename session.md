@@ -47,7 +47,7 @@ reports, photo credits, price sources). `member-profile-panel.html` at the root 
 - Paystack (a Ghanaian account) charges cedis: the dollar total is converted once with a fresh, sane rate and that
   exact cedi amount is stored on the attempt and checked against what Paystack collected.
 
-## 4. Data model (`packages/api/prisma/schema.prisma`, 36 migrations)
+## 4. Data model (`packages/api/prisma/schema.prisma`, 40 migrations)
 
 - **People:** User (Neon Auth `authId`, `facebookId`, phone sign-in `phoneKey`/`passwordHash`, staff `isAdmin`+`adminRole`,
   status ACTIVE/SUSPENDED/DISABLED, soft delete, `sessionVersion`, login lockout, `username`, `walletCode` `LZD-WAL-…`,
@@ -61,7 +61,9 @@ reports, photo credits, price sources). `member-profile-panel.html` at the root 
   (DRAFT/ACTIVE/ARCHIVED, `source`, brand, model, `specs` JSON incl. "Photo credit"), ProductImage, ProductVariant,
   ProductPricing (competitor reference, supplier cost and extras, margin method, cost confirmation, picture status).
 - **Buying:** Cart/CartItem (user or signed guest cookie), Address (US: state, ZIP, line 2), Order, OrderItem,
-  Shipment (one per shop, frozen commission), Delivery/Courier/DeliveryEvent (tracking), Review, WishlistItem.
+  Shipment (one per shop, frozen commission), Delivery/Courier/DeliveryEvent (tracking), Review, WishlistItem,
+  RecentlyViewed (what a signed-in customer opened, newest 50), PhotoVector (what each product photo looks like, for
+  search by photo; one row per photo address).
 - **Money:** Payment (one per order, `invoiceNo`), PaymentEvent, PaymentAttempt (one try at a provider), its events,
   PaymentWebhookEvent, FinancialLedgerEntry (append-only), Refund, Payout, CommissionRate, FxRate,
   WalletTransaction, WalletRequest, WalletDeposit and WalletDepositEvent (member wallet), Flashcoin tables.
@@ -81,14 +83,14 @@ NUL-byte refusal, `optionalAuth` (Neon bearer token or our `lz_session` cookie, 
 | Area | Routes |
 |---|---|
 | Catalogue | `/products`, `/products/:slug`, `/categories`, `/sellers/:slug`, `/home`, `/mall`, `/currencies`, `/fx/rates` |
-| Account | `/auth/session`, `/auth/logout`, `/auth/providers`, `/auth/phone/*`, `/auth/facebook/*`, `/auth/password-reset/confirm`, `/me`, `/me/preferences`, `/auth/profile`, `/me/addresses` |
-| Shopping | `/cart`, `/cart/items`, `/orders`, `/orders/:id`, `/orders/:id/cancel`, `/orders/:id/receipt`, `/wishlist`, `/reviews` |
+| Account | `/auth/session`, `/auth/logout`, `/auth/providers`, `/auth/phone/*`, `/auth/facebook/*`, `/auth/password-reset/confirm`, `/me`, `/me/preferences`, `/auth/profile`, `/me/addresses`, `/me/account-summary`, `/me/recently-viewed`, `/me/reviews`, `/me/returns`, `/me/rewards` |
+| Shopping | `/cart`, `/cart/items`, `/orders` (`?view=to_pay\|processing\|shipped\|delivered\|cancelled`, pages by `cursor`), `/orders/:id`, `/orders/:id/cancel`, `/orders/:id/receipt`, `/orders/:id/return-request`, `/wishlist`, `/wishlist/ids`, `/reviews`, `/search/image` (a photo as the raw body) |
 | Payments | `/payments/methods`, `/orders/:id/payments`, `/payments/attempts/:id` (+ refresh, cancel, USDT txid), webhooks for MTN, Telecel, Stripe, PayPal, Paystack, ZazaPay |
 | Members | `/wallet`, `/wallet/requests`, `/wallet/deposits` (+ `:id`, refresh, cancel) |
 | Support | `/support/config`, `/support/conversations` (+ `:id`, messages, attachments, read, typing, close, reopen, rating), `/support/recover` (guests), `/support/whatsapp/webhook`, `/support/voice/*`, `/notifications` (+ read, push keys and subscriptions); staff `/admin/support/*` (overview, conversations, notes, context, agents, settings, replies, channels, deliveries) |
 | Sellers, delivery | `/seller/*` (apply, products, uploads, orders, earnings), tracking, courier jobs |
 | Admin | `/admin/*`: overview, orders, shipments, deliveries, couriers, payments (records, attempts, providers, summary, reconciliation, CSV), invoices, finance, commission, payouts, users (detail, profile, status, sessions, reset, role, permissions, note, wallet, conversations read-only), products (+ pricing, verify, image, uploads), categories, sellers, FX, activity, sourcing (~45 routes) |
-| Cron | `/internal/fx-refresh` 06:00, `/internal/payments-maintenance` 06:30 (also retries notification deliveries and raises waiting support chats), `/internal/sourcing` 07:00, `/internal/communications` 07:15 and from GitHub Actions (need `CRON_SECRET`) |
+| Cron | `/internal/fx-refresh` 06:00, `/internal/payments-maintenance` 06:30 (also retries notification deliveries and raises waiting support chats), `/internal/sourcing` 07:00, `/internal/communications` 07:15 and from GitHub Actions, `/internal/image-index` 07:45 (need `CRON_SECRET`) |
 
 **Staff roles** (`shared/permissions.ts`): SUPER_ADMIN, SHOP_MANAGER, PRODUCT_MANAGER, ORDER_MANAGER, FINANCE_MANAGER,
 SUPPORT_AGENT, MARKETING_MANAGER. Every admin route names one permission and the role is re-read from the database
@@ -128,16 +130,24 @@ admin with `pnpm make-admin <email>` after signing up.
   replies, read-only customer context, settings (hours, messages, escalation), channel status and delivery log. Support
   cannot move money, mark orders paid or change totals. Push (VAPID), email (Resend), WhatsApp Cloud API and Twilio
   browser calling switch on only when their server variables are set (`.env.example`, "Customer support").
+- **Search by photo:** `/image-search` sends a smaller copy of the photo; the API compares it with every product photo
+  using a model that runs in the API itself (`packages/api/models`, DINOv2 small, no key, no bill). The photo is never
+  stored. Product photos are read by the daily job, by up to three at each search, or all at once with
+  `pnpm --filter @lazaada/api photos:index` (`--remote` for live). "No photo yet" pictures are left out.
+- **Whose data is on screen:** every private query key in the web app carries the user id, and `lib/privateCache.ts` drops
+  everything that is not on its short public list when somebody signs in or out. A new public query has to be added there.
+- **Returns:** a return request is a support conversation (category REFUNDS) about a delivered order. It changes no order,
+  stock or money; staff do that through the existing checks.
 - **Sourcing:** supplier feeds and APIs (CSV/JSON/XML, WooCommerce, Shopify, CJ, Dawurobo) priced into a platform
   shop. No supplier is connected yet.
 
 ## 7. Web app
 
 Shop pages: `/`, `/mall`, `/search`, `/c/:slug`, `/p/:slug`, `/cart`, `/checkout`, `/pay/return`, `/orders`,
-`/categories`, `/orders/:id/receipt`, `/orders/:id/track`, `/wishlist`, `/account`, `/wallet`, `/support`, `/sell`, `/deliveries`,
+`/categories`, `/image-search`, `/orders/:id/receipt`, `/orders/:id/track`, `/wishlist`, `/account`, `/wallet`, `/rewards`, `/vouchers`, `/payment-methods`, `/support`, `/sell`, `/deliveries`,
 sign-in pages and legal pages. Admin pages sit under `/admin` with a grouped sidebar (a bottom bar on phones).
 A USD/GHS switch sits in the page bar when the server offers both (`SUPPORTED_CURRENCIES`; live is set to `USD`, so live has no switch); a note says cedi prices are converted and charged in dollars. Vercel Web
-Analytics loads in production builds only. A Categories tab (bottom bar on phones, `/categories`) lists categories with something on sale and how many; it replaced the Messages placeholder, and `/messages` now goes to `/support`. Placeholders: image search, coins, vouchers, games.
+Analytics loads in production builds only. A Categories tab (bottom bar on phones, `/categories`) lists categories with something on sale and how many; it replaced the Messages placeholder, and `/messages` now goes to `/support`. Not built, and each page says so: `/coins`, `/live`, `/affiliates`, `/games` (all in `NotOpenPage.tsx`). No vouchers are ever issued, so `/vouchers` is always empty.
 
 ## 8. Run and test locally
 
@@ -154,7 +164,8 @@ pnpm lint; pnpm -r exec tsc --noEmit; pnpm test; pnpm --filter @lazaada/web test
 - **`.env` points at the local database; `.env.local` holds the live one.** Never run the seed or tests against live.
 - Run tests on a throwaway database (`lazaada_fresh`, migrated and seeded, dropped afterwards). Leave the dev
   database `lazaada` alone. Browser tests are steadier with `--workers=2`.
-- Last full results (2026-12-20): API 708, shared 60, web 13, browser 83, lint, types and build clean. CI runs the
+- Last full results (2026-12-25): API 879, shared 62, web 31, browser 115, lint, types and web build clean. The browser
+  tests need a fresh database each time: `communications.spec.ts` leaves a channel checked. CI runs the
   same on every push.
 
 ## 9. Live state (2026-12-21)
@@ -1836,3 +1847,37 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - Kits are listed only where the photo shows the exact kit lens.
 - Left out: X100VI black and X-M5 kit (silver versions already listed), Z50II, Z5II, ZR and OM-5 Mark II (Japanese shop signs overlap the camera), Z fc (store tag over the camera), R8 Mark II and X-E5 kits (no clear US price).
 - Live: all 3 ACTIVE with stock 10; titles and prices are right. 199 real items are on sale.
+
+## 2026-12-25: the Account page and everything behind it (not committed yet)
+
+Asked for: every control on the Account page working, image search, wishlist, and no product shown as somebody's own when it is not.
+
+**What was wrong**
+
+- Recently Viewed was one list in the browser (`localStorage["recent"]`), so two accounts on one browser shared it.
+- "Picked for you", "Buy it again" and "More to love" all showed the same best-seller feed. It now has one title, "Best sellers in the shop", and says it is suggested to every shopper.
+- Signing in or out left the last person's cached data in place, and other tabs kept showing the last account.
+- The wishlist showed products that are no longer sold as if they were on sale. Two saves at once gave a 500.
+- Made-up claims: +40 coins to claim, first-order benefits, a $50 voucher in the `/home` answer, a COINS badge. All removed.
+- Sign-out ignored failures. It now ends both sessions at once, outlives the page, and says "You are still signed in" when it did not work.
+
+**What was built**
+
+- API: module `account` (summary, recently viewed, reviews to write and written, returns, rewards), `orders/views.ts` (the order lists and their counts use the same conditions), `/wishlist/ids`, `POST /orders/:id/return-request`, module `imageSearch`, cron `/internal/image-index`, script `photos:index`.
+- Migrations, both only add an empty table: `20270407000000_recently_viewed`, `20270408000000_photo_vectors`.
+- Web: new Account page, order tabs with To review and Returns, order details, wishlist page and hearts with a count, `/image-search`, `/rewards`, `/vouchers`, `/payment-methods`, and honest "not open yet" pages for coins, live, affiliates and games.
+- The privacy page has a section on viewed products and search photos.
+
+**Image search**
+
+- DINOv2 small (24 MB, Apache-2.0, in `packages/api/models`) run by `onnxruntime-web` inside the API. No key, no bill. JPG, PNG or WebP up to 4 MB, 20 searches a minute per visitor, photo never stored.
+- Measured on 44 demo product photos pasted into busy scenes, through the real API: the right product came first in 42, median 0.47 s.
+- Vercel deploys only files its tracer can see. The first version hid the model behind a list of paths and would have been off on live. The paths in `model.ts` are plain strings for that reason: keep them so. Checked with the tracer itself (`@vercel/nft`) and by running the model from a folder holding only the traced files. It has not been tried on Vercel.
+- The live index starts empty. It fills by the daily job (about 90 photos a run), by up to three photos at each search, or at once with `pnpm --filter @lazaada/api photos:index --remote` and the live `DATABASE_URL`.
+- 11 live products have the "No photo yet" picture and cannot be found by photo.
+
+**Decisions left to the owner:** coins, vouchers, live shopping, affiliates and games have no rules, money or partner behind them, so nothing was invented.
+
+**Tests on the finished code:** API 879, shared 62, web 31, browser 115 (phone and desktop, a check for console errors and failed calls on every Account link), all on throwaway databases that are now dropped. Three older browser tests were changed because the page changed: the guest page has more links that end in "Sign in", the empty cart has new words, and "Buy it again" repeats a product's name.
+
+**Still open on this computer:** the local database `lazaada` does not have the new migrations yet. `pnpm build` stops at `prisma generate` while `renameToUs.ts --remote` (started 2026-12-23, not by this work) still runs, because it holds the Prisma engine file.

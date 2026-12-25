@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router";
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useLocation, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import type { HomePayload } from "@lazaada/shared";
 import { api } from "../../lib/api";
@@ -14,23 +14,14 @@ import { Storefront } from "./Storefront";
 import { Icon } from "../../components/ui/Icon";
 import { PromoBanners } from "../../components/ui/PromoBanners";
 import { ErrorCard, Section } from "../../components/ui/States";
-import { useToast } from "../../components/ui/Toast";
 
 export function HomePage() {
   const { currency } = useCurrency();
   const { user, ready } = useAuth();
   const navigate = useNavigate();
-  const toast = useToast();
-  const imageInputRef = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
   const [scrolled, setScrolled] = useState(false);
 
-  // Visual search is not built yet. Rather than a dead button, the camera opens the photo picker and,
-  // once an image is chosen, says so honestly instead of pretending to search.
-  const onImagePicked = () => {
-    toast("Visual search is coming soon — for now, type what you're looking for.", "info");
-    if (imageInputRef.current) imageInputRef.current.value = "";
-  };
   // Asked once per visit (and again on sign-in), so the Flash Sale does not swap while the shopper moves around.
   const home = useQuery({ queryKey: ["home", currency], staleTime: Infinity, queryFn: () => (takeEarly<HomePayload>("home", currency)?.catch(() => api<HomePayload>("/home?limit=1")) ?? api<HomePayload>("/home?limit=1")) });
 
@@ -45,6 +36,10 @@ export function HomePage() {
     if (q.trim()) void navigate(`/search?q=${encodeURIComponent(q.trim())}`);
   };
   const d = home.data;
+  // The Account page links straight to the Flash Sale, which is on the page only once the products are here.
+  const { hash } = useLocation();
+  const loaded = Boolean(d);
+  useEffect(() => { if (loaded && hash === "#flash-sale") document.getElementById("flash-sale")?.scrollIntoView({ block: "start" }); }, [loaded, hash]);
 
   return (
     <div className="relative">
@@ -61,8 +56,7 @@ export function HomePage() {
               aria-label="Search products"
               className="min-w-0 flex-1 bg-transparent py-1.5 outline-none"
             />
-            <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={onImagePicked} aria-hidden="true" tabIndex={-1} />
-            <button type="button" aria-label="Search by image" onClick={() => imageInputRef.current?.click()} className="px-2 text-ink-600"><Icon name="camera" size={20} /></button>
+            <Link to="/image-search" aria-label="Search by image" className="px-2 text-ink-600 hover:text-pink"><Icon name="camera" size={20} /></Link>
             <button type="submit" className="rounded-pill bg-pink px-4 py-1.5 t-body font-semibold text-white">Search</button>
           </div>
           <CurrencySwitcher />
@@ -82,12 +76,6 @@ export function HomePage() {
         <>
           <Section className="mt-2">
             <HorizontalRail>
-              <RailItem>
-                <Link to="/account" className="flex h-[72px] w-36 items-center gap-2 rounded-card bg-pink-soft px-3">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-accent-yellow"><Icon name="coin" size={22} /></span>
-                  <span><span className="t-body block font-semibold">Claim Coins</span><span className="t-meta text-pink">+40 coins</span></span>
-                </Link>
-              </RailItem>
               {d.categories.map((c) => (
                 <RailItem key={c.id}>
                   <Link to={`/c/${c.slug}`} className="group flex w-16 flex-col items-center gap-1 text-center lg:w-24">
@@ -140,7 +128,7 @@ export function HomePage() {
 
       {ready && !user ? (
         <div className="fixed bottom-14 left-1/2 z-30 flex w-full max-w-[430px] -translate-x-1/2 items-center justify-between bg-ink-900/90 px-3 py-2 text-white md:hidden">
-          <span className="t-body">Log in to enjoy first-order benefits!</span>
+          <span className="t-body">Log in to save products and follow your orders.</span>
           <Link to="/login" className="t-body rounded-badge bg-pink px-3 py-1.5 font-semibold">Log in now</Link>
         </div>
       ) : null}

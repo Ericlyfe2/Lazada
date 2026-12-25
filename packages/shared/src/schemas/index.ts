@@ -2,6 +2,7 @@ import { formatPhone, normalizePhone } from "../phone.js";
 import { normalizeState, normalizeZip } from "../address.js";
 import { z } from "zod";
 import { CURRENCY_CODES } from "../currency.js";
+import { ORDER_VIEWS, RETURN_REASONS } from "../account.js";
 
 export const currencyCodeSchema = z.enum(CURRENCY_CODES);
 
@@ -123,5 +124,19 @@ export const orderCreateSchema = z.object({
 export const reviewCreateSchema = z.object({
   productId: z.string().uuid(),
   rating: z.number().int().min(1).max(5),
-  body: z.string().min(1).max(2000),
+  body: z.string().trim().min(1, "Write a few words about the product").max(2000),
+});
+
+export const recentlyViewedSchema = z.object({ productId: z.string().uuid() });
+
+export const ordersQuerySchema = z.object({
+  view: z.enum(ORDER_VIEWS).default("all"),
+  /** The last order of the page before. */
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(50),
+});
+
+export const returnRequestSchema = z.object({
+  reason: z.enum(RETURN_REASONS),
+  details: z.string().trim().min(1, "Tell us what is wrong").max(2000),
 });

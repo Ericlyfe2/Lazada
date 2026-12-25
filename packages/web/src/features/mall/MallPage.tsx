@@ -59,7 +59,7 @@ export function MallPage() {
               {d.banners.map((p) => (
                 <RailItem key={p.id} className="relative w-32 lg:w-52">
                   <Link to={`/p/${p.slug}`} className="block rounded-card border border-hairline p-1">
-                    <img src={p.imageUrl ?? ""} alt="" loading="lazy" className="aspect-square w-full rounded-card object-cover" />
+                    <img src={p.imageUrl ?? undefined} alt="" loading="lazy" className="aspect-square w-full rounded-card object-cover" />
                     <PriceTag price={p.price} discountPct={p.discountPct} accent="mall" />
                   </Link>
                   <AddToCartButton productId={p.id} title={p.title} tone="mall" size="sm" className="right-2 top-2" />
@@ -91,7 +91,7 @@ export function MallPage() {
                     {t.items.map((p, i) => (
                       <Link key={p.id} to={`/p/${p.slug}`} className="relative block">
                         <span className="t-badge absolute left-0 top-0 z-10 rounded-badge bg-accent-yellow px-1">TOP {i + 1}</span>
-                        <img src={p.imageUrl ?? ""} alt={p.title} loading="lazy" className="aspect-square w-full rounded-card object-cover" />
+                        <img src={p.imageUrl ?? undefined} alt={p.title} loading="lazy" className="aspect-square w-full rounded-card object-cover" />
                       </Link>
                     ))}
                   </div>

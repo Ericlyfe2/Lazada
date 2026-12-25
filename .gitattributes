@@ -1,0 +1,2 @@
+# The image search model: never touch its line endings.
+*.onnx binary

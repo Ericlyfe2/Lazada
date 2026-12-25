@@ -57,6 +57,7 @@ export function SearchPage() {
         <HeroFx />
         <form onSubmit={submit} role="search" className="relative flex items-center gap-2 px-3 pb-2 pt-3">
           <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search products" placeholder="Search Lazaada" className="min-w-0 flex-1 rounded-pill border border-hairline bg-surface-alt px-3 py-1.5 outline-none" />
+          <Link to="/image-search" aria-label="Search by image" className="p-1.5 text-ink-600 hover:text-pink"><Icon name="camera" size={20} /></Link>
           <button type="submit" className="rounded-pill bg-pink px-3 py-1.5 font-semibold text-white">Search</button>
         </form>
         <div className="relative flex items-center gap-3 px-3 pb-2">

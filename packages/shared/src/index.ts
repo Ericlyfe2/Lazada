@@ -10,6 +10,7 @@ export * from "./support.js";
 export * from "./payments.js";
 export * from "./flashcoin.js";
 export * from "./dto.js";
+export * from "./account.js";
 export * from "./delivery.js";
 export * from "./permissions.js";
 export * from "./schemas/index.js";
