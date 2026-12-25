@@ -57,3 +57,15 @@ The DJI Osmo Pocket 4 is not sold in the US (DJI is on the FCC Covered List), so
 | Galaxy Watch9 44mm Bluetooth | $409.99 | Samsung US and Abt | |
 
 Left out: Audio-Technica ATH-M20xBT (the only Commons photo is described as the wired ATH-M20x), Kindle Colorsoft and Paperwhite (the photos show the older models; new ones came out in 2026), iPhone 17e and iPhone 17 Pro Max (no unlocked price after the September 2026 rise was found), Panasonic LUMIX ZS99 (the US price changed from $499.99 to $699.99 and the date was not clear), DJI drones (DJI is on the FCC Covered List).
+
+## Batch 2 (looked up 2026-12-25)
+
+| Item | Price used | Where it came from | Notes |
+|---|---|---|---|
+| iPhone Duo 256GB unlocked | $1,999 | Apple US store, EveryMac, MacRumors (September 2026) | |
+| iPad mini (A20 Pro) 128GB Wi-Fi | $699 | Apple US store (October 2026) | |
+| Shokz OpenFit Air 2 | $129.95 | Shokz US page, Tom's Guide (August 2026 launch) | |
+| Beats 360 | $349.99 | Beats US launch price (September 2026), MacRumors | $249.95 on Amazon in December 2026 |
+| Fitbit Air | $99.99 | Google Store, Best Buy (May 2026 launch) | |
+
+Left out: MacBook Pro 16 OLED (photo shows only the Apple logo), Bose Sport Open Earbuds (discontinued), Panasonic DC-FZ85D (not the US model), Soundcore AeroFit 2 Pro, Select 4 Go and Life Q30, Shokz OpenMeet, ATH-SR30BT and Casio Moflin (no clear current US price).

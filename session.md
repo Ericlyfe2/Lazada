@@ -1803,3 +1803,9 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - Left out, with reasons in the price doc: ATH-M20xBT (photo is the wired model), Kindles (photos show the old models), iPhone 17e and 17 Pro Max (no current unlocked price), LUMIX ZS99 (price unclear), DJI.
 - Live: photos uploaded; addDrafts.ts gadgets brooklyn-tech-hub --remote added 11; all 11 are ACTIVE with stock 10 and every page returns 200. Live now has 170 real items on sale.
 - Checks: api tsc 0, catalogueLists 5/5.
+
+## 2026-12-25: real items, batch 2
+
+- Added 5 to `gadgets.ts`: iPhone Duo 256GB ($1,999), iPad mini (A20 Pro) 128GB Wi-Fi ($699), Shokz OpenFit Air 2 ($129.95), Beats 360 ($349.99), Fitbit Air ($99.99). Photos are Kyu3a shop photos; prices and sources are in docs/gadget-price-sources.md.
+- Checked against all live titles first: none of these was already listed.
+- Live: all 5 ACTIVE with stock 10, pages return the right title and price. 175 real items are on sale.

@@ -278,6 +278,11 @@ products show the credit in their specifications; keep it there for as long as t
 | beats-solo-buds-red | File:Beats Solo Buds Red model - 4.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Beats_Solo_Buds_Red_model_-_4.jpg) |
 | beats-studio-buds-plus-transparent | File:Beats studio buds + trans model - 7.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Beats_studio_buds_%2B_trans_model_-_7.jpg) |
 | galaxy-watch9-44mm | File:Galaxy Watch9 44mm.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Galaxy_Watch9_44mm.jpg) |
+| beats-360-headphones | File:Beats 360 - 1.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Beats_360_-_1.jpg) |
+| fitbit-air | File:Google Fitbit Air - 2.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Google_Fitbit_Air_-_2.jpg) |
+| ipad-mini-a20-pro | File:IPad mini（A20 Pro） - 3.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:IPad_mini（A20_Pro）_-_3.jpg) |
+| iphone-duo | File:IPhone Duo Home screen - 2.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:IPhone_Duo_Home_screen_-_2.jpg) |
+| shokz-openfit-air-2-black | File:Shokz OpenFit Air 2 No - 7.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Shokz_OpenFit_Air_2_No_-_7.jpg) |
 | powerbeats-pro-2-jet-black | File:Powerbeats Pro 2 Black model - 8.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Powerbeats_Pro_2_Black_model_-_8.jpg) |
 | shokz-opendots-one-black | File:Shokz OpenDots One - 6.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Shokz_OpenDots_One_-_6.jpg) |
 | shokz-openfit-2-black | File:Shokz OpenFit 2 - 2.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Shokz_OpenFit_2_-_2.jpg) |
