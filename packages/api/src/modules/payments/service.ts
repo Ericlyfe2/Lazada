@@ -26,6 +26,7 @@ import {
 import { prisma } from "../../db/prisma.js";
 import { AppError } from "../../lib/errors.js";
 import { dec } from "../catalog/products.js";
+import { keptDiscount } from "../orders/due.js";
 import { TX_BUDGET } from "../orders/fulfilment.js";
 import { paymentConfig } from "./config.js";
 import { notifyPaymentConfirmed } from "./notify.js";
@@ -750,7 +751,7 @@ export async function applyProviderResult(attemptId: string, result: ProviderRes
     await tx.$queryRaw`SELECT id FROM payment_attempts WHERE id = ${attemptId} FOR UPDATE`;
     const a = await tx.paymentAttempt.findUniqueOrThrow({
       where: { id: attemptId },
-      include: { order: { include: { shipments: true } } },
+      include: { order: { include: { shipments: true, items: true } } },
     });
     const now = new Date();
     const zaza = result.received !== undefined ? zazapayMeta(a.metadata) : null;
@@ -847,6 +848,9 @@ export async function applyProviderResult(attemptId: string, result: ProviderRes
   if (newlyPaid) await notifyPaymentConfirmed(newlyPaid);
 }
 
+/** What the ledger needs of an order to say whose money it is. */
+type LedgerOrder = Omit<Parameters<typeof keptDiscount>[0], "shipments"> & { shipments: { sellerId: string; status: string; commissionMinor: bigint }[] };
+
 async function settlePayment(
   tx: Prisma.TransactionClient,
   a: {
@@ -856,7 +860,7 @@ async function settlePayment(
     provider: PaymentProvider;
     internalReference: string;
     providerReference: string | null;
-    order: { shipments: { commissionMinor: bigint }[]; shippingMinor: bigint; taxMinor: bigint };
+    order: LedgerOrder;
   },
   result: ProviderResult,
 ): Promise<boolean> {
@@ -885,17 +889,20 @@ async function settlePayment(
 /** Allocation entries for one verified collection. Written once, when the payment becomes PAID. */
 async function postLedger(
   tx: Prisma.TransactionClient,
-  a: { id: string; orderId: string; amountMinor: bigint; provider: PaymentProvider; internalReference: string; order: { shipments: { commissionMinor: bigint }[]; shippingMinor: bigint; taxMinor: bigint } },
+  a: { id: string; orderId: string; amountMinor: bigint; provider: PaymentProvider; internalReference: string; order: LedgerOrder },
   reference: string | null,
 ): Promise<void> {
   const total = a.amountMinor;
   const shipping = a.order.shippingMinor;
   const commission = a.order.shipments.reduce((sum, s) => sum + s.commissionMinor, 0n);
   const tax = a.order.taxMinor;
-  const sellerPayable = total - shipping - tax - commission;
+  // Lazaada pays for a voucher, so the shops are owed what they would be without it.
+  const voucher = keptDiscount(a.order);
+  const sellerPayable = total + voucher - shipping - tax - commission;
   const memo = `${a.provider} ${reference ?? a.internalReference}`;
-  const entries: { type: "COLLECTION" | "COMMISSION" | "DELIVERY_FEE" | "TAX" | "SELLER_PAYABLE"; amountMinor: bigint }[] = [
+  const entries: { type: "COLLECTION" | "VOUCHER" | "COMMISSION" | "DELIVERY_FEE" | "TAX" | "SELLER_PAYABLE"; amountMinor: bigint }[] = [
     { type: "COLLECTION", amountMinor: total },
+    { type: "VOUCHER", amountMinor: voucher },
     { type: "COMMISSION", amountMinor: commission },
     { type: "DELIVERY_FEE", amountMinor: shipping },
     { type: "TAX", amountMinor: tax },

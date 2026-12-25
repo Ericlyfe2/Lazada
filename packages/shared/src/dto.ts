@@ -152,6 +152,8 @@ export interface CartPayload {
   blockedCount: number;
   subtotal: Money;
   shippingOptions: ShippingOption[];
+  /** The voucher asked about, and why it takes nothing off (null when it does). Null when none was asked about. */
+  voucher: { id: string; problem: string | null } | null;
   rateStale: boolean;
 }
 
@@ -175,6 +177,9 @@ export interface OrderPayload {
   shipping: Money;
   /** The flat service fee on the order. Zero on orders placed before it existed. */
   tax: Money;
+  /** What a voucher took off, and its name. Zero and null without one. */
+  discount: Money;
+  voucher: string | null;
   total: Money;
   /** What is actually charged: always US dollars. */
   charged: Money;
@@ -234,6 +239,8 @@ export interface ShippingOption {
   shipping: Money;
   /** The flat service fee, already in `total` and `charged`. */
   tax: Money;
+  /** What the chosen voucher takes off, already off `total` and `charged`. */
+  discount: Money;
   total: Money;
   /** What is actually charged, in US dollars, for this option. */
   charged: Money;
@@ -372,6 +379,9 @@ export interface AdminInvoiceDetail extends AdminInvoice {
   subtotal: string;
   shipping: string;
   tax: string;
+  /** What a voucher took off, and its name. */
+  discount: string;
+  voucher: string | null;
   /** What came off the order because a shop cancelled or the customer returned part of it before paying. "0.00" when nothing did. */
   removed: string;
   paid: string;
@@ -505,6 +515,8 @@ export interface Finance {
   commissionPercent: number;
   totals: {
     collected: string; collectedVerified: string; commissionEarned: string; deliveryFees: string; tax: string;
+    /** What vouchers took off those sales. Lazaada pays it: the shops are paid as if there were none. */
+    vouchers: string;
     sellerShare: string; paidOut: string; outstanding: string; toRefund: string; refunded: string;
   };
   shops: { sellerId: string; seller: string; ownPercent: number | null; outstanding: string; waiting: string; paidOut: string }[];
@@ -581,6 +593,8 @@ export interface ReceiptPayload {
   shipping: Money;
   /** The flat service fee on the order. Zero on orders placed before it existed. */
   tax: Money;
+  discount: Money;
+  voucher: string | null;
   total: Money;
   charged: Money;
   settlementNote: string;

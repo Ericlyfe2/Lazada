@@ -1,6 +1,7 @@
 import type { Finance } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { dec } from "../catalog/products.js";
+import { keptDiscount } from "../orders/due.js";
 import { refundDue, refundInclude } from "./refunds.js";
 import { balance, platformBps, signed } from "./service.js";
 
@@ -8,7 +9,7 @@ import { balance, platformBps, signed } from "./service.js";
 export async function finance(): Promise<Finance> {
   // ponytail: reads every shipment; move the sums into SQL when there are many thousands
   const [shipments, sellers, payouts, payments, platform, paidOrders, refunds] = await Promise.all([
-    prisma.shipment.findMany({ orderBy: { order: { placedAt: "desc" } }, include: { seller: { select: { name: true } }, order: { include: { payment: true, items: true } } } }),
+    prisma.shipment.findMany({ orderBy: { order: { placedAt: "desc" } }, include: { seller: { select: { name: true } }, order: { include: { payment: true, items: true, shipments: { select: { sellerId: true, status: true } } } } } }),
     prisma.seller.findMany({ where: { OR: [{ shipments: { some: {} } }, { payouts: { some: {} } }] }, orderBy: { name: "asc" } }),
     prisma.payout.groupBy({ by: ["sellerId"], _sum: { amountMinor: true } }),
     prisma.payment.groupBy({ by: ["verified"], where: { status: "PAID" }, _sum: { amountMinor: true } }),
@@ -23,6 +24,7 @@ export async function finance(): Promise<Finance> {
   const sales: Finance["sales"] = [];
   const delivery = new Map<string, bigint>();
   const tax = new Map<string, bigint>();
+  const vouchers = new Map<string, bigint>();
   for (const s of shipments) {
     if (s.order.payment?.status !== "PAID") continue;
     const items = s.order.items.filter((i) => i.sellerId === s.sellerId).reduce((a, i) => a + i.unitPriceMinor * BigInt(i.qty), 0n);
@@ -31,6 +33,7 @@ export async function finance(): Promise<Finance> {
     sellerShare += items - s.commissionMinor;
     delivery.set(s.orderId, s.order.shippingMinor);
     tax.set(s.orderId, s.order.taxMinor);
+    vouchers.set(s.orderId, keptDiscount(s.order));
     if (sales.length < 100) {
       sales.push({
         shipmentId: s.id, orderId: s.orderId, seller: s.seller.name, placedAt: s.order.placedAt.toISOString(),
@@ -62,6 +65,7 @@ export async function finance(): Promise<Finance> {
       commissionEarned: dec(commission),
       deliveryFees: dec([...delivery.values()].reduce((a, b) => a + b, 0n)),
       tax: dec([...tax.values()].reduce((a, b) => a + b, 0n)),
+      vouchers: dec([...vouchers.values()].reduce((a, b) => a + b, 0n)),
       sellerShare: dec(sellerShare),
       paidOut: dec(payouts.reduce((a, p) => a + (p._sum.amountMinor ?? 0n), 0n)),
       outstanding: dec(outstanding),

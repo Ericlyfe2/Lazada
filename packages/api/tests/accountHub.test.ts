@@ -248,8 +248,8 @@ describe("orders by state", () => {
   it("counts them for the Account page, for this customer only", async () => {
     const summary = (await ann("get", "/me/account-summary").expect(200)).body;
     const nothing = { balanceMinor: 0, promoMinor: 0 };
-    expect(summary).toEqual({ orders: { toPay: 1, processing: 1, shipped: 1, toReview: 2, returns: 0 }, wallet: nothing, shop: null });
-    expect((await ben("get", "/me/account-summary").expect(200)).body).toEqual({ orders: { toPay: 0, processing: 1, shipped: 0, toReview: 0, returns: 0 }, wallet: nothing, shop: null });
+    expect(summary).toEqual({ orders: { toPay: 1, processing: 1, shipped: 1, toReview: 2, returns: 0 }, wallet: nothing, vouchers: { ready: 0, open: expect.any(Number) }, shop: null });
+    expect((await ben("get", "/me/account-summary").expect(200)).body).toEqual({ orders: { toPay: 0, processing: 1, shipped: 0, toReview: 0, returns: 0 }, wallet: nothing, vouchers: { ready: 0, open: expect.any(Number) }, shop: null });
     expect((await sellerA("get", "/me/account-summary").expect(200)).body.shop).toEqual({ name: `Hub A ${stamp}`, status: "APPROVED" });
     await request(app).get("/api/v1/me/account-summary").expect(401);
   });

@@ -20,6 +20,12 @@ describe("staff permissions", () => {
     for (const role of ADMIN_ROLES) expect(can(role, "admins:manage")).toBe(role === "SUPER_ADMIN");
   });
 
+  it("lets only a super admin give money away with a voucher", () => {
+    for (const role of ADMIN_ROLES) expect(can(role, "vouchers:manage")).toBe(role === "SUPER_ADMIN");
+    expect(can("FINANCE_MANAGER", "vouchers:view")).toBe(true);
+    expect(can("SUPPORT_AGENT", "vouchers:view")).toBe(false);
+  });
+
   it("refuses everything to an account with no role", () => {
     expect(can(null, "overview:view")).toBe(false);
     expect(can(undefined, "overview:view")).toBe(false);

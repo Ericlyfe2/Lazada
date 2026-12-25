@@ -25,6 +25,7 @@ import { addressComplete, addressProblems, fromSaved, validPhone, type Address }
 import { clearDraft, loadDraft, saveDraft } from "./checkoutDraft";
 import { UsdtCheckoutPanel } from "./UsdtCheckoutPanel";
 import { CoinPicker } from "./ZazapayPanel";
+import { VoucherPicker } from "./VoucherPicker";
 import { ApiError, api } from "../../lib/api";
 import { useCart } from "../../lib/hooks";
 import { useAuth } from "../../providers/AuthProvider";
@@ -165,7 +166,8 @@ function StatusScreen({
 export function CheckoutPage() {
   const { user, ready } = useAuth();
   const { currency } = useCurrency();
-  const cart = useCart();
+  const [voucherId, setVoucherId] = useState("");
+  const cart = useCart(voucherId);
   const qc = useQueryClient();
 
   const [step, setStep] = useState<Step>("customer");
@@ -207,6 +209,7 @@ export function CheckoutPage() {
       setSavedId(draft.savedId);
       if (draft.method === "standard" || draft.method === "express") setMethod(draft.method);
       setPhone(draft.phone);
+      setVoucherId(draft.voucherId);
       setStep(draft.step);
     } else {
       const name = [user.firstName, user.lastName].filter(Boolean).join(" ");
@@ -218,8 +221,8 @@ export function CheckoutPage() {
   // Keep the draft up to date as the shopper types. Never once an order exists: that order is paid for, not edited.
   useEffect(() => {
     if (!user || !restored || orderId) return;
-    saveDraft(user.id, { step: step === "confirm" ? "pay" : step, contact, addr, savedId, method, payment, phone });
-  }, [user, restored, orderId, step, contact, addr, savedId, method, payment, phone]);
+    saveDraft(user.id, { step: step === "confirm" ? "pay" : step, contact, addr, savedId, method, payment, phone, voucherId });
+  }, [user, restored, orderId, step, contact, addr, savedId, method, payment, phone, voucherId]);
 
   const savedQuery = useQuery({
     queryKey: ["saved-addresses", user?.id],
@@ -315,7 +318,7 @@ export function CheckoutPage() {
     mutationFn: async (): Promise<{ order: OrderPayload; attempt: PaymentAttemptView | null }> => {
       const order = await api<OrderPayload>("/orders", {
         method: "POST",
-        body: { address: addr, shippingMethod: method, paymentMethod: payment },
+        body: { address: addr, shippingMethod: method, paymentMethod: payment, ...(voucherId ? { voucherId } : {}) },
       });
       if (!selected?.online || !selected.provider) return { order, attempt: null };
       const created = await api<PaymentAttemptView>(`/orders/${order.id}/payments`, {
@@ -340,9 +343,12 @@ export function CheckoutPage() {
       // Card, crypto and PayPal are paid on the provider's own page: go straight there (the waiting screen has a button if this is blocked).
       openPaymentPage(created);
       void qc.invalidateQueries({ queryKey: ["cart"] });
+      void qc.invalidateQueries({ queryKey: ["vouchers"] });
       void qc.invalidateQueries({ queryKey: ["saved-addresses"] });
     },
     onError: (e) => {
+      // the voucher was refused: ask again, so the page says why and shows the total without it
+      if (e instanceof ApiError && e.code.startsWith("VOUCHER_")) void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "cart" || q.queryKey[0] === "vouchers" });
       idem.current = crypto.randomUUID(); // pressing Pay again is a new try on the same order, not a replay of the failed one
       // The order was made but the crypto payment did not start. Its own page lets them try again, on another network if they like.
       const failed = e instanceof ApiError ? e.details?.["attemptId"] : null;
@@ -407,6 +413,8 @@ export function CheckoutPage() {
   const charged = selected?.chargedIn && opt ? formatMinor(convertMinor(BigInt(opt.charged.baseMinor), BigInt(selected.chargedIn.rateScaled)), selected.chargedIn.currency) : null;
   // an order that exists already has its items, whatever happens to the cart
   const blocked = !orderId && (d?.blockedCount ?? 0) > 0;
+  // why the picked voucher takes nothing off (it ended, the cart got smaller). An order that exists keeps the one it was placed with.
+  const voucherProblem = (!orderId && voucherId && d?.voucher?.id === voucherId && d.voucher.problem) || null;
   const walletNeeded = Boolean(selected?.online && needsWalletNumber(selected.provider));
 
   // Once an order exists it is never placed twice: a retry starts a new payment attempt on it.
@@ -425,6 +433,8 @@ export function CheckoutPage() {
 
   const canPlace = (): boolean => {
     if (place.isPending || retry.isPending) return false;
+    // never on a total that is still being worked out, or without the voucher they picked unless they say so
+    if (!locked && (cart.isPlaceholderData || voucherProblem)) return false;
     if (blocked || !selected || !selected.available || !addressComplete(addr)) return false;
     return !walletNeeded || validPhone(phone);
   };
@@ -656,6 +666,7 @@ export function CheckoutPage() {
       <div className="t-body flex justify-between"><span>Items ({d.itemCount})</span><span>{d.subtotal.formatted}</span></div>
       <div className="t-body flex justify-between"><span>Delivery ({opt.label})</span><span>{shippingText}</span></div>
       <div className="t-body flex justify-between"><span>Service fee</span><span data-testid="checkout-tax">{opt.tax.formatted}</span></div>
+      {opt.discount.baseMinor > 0 ? <div className="t-body flex justify-between"><span>Voucher</span><span data-testid="checkout-discount">−{opt.discount.formatted}</span></div> : null}
       <div className="t-price flex justify-between border-t border-hairline pt-2">
         <span>Total</span><span className="text-pink" data-testid="checkout-total">{opt.total.formatted}</span>
       </div>
@@ -825,6 +836,7 @@ export function CheckoutPage() {
                 <p className="t-body text-ink-600">{addr.phone}</p>
                 <button type="button" onClick={() => setStep("delivery")} className="t-meta mt-2 underline underline-offset-2">Change address or delivery</button>
               </Section>
+              {!locked ? <VoucherPicker value={voucherId} onChange={setVoucherId} subtotal={d.subtotal} problem={voucherProblem} /> : null}
               {totals}
             </>
           ) : null}
@@ -1052,6 +1064,12 @@ export function CheckoutPage() {
             </>
           ) : null}
 
+          {voucherProblem && step !== "review" ? (
+            <p role="alert" className="t-body m-3 rounded-card bg-pink-soft p-3 text-mall" data-testid="voucher-problem">
+              Your voucher takes nothing off this order. {voucherProblem}{" "}
+              <button type="button" onClick={() => { setVoucherId(""); place.reset(); }} className="font-semibold underline underline-offset-2">Continue without it</button>
+            </p>
+          ) : null}
           {place.isError ? <p role="alert" className="t-body m-3 text-mall">{place.error.message}</p> : null}
           {retry.isError ? <p role="alert" className="t-body m-3 text-mall">{retry.error.message}</p> : null}
 

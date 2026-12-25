@@ -10,6 +10,7 @@ import { toCard } from "../products/mapper.js";
 import { recentViews, recordView } from "./recentlyViewed.js";
 import { myReturns, openReturnCount, requestReturn } from "./returns.js";
 import { pendingReviews, writtenReviews } from "./reviews.js";
+import { vouchersFor } from "../vouchers/service.js";
 
 export const accountRouter = Router();
 
@@ -17,13 +18,15 @@ export const accountRouter = Router();
 accountRouter.get("/me/account-summary", async (req, res) => {
   const userId = requireUser(req);
   const count = (view: "to_pay" | "processing" | "shipped") => prisma.order.count({ where: { userId, ...ORDER_VIEW_WHERE[view] } });
-  const [toPay, processing, shipped, toReview, returns, wallet, shop] = await Promise.all([
+  const [toPay, processing, shipped, toReview, returns, wallet, shop, vouchers] = await Promise.all([
     count("to_pay"), count("processing"), count("shipped"), pendingReviews(userId), openReturnCount(userId),
     walletSummary(userId), prisma.seller.findUnique({ where: { ownerId: userId }, select: { name: true, status: true } }),
+    vouchersFor(userId, req.currency),
   ]);
   const body: AccountSummary = {
     orders: { toPay, processing, shipped, toReview: toReview.length, returns },
     wallet: { balanceMinor: wallet.balanceMinor, promoMinor: wallet.promoMinor },
+    vouchers: { ready: vouchers.filter((v) => v.state === "READY").length, open: vouchers.filter((v) => v.state === "OPEN").length },
     shop,
   };
   res.json(body);

@@ -7,6 +7,7 @@ import {
   RATE_SCALE,
   CHECKOUT_TAX_MINOR, SHIPPING_MINOR,
   convertCart,
+  convertMinor,
   toMoney,
   toMoneyWith,
   baseContext,
@@ -28,6 +29,7 @@ import { bumpFeedVersion } from "../../db/redis.js";
 import { lockCart, unpaidOrders } from "../cart/unpaidOrders.js";
 import { cancelOrder, releaseUnpaid } from "./fulfilment.js";
 import { ORDER_VIEW_WHERE } from "./views.js";
+import { requireVoucher } from "../vouchers/service.js";
 import { isOnSale, linkInclude, photoOf } from "../products/mapper.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
 import { commissionOn, platformBps } from "../payouts/service.js";
@@ -39,6 +41,7 @@ const orderInclude = {
   items: { include: { product: { select: { slug: true, ...linkInclude } } } },
   payment: true,
   shipments: { include: { seller: { select: { name: true } } } },
+  voucher: { select: { name: true } },
   // Only the newest attempt is ever shown to a customer; history stays in the attempt tables.
   paymentAttempts: { orderBy: { createdAt: "desc" }, take: 1 },
 } as const;
@@ -78,7 +81,9 @@ function toOrderPayload(o: OrderRow): OrderPayload {
   const conv = convertCart(parts, o.fxRateScaled);
   const disp = (idx: number): bigint => (ghs ? (parts[idx] ?? 0n) : (conv.lines[idx] ?? 0n));
   const itemsDisplaySum = itemBase.reduce((acc, _b, idx) => acc + disp(idx), 0n);
-  const totalDisplay = ghs ? o.totalMinor : (o.displayTotalMinor ?? conv.total);
+  const totalDisplay = ghs ? o.totalMinor : (o.displayTotalMinor ?? convertMinor(o.totalMinor, o.fxRateScaled));
+  // what the parts come to less the total, so the displayed lines still add up to the last pesewa
+  const discountDisplay = o.discountMinor === 0n ? 0n : ghs ? o.discountMinor : conv.total - totalDisplay;
   const charged = toMoney(o.totalMinor, baseContext(o.placedAt));
   return {
     id: o.id,
@@ -98,6 +103,8 @@ function toOrderPayload(o: OrderRow): OrderPayload {
     subtotal: toMoneyWith(o.subtotalMinor, itemsDisplaySum, ctx),
     shipping: toMoneyWith(o.shippingMinor, disp(itemBase.length), ctx),
     tax: toMoneyWith(o.taxMinor, disp(itemBase.length + 1), ctx),
+    discount: toMoneyWith(o.discountMinor, discountDisplay, ctx),
+    voucher: o.voucher?.name ?? null,
     total: toMoneyWith(o.totalMinor, totalDisplay, ctx),
     charged: charged,
     settlementNote: foreignCharge(o)
@@ -159,8 +166,11 @@ ordersRouter.post("/orders", rateLimit(30, 60_000), async (req, res) => {
   else if (sourcedQuote !== null) shipping = body.shippingMethod === "standard" ? sourcedQuote : sourcedQuote + EXPRESS_UPLIFT;
   else shipping = SHIPPING_MINOR[body.shippingMethod];
   const tax = CHECKOUT_TAX_MINOR;
-  const total = subtotal + shipping + tax;
   const ctx = req.currency;
+  const wanted = body.voucherId ? { userId, voucherId: body.voucherId, subtotalMinor: subtotal } : null;
+  const voucher = wanted ? await requireVoucher(prisma, { ...wanted, cartId: cart.id }, ctx) : null;
+  const discount = voucher?.discountMinor ?? 0n;
+  const total = subtotal + shipping + tax - discount;
   // Freeze the rate used right now onto the order.
   const frozen = ctx.code === BASE_CURRENCY ? RATE_SCALE : ctx.rateScaled;
 
@@ -226,7 +236,7 @@ ordersRouter.post("/orders", rateLimit(30, 60_000), async (req, res) => {
     // The shopper started to pay for this cart before and came back. The same purchase is the same order; a changed one replaces it.
     const earlier = await unpaidOrders(tx, cart.id);
     const match = online && earlier.find((o) =>
-      o.addressId === known?.id && o.subtotalMinor === subtotal && o.shippingMinor === shipping && o.taxMinor === tax && o.totalMinor === total && o.displayCurrency === ctx.code &&
+      o.addressId === known?.id && o.subtotalMinor === subtotal && o.shippingMinor === shipping && o.taxMinor === tax && o.voucherId === (voucher?.id ?? null) && o.totalMinor === total && o.displayCurrency === ctx.code &&
       o.payment?.amountMinor === total && o.shipments.every((s) => s.status === "PROCESSING") &&
       o.items.length === items.length && items.every((i) => o.items.some((x) => x.variantId === i.variantId && x.qty === i.qty && x.unitPriceMinor === i.unitPriceMinor)));
     // One that may still be paid is never cancelled: it stays in My orders.
@@ -235,6 +245,8 @@ ordersRouter.post("/orders", rateLimit(30, 60_000), async (req, res) => {
       if (o.id !== (match ? match.id : null) && !(await releaseUnpaid(tx, o.id))) for (const i of o.items) kept.add(i.variantId ?? "");
     }
     if (match) return { order: await tx.order.findUniqueOrThrow({ where: { id: match.id }, include: orderInclude }), reused: true };
+    // Asked again now that an earlier order has let go of the voucher, or has not because its payment may still arrive.
+    if (wanted) await requireVoucher(tx, wanted, ctx);
 
     // Paid on delivery: the order is final, so the items leave the cart now. Paid online: they leave when the money is confirmed.
     if (!online) await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
@@ -257,8 +269,10 @@ ordersRouter.post("/orders", rateLimit(30, 60_000), async (req, res) => {
         subtotalMinor: subtotal,
         shippingMinor: shipping,
         taxMinor: tax,
+        voucherId: voucher?.id ?? null,
+        discountMinor: discount,
         totalMinor: total,
-        displayTotalMinor: ctx.code === BASE_CURRENCY ? total : convertCart([...items.map((i) => i.unitPriceMinor * BigInt(i.qty)), shipping, tax], frozen).total,
+        displayTotalMinor: ctx.code === BASE_CURRENCY ? total : convertMinor(total, frozen),
         displayCurrency: ctx.code,
         fxRateScaled: frozen,
         items: {
@@ -373,6 +387,8 @@ ordersRouter.get("/orders/:id/receipt", async (req, res) => {
     subtotal: payload.subtotal,
     shipping: payload.shipping,
     tax: payload.tax,
+    discount: payload.discount,
+    voucher: payload.voucher,
     total: payload.total,
     charged: payload.charged,
     settlementNote: payload.settlementNote,

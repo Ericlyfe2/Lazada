@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../../db/prisma.js";
 import { AppError } from "../../lib/errors.js";
 import { dec } from "../catalog/products.js";
+import { orderDue } from "../orders/due.js";
 import { cancelUnsent, TX_BUDGET } from "../orders/fulfilment.js";
 
 export const refundInclude = { payment: true, items: true, shipments: true, refunds: true } as const;
@@ -12,9 +13,8 @@ export const refundedOn = (o: { refunds: { amountMinor: bigint }[] }): bigint =>
 /** What the customer paid for and will not keep, less what already went back. */
 export function refundDue(o: Row): bigint {
   if (o.payment?.status !== "PAID") return 0n;
-  const dropped = new Set(o.shipments.filter((s) => s.status === "CANCELLED" || s.status === "RETURNED").map((s) => s.sellerId));
-  const live = o.shipments.length > dropped.size;
-  const kept = live ? o.items.filter((i) => !dropped.has(i.sellerId ?? "")).reduce((a, i) => a + i.unitPriceMinor * BigInt(i.qty), 0n) + o.shippingMinor + o.taxMinor : 0n;
+  const live = o.shipments.some((s) => s.status !== "CANCELLED" && s.status !== "RETURNED");
+  const kept = live ? orderDue(o) : 0n;
   const due = o.payment.amountMinor - kept - refundedOn(o);
   return due > 0n ? due : 0n;
 }

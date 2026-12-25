@@ -46,6 +46,7 @@ export function OrderDetails({ order, onChange, onClose }: { order: OrderPayload
         </ul>
         <div className="t-body mt-2 flex justify-between"><span>Shipping</span><span>{order.shipping.formatted}</span></div>
         {order.tax.baseMinor > 0 ? <div className="t-body mt-1 flex justify-between"><span>Service fee</span><span>{order.tax.formatted}</span></div> : null}
+        {order.discount.baseMinor > 0 ? <div className="t-body mt-1 flex justify-between gap-2"><span className="min-w-0 [overflow-wrap:anywhere]">Voucher{order.voucher ? ` (${order.voucher})` : ""}</span><span>−{order.discount.formatted}</span></div> : null}
         <div className="t-price mt-1 flex justify-between"><span>Total</span><span className="text-pink">{order.total.formatted}</span></div>
         {order.payment ? <p className="t-body mt-2">{METHOD_LABELS[order.payment.method] ?? order.payment.method} · {paidState(order.payment.method, order.payment.status)}</p> : null}
         {order.payment && isHostedProvider(order.payment.method) && order.payment.status === "PENDING" && order.paymentAttempt ? (

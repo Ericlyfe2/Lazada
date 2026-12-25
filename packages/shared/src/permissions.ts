@@ -43,6 +43,8 @@ export const ADMIN_PERMISSIONS = [
   "customers:view",
   "customers:manage",
   "wallet:manage",
+  "vouchers:view",
+  "vouchers:manage",
   "support:manage",
   "settings:manage",
   "admins:manage",
@@ -52,7 +54,10 @@ export type AdminPermission = (typeof ADMIN_PERMISSIONS)[number];
 
 const ALL = ADMIN_PERMISSIONS;
 
-/** Read access is shared widely; each write permission belongs to one team only. */
+/**
+ * Read access is shared widely; each write permission belongs to one team only.
+ * "vouchers:manage" gives money away, so only a super admin has it.
+ */
 export const ROLE_PERMISSIONS: Record<AdminRole, readonly AdminPermission[]> = {
   SUPER_ADMIN: ALL,
   SHOP_MANAGER: ["overview:view", "shops:view", "shops:manage", "products:view", "orders:view", "customers:view"],
@@ -70,9 +75,10 @@ export const ROLE_PERMISSIONS: Record<AdminRole, readonly AdminPermission[]> = {
     "payouts:manage",
     "shops:view",
     "activity:view",
+    "vouchers:view",
   ],
   SUPPORT_AGENT: ["overview:view", "orders:view", "shops:view", "products:view", "customers:view", "support:manage"],
-  MARKETING_MANAGER: ["overview:view", "products:view", "products:manage"],
+  MARKETING_MANAGER: ["overview:view", "products:view", "products:manage", "vouchers:view"],
 };
 
 export function can(role: AdminRole | null | undefined, permission: AdminPermission): boolean {

@@ -9,6 +9,7 @@ const draft: CheckoutDraft = {
   method: "standard",
   payment: "cod",
   phone: "",
+  voucherId: "3f0e6f0a-6a53-4a5e-9f5d-0d6f2f0c1a11",
 };
 
 class MemoryStore {
@@ -44,5 +45,6 @@ describe("checkout draft", () => {
     expect(odd?.addr.city).toBe("");
     expect(odd?.addr.line1).toBe("x");
     expect(odd?.savedId).toBe("new");
+    expect(odd?.voucherId).toBe(""); // a draft saved before there were vouchers
   });
 });
