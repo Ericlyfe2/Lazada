@@ -86,3 +86,28 @@ test("a Ghana-style number is refused with a US example", async ({ page }) => {
   await expect(page.getByText(/10-digit US phone number/)).toBeVisible();
   await expect(page).toHaveURL(/\/register/);
 });
+
+test("switching to cedis and straight back never leaves cedi prices behind, even when the cedi answer comes late", async ({ page }) => {
+  await page.goto("/search");
+  await page.getByTestId("feed").getByTestId("product-card").first().getByRole("link").first().click();
+  await page.getByRole("button", { name: "Add to Cart" }).click();
+  await expect(page.getByRole("button", { name: "Added ✓" })).toBeVisible();
+  await page.goto("/cart");
+  const subtotal = page.getByTestId("cart-subtotal");
+  await expect(subtotal).toContainText("$");
+  const dollars = (await subtotal.textContent())!;
+
+  let late = 0;
+  await page.route("**/api/v1/cart", async (route) => {
+    if (route.request().headers()["x-currency"] !== "GHS") return route.continue();
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.continue().catch(() => undefined); // the page may have given up on it
+    late += 1;
+  });
+  const switcher = page.getByRole("group", { name: "Currency" });
+  await switcher.getByRole("button", { name: "GHS" }).click();
+  await switcher.getByRole("button", { name: "USD" }).click();
+  await expect.poll(() => late).toBeGreaterThan(0);
+  await page.waitForLoadState("networkidle");
+  await expect(subtotal).toHaveText(dollars);
+});
