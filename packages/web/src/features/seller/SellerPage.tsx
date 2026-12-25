@@ -12,7 +12,7 @@ const primary = "rounded-pill bg-pink px-5 py-2 t-body font-semibold text-white 
 
 export function SellerPage() {
   const { user, ready } = useAuth();
-  const me = useQuery({ queryKey: ["seller", "me"], queryFn: () => api<{ shop: Shop | null }>("/seller/me"), enabled: Boolean(user) });
+  const me = useQuery({ queryKey: ["seller", user?.id, "me"], queryFn: () => api<{ shop: Shop | null }>("/seller/me"), enabled: Boolean(user) });
   const [tab, setTab] = useState<"Products" | "Orders" | "Earnings">("Products");
   if (!ready) return null;
   if (!user) return <Navigate to="/login?next=/sell" replace />;
@@ -76,9 +76,10 @@ function ApplyForm() {
 
 function MyProducts() {
   const qc = useQueryClient();
-  const list = useQuery({ queryKey: ["seller", "products"], queryFn: () => api<{ items: AdminProduct[] }>("/seller/products") });
+  const { user } = useAuth();
+  const list = useQuery({ queryKey: ["seller", user?.id, "products"], queryFn: () => api<{ items: AdminProduct[] }>("/seller/products") });
   const cats = useQuery({ queryKey: ["categories"], queryFn: () => api<{ categories: CategoryNode[] }>("/categories") });
-  const done = () => qc.invalidateQueries({ queryKey: ["seller", "products"] });
+  const done = () => qc.invalidateQueries({ queryKey: ["seller", user?.id, "products"] });
   const patch = useMutation({ mutationFn: (v: { id: string; body: object }) => api(`/seller/products/${v.id}`, { method: "PATCH", body: v.body }), onSuccess: done });
   const create = useMutation({ mutationFn: (body: object) => api("/seller/products", { method: "POST", body }), onSuccess: done });
   const empty = { title: "", price: "", stock: "", categoryId: "", imageUrl: "" };
@@ -162,7 +163,8 @@ function paymentState(p: SellerPayment): string {
 
 function MyOrders() {
   const qc = useQueryClient();
-  const list = useQuery({ queryKey: ["seller", "orders"], queryFn: () => api<{ items: ShipmentView[] }>("/seller/orders") });
+  const { user } = useAuth();
+  const list = useQuery({ queryKey: ["seller", user?.id, "orders"], queryFn: () => api<{ items: ShipmentView[] }>("/seller/orders") });
   const move = useMutation({
     mutationFn: (v: { id: string; status: string }) => api(`/seller/orders/${v.id}`, { method: "PATCH", body: { status: v.status } }),
     onSettled: () => qc.invalidateQueries({ queryKey: ["seller"] }),
@@ -209,7 +211,8 @@ function MyOrders() {
 }
 
 function MyEarnings() {
-  const q = useQuery({ queryKey: ["seller", "earnings"], queryFn: () => api<Earnings>("/seller/earnings") });
+  const { user } = useAuth();
+  const q = useQuery({ queryKey: ["seller", user?.id, "earnings"], queryFn: () => api<Earnings>("/seller/earnings") });
   if (q.isError) return <ErrorCard onRetry={() => void q.refetch()} />;
   if (!q.data) return <div className="skeleton h-32 rounded-card" aria-hidden="true" />;
   const e = q.data;

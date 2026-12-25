@@ -104,7 +104,7 @@ test("a shop is applied for, approved, sells an item and fulfils the order", asy
   await expect(seller.getByRole("button", { name: "Mark delivered" })).toBeVisible();
 
   await buyer.goto("/orders");
-  await buyer.getByRole("button", { name: new RegExp(title) }).click();
+  await buyer.locator("li > button").filter({ hasText: title }).click(); // the order itself: "Buy it again" has buttons with the same name
   const details = buyer.getByRole("dialog", { name: "Order details" });
   await expect(details.getByText(`${shop}: shipped`)).toBeVisible();
   await expect(details.getByText("Pay on delivery · to pay on delivery")).toBeVisible();

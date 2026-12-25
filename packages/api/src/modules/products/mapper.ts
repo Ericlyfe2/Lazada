@@ -7,6 +7,19 @@ export const cardInclude = {
   images: { orderBy: { sort: "asc" }, take: 1 },
 } satisfies Prisma.ProductInclude;
 
+/** What a shopper can see and buy: an active product in an approved shop. */
+export const ON_SALE = { status: "ACTIVE", seller: { status: "APPROVED" } } satisfies Prisma.ProductWhereInput;
+
+/** For lists that name a product without its price: enough to picture it and to know whether its page can be opened. */
+export const linkInclude = {
+  status: true,
+  seller: { select: { status: true } },
+  images: { orderBy: { sort: "asc" }, take: 1, select: { url: true, thumbUrl: true } },
+} satisfies Prisma.ProductSelect;
+type LinkRow = Prisma.ProductGetPayload<{ select: typeof linkInclude }>;
+
+export const isOnSale = (p: { status: string; seller: { status: string } }): boolean => p.status === "ACTIVE" && p.seller.status === "APPROVED";
+
 export type CardRow = Prisma.ProductGetPayload<{ include: typeof cardInclude }>;
 
 const COIN_BPS = 200n; // 2% of price returned as coins on eligible items
@@ -19,6 +32,11 @@ export function thumb(url: string, px: number = CARD_IMAGE_PX): string {
 
 export function toSeller(s: CardRow["seller"]): SellerMini {
   return { id: s.id, name: s.name, slug: s.slug, city: s.city, isMall: s.isMall };
+}
+
+export function photoOf(p: Pick<LinkRow, "images">): string | null {
+  const first = p.images[0];
+  return first ? (first.thumbUrl ?? thumb(first.url)) : null;
 }
 
 /**
@@ -40,12 +58,11 @@ export interface RawCard {
 }
 
 export function toRaw(row: CardRow): RawCard {
-  const first = row.images[0]?.url;
   return {
     id: row.id,
     slug: row.slug,
     title: row.title,
-    imageUrl: first ? (row.images[0]?.thumbUrl ?? thumb(first)) : null,
+    imageUrl: photoOf(row),
     priceMinor: row.priceMinor.toString(),
     compareAtMinor: row.compareAtMinor === null ? null : row.compareAtMinor.toString(),
     freeShipping: row.freeShipping,

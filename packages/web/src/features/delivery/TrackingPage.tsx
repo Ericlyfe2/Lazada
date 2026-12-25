@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DELIVERY_STATUS_LABELS, IN_TRANSIT, type DeliveryStatus, type OrderTracking, type TrackedParcel } from "@lazaada/shared";
 import { api } from "../../lib/api";
+import { useAuth } from "../../providers/AuthProvider";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { EmptyState, ErrorCard } from "../../components/ui/States";
 import { Icon } from "../../components/ui/Icon";
@@ -92,7 +93,8 @@ export function TrackingPage() {
   useDocumentTitle("Track your order");
   const { id = "" } = useParams();
   const qc = useQueryClient();
-  const key = ["tracking", id];
+  const { user } = useAuth();
+  const key = ["tracking", user?.id, id];
   const q = useQuery({
     queryKey: key,
     queryFn: () => api<OrderTracking>(`/orders/${id}/tracking`),

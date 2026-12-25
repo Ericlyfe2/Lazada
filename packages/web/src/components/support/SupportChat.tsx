@@ -24,7 +24,8 @@ export function useSupportConfig() {
 }
 
 export function useMyConversations(enabled = true) {
-  return useQuery({ queryKey: ["support", "mine"], queryFn: () => api<{ items: SupportConversationDto[] }>(BASE), enabled, refetchInterval: 30_000 });
+  const { user } = useAuth();
+  return useQuery({ queryKey: ["support", "mine", user?.id ?? "guest"], queryFn: () => api<{ items: SupportConversationDto[] }>(BASE), enabled, refetchInterval: 30_000 });
 }
 
 function Availability({ cfg }: { cfg: SupportConfigDto | undefined }) {

@@ -6,6 +6,7 @@ import { runPaymentsMaintenance } from "../../jobs/paymentsMaintenance.js";
 import { processDeliveries } from "../notifications/service.js";
 import { escalate } from "../support/service.js";
 import { runDueJobs, scheduleDueJobs } from "../sourcing/jobs.js";
+import { forgetUnused, indexPhotos } from "../imageSearch/photoIndex.js";
 
 function safeEqual(a: string, b: string): boolean {
   const x = Buffer.from(a);
@@ -41,4 +42,11 @@ export const sourcingHandler: RequestHandler = async (req, res) => {
   assertCron(req);
   const queued = await scheduleDueJobs(new Date());
   res.json({ ok: true, queued, ...(await runDueJobs({ budgetMs: 45_000 })) });
+};
+
+/** Reads the product photos that search by photo has not read yet, for up to ~45 seconds; what is left waits for the next run. */
+export const imageIndexHandler: RequestHandler = async (req, res) => {
+  assertCron(req);
+  const forgotten = await forgetUnused();
+  res.json({ ok: true, forgotten, ...(await indexPhotos({ limit: 1_000, budgetMs: 45_000, retry: true })) });
 };

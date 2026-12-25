@@ -3,6 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import type { CartPayload, CurrencyCode, Page, ProductCard } from "@lazaada/shared";
 import { api } from "./api";
 import { takeEarly } from "./early";
+import { useAuth } from "../providers/AuthProvider";
 import { useCurrency } from "../providers/CurrencyProvider";
 
 export function useFeed(params: Record<string, string | undefined>) {
@@ -21,7 +22,7 @@ function fetchFeedPage(clean: Record<string, string>, pageParam: string, currenc
       const isHomeFeed = !pageParam && JSON.stringify(clean) === JSON.stringify({ sort: "sold" });
       const early = isHomeFeed ? takeEarly<Page<ProductCard>>("feed", currency) : null;
       if (early) return early.catch(() => api<Page<ProductCard>>("/products?sort=sold&limit=20"));
-      const qs = new URLSearchParams({ ...clean, limit: "20", ...(pageParam ? { cursor: pageParam } : {}) });
+      const qs = new URLSearchParams({ limit: "20", ...clean, ...(pageParam ? { cursor: pageParam } : {}) });
       return api<Page<ProductCard>>(`/products?${qs.toString()}`);
   };
   return real();
@@ -29,7 +30,9 @@ function fetchFeedPage(clean: Record<string, string>, pageParam: string, currenc
 
 export function useCart() {
   const { currency } = useCurrency();
-  return useQuery({ queryKey: ["cart", currency], queryFn: () => api<CartPayload>("/cart") });
+  const { user, ready } = useAuth();
+  // asked only once it is known who is here, so an account's cart is never kept as the guest's
+  return useQuery({ queryKey: ["cart", user?.id ?? "guest", currency], queryFn: () => api<CartPayload>("/cart"), enabled: ready });
 }
 
 export function useAddToCart() {

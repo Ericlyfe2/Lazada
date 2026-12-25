@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DELIVERY_NEXT, DELIVERY_STATUS_LABELS, IN_TRANSIT, type CourierJob, type DeliveryStatus } from "@lazaada/shared";
 import { api, ApiError } from "../../lib/api";
+import { useAuth } from "../../providers/AuthProvider";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { EmptyState, ErrorCard } from "../../components/ui/States";
 
@@ -104,7 +105,8 @@ function Job({ job, onStep, busy }: { job: CourierJob; onStep: (status: Delivery
 export function CourierPage() {
   useDocumentTitle("My deliveries");
   const qc = useQueryClient();
-  const key = ["courier", "jobs"];
+  const { user } = useAuth();
+  const key = ["courier", user?.id, "jobs"];
   const q = useQuery({ queryKey: key, queryFn: () => api<{ items: CourierJob[] }>("/courier/jobs"), refetchInterval: 15_000, retry: false });
   const jobs = q.data?.items ?? [];
   const carrying = jobs.some((j) => IN_TRANSIT.includes(j.status));

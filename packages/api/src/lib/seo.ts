@@ -3,7 +3,7 @@ import { env } from "../config/env.js";
 import { prisma } from "../db/prisma.js";
 
 /** Pages that exist for a person, not a crawler: nothing here is useful in a search result. */
-const PRIVATE = ["/admin", "/api/", "/cart", "/checkout", "/account", "/orders", "/wishlist", "/sell", "/login", "/register", "/forgot-password", "/reset-password", "/verify-email", "/auth/"];
+const PRIVATE = ["/admin", "/api/", "/cart", "/checkout", "/account", "/orders", "/wishlist", "/rewards", "/vouchers", "/sell", "/login", "/register", "/forgot-password", "/reset-password", "/verify-email", "/auth/"];
 const MAX_PRODUCT_URLS = 10_000;
 
 /** The public address crawlers should use: APP_ORIGIN when set, else the address this request came to. */

@@ -6,9 +6,11 @@ import { TextField } from "../../components/ui/TextField";
 import { useToast } from "../../components/ui/Toast";
 import { fullName } from "../../lib/authFlow";
 
+const pill = "rounded-pill border border-pink/30 bg-surface/80 px-3 py-1.5 t-meta font-semibold text-ink-900 hover:border-pink hover:text-pink disabled:opacity-60";
 
+/** Who is signed in, at the top of the Account page: their details, changing them, and signing out. */
 export function ProfileSection() {
-  const { user, saveProfile } = useAuth();
+  const { user, saveProfile, logout } = useAuth();
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({
@@ -18,6 +20,7 @@ export function ProfileSection() {
   });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   if (!user) return null;
 
   const open = () => {
@@ -45,24 +48,34 @@ export function ProfileSection() {
     }
   };
 
+  const leave = async () => {
+    setLeaving(true);
+    try {
+      await logout();
+    } catch {
+      // still signed in: saying otherwise would leave the account open on a shared computer
+      setLeaving(false);
+      toast("You are still signed in: we couldn't reach the shop. Check your connection and try again.", "error");
+    }
+  };
+
   return (
-    <div className="rounded-card bg-surface p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 className="t-title">{fullName(user)}</h2>
-          {user.email ? <p className="t-meta text-ink-600">{user.email}</p> : null}
+    <div>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="t-display break-words">{fullName(user)}</h1>
+          {user.email ? <p className="t-meta break-words text-ink-600">{user.email}</p> : null}
           <p className="t-meta text-ink-600">{user.phone ? formatPhone(user.phone) : "No phone number saved"}</p>
-          <Link to="/support" className="t-meta text-pink underline underline-offset-2">Help with your account</Link>
         </div>
-        {!editing ? (
-          <button type="button" onClick={open} className="t-body font-semibold text-pink">
-            Edit profile
-          </button>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {!editing ? <button type="button" onClick={open} className={pill}>Edit profile</button> : null}
+          <Link to="/support" className={pill}>Help with your account</Link>
+          <button type="button" disabled={leaving} onClick={() => void leave()} className={pill}>{leaving ? "Signing out…" : "Sign out"}</button>
+        </div>
       </div>
 
       {editing ? (
-        <form onSubmit={(e) => void submit(e)} noValidate className="mt-4 space-y-3">
+        <form onSubmit={(e) => void submit(e)} noValidate aria-label="Edit profile" className="mt-4 max-w-3xl space-y-3 rounded-card bg-surface p-4">
           {error ? (
             <p role="alert" className="t-meta text-mall">
               {error}

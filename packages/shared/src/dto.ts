@@ -106,7 +106,6 @@ export interface HomePayload {
   serverNow: string;
   trending: string[];
   categories: CategoryNode[];
-  promos: { products: ProductCard[]; voucher: Money };
   flashSale: { endsAt: string; items: ProductCard[] };
   feed: Page<ProductCard>;
   rateStale: boolean;
@@ -162,7 +161,16 @@ export interface OrderPayload {
   placedAt: string;
   displayCurrency: CurrencyCode;
   frozenRate: string;
-  items: { title: string; qty: number; unitPrice: Money; lineTotal: Money }[];
+  items: {
+    productId: string;
+    /** Null when the product is no longer sold, so there is no page to open. */
+    slug: string | null;
+    imageUrl: string | null;
+    title: string;
+    qty: number;
+    unitPrice: Money;
+    lineTotal: Money;
+  }[];
   subtotal: Money;
   shipping: Money;
   /** The flat service fee on the order. Zero on orders placed before it existed. */

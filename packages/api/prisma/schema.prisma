@@ -145,6 +145,7 @@ model User {
   orders             Order[]
   reviews            Review[]
   wishlist           WishlistItem[]
+  recentlyViewed     RecentlyViewed[]
   refreshTokens      RefreshToken[]
   passwordResetTokens PasswordResetToken[]
   loginEvents        LoginEvent[]
@@ -292,6 +293,7 @@ model Product {
   variants       ProductVariant[]
   reviews        Review[]
   wishlist       WishlistItem[]
+  recentlyViewed RecentlyViewed[]
   orderItems     OrderItem[]
   pricing        ProductPricing?
 
@@ -317,6 +319,20 @@ model ProductImage {
 
   @@index([productId, sort])
   @@map("product_images")
+}
+
+/// What a product photo looks like, as numbers search by photo can compare. One row for each address, because listings
+/// may share a picture; a photo's address changes when the photo does, so a row never goes stale.
+model PhotoVector {
+  url       String   @id
+  /// The model that made it. Numbers from different models cannot be compared, so a new model means reading the photos again.
+  model     String
+  /// Null when the photo could not be read; the scheduled run tries it again, up to five times.
+  vector    Bytes?
+  attempts  Int      @default(0)
+  indexedAt DateTime @default(now()) @updatedAt @map("indexed_at")
+
+  @@map("photo_vectors")
 }
 
 model ProductVariant {
@@ -519,6 +535,19 @@ model WishlistItem {
 
   @@id([userId, productId])
   @@map("wishlist_items")
+}
+
+// Products a signed-in customer opened. One row per product; opening it again moves it to the front.
+model RecentlyViewed {
+  userId    String   @map("user_id")
+  productId String   @map("product_id")
+  viewedAt  DateTime @default(now()) @map("viewed_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([userId, productId])
+  @@index([userId, viewedAt(sort: Desc)])
+  @@map("recently_viewed")
 }
 
 enum PaymentSource {

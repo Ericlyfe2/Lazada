@@ -163,7 +163,7 @@ test("the sign-up form validates names, password strength and terms before calli
 /** Signs out and waits until the page really is signed out (the cookie is cleared by a request that a fast reload would cut off). */
 async function signOut(page: Page) {
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
 }
 
 test("an account can be made with a mobile number alone, and signs in with it written either way", async ({ page }) => {

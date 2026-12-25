@@ -11,6 +11,7 @@ import {
   toMoneyWith,
   baseContext,
   orderCreateSchema,
+  ordersQuerySchema,
   METHOD_LABELS,
   maskPhone,
   BASE_CURRENCY,
@@ -26,6 +27,8 @@ import { AppError, param, parse, requireUser } from "../../lib/errors.js";
 import { bumpFeedVersion } from "../../db/redis.js";
 import { lockCart, unpaidOrders } from "../cart/unpaidOrders.js";
 import { cancelOrder, releaseUnpaid } from "./fulfilment.js";
+import { ORDER_VIEW_WHERE } from "./views.js";
+import { isOnSale, linkInclude, photoOf } from "../products/mapper.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
 import { commissionOn, platformBps } from "../payouts/service.js";
 
@@ -33,7 +36,7 @@ export const ordersRouter = Router();
 
 
 const orderInclude = {
-  items: true,
+  items: { include: { product: { select: { slug: true, ...linkInclude } } } },
   payment: true,
   shipments: { include: { seller: { select: { name: true } } } },
   // Only the newest attempt is ever shown to a customer; history stays in the attempt tables.
@@ -84,6 +87,9 @@ function toOrderPayload(o: OrderRow): OrderPayload {
     displayCurrency: o.displayCurrency,
     frozenRate: toMoney(0n, ctx).rate,
     items: o.items.map((i, idx) => ({
+      productId: i.productId,
+      slug: isOnSale(i.product) ? i.product.slug : null,
+      imageUrl: photoOf(i.product),
       title: i.titleSnapshot,
       qty: i.qty,
       unitPrice: toMoney(i.unitPriceMinor, ctx),
@@ -320,14 +326,21 @@ ordersRouter.post("/orders/:id/cancel", async (req, res) => {
 });
 
 ordersRouter.get("/orders", async (req, res) => {
-  const rows = await prisma.order.findMany({
-    where: { userId: requireUser(req) },
-    orderBy: { placedAt: "desc" },
+  const userId = requireUser(req);
+  const { view, cursor, limit } = parse(ordersQuerySchema, req.query);
+  // a cursor is an order id, so it must be one of this customer's
+  if (cursor && !(await prisma.order.findFirst({ where: { id: cursor, userId }, select: { id: true } }))) throw new AppError(400, "CURSOR_INVALID", "Invalid cursor");
+  const found = await prisma.order.findMany({
+    where: { userId, ...ORDER_VIEW_WHERE[view] },
+    orderBy: [{ placedAt: "desc" }, { id: "desc" }],
     include: orderInclude,
-    take: 50,
+    take: limit + 1,
+    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
   });
+  const rows = found.slice(0, limit);
+  const nextCursor = found.length > limit ? (rows.at(-1)?.id ?? null) : null;
   const parcels = await parcelsFor(rows.map((r) => r.id));
-  res.json({ orders: rows.map((r) => ({ ...toOrderPayload(r), ...(parcels.has(r.id) ? { parcels: parcels.get(r.id) } : {}) })) });
+  res.json({ nextCursor, orders: rows.map((r) => ({ ...toOrderPayload(r), ...(parcels.has(r.id) ? { parcels: parcels.get(r.id) } : {}) })) });
 });
 
 /**

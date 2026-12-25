@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { toMoney, productsQuerySchema, type CategoryNode, type HomePayload, type MallPayload } from "@lazaada/shared";
+import { productsQuerySchema, type CategoryNode, type HomePayload, type MallPayload } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { parse } from "../../lib/errors.js";
 import { cardInclude, toCard, toSeller } from "../products/mapper.js";
@@ -21,13 +21,6 @@ homeRouter.get("/home", async (req, res) => {
   const now = Date.now();
   const endsAt = new Date((Math.floor(now / FLASH_WINDOW_MS) + 1) * FLASH_WINDOW_MS);
 
-  const discounted = await prisma.product.findMany({
-    where: { status: "ACTIVE", seller: { status: "APPROVED" }, compareAtMinor: { not: null } },
-    orderBy: [{ soldCount: "desc" }, { id: "asc" }],
-    take: 2,
-    include: cardInclude,
-  });
-  const cards = discounted.map((r) => toCard(r, ctx));
   const flash = (await flashSaleProducts(req, res)).map((r) => toCard(r, ctx));
   const feed = await listProducts(parse(productsQuerySchema, req.query), ctx);
 
@@ -35,7 +28,6 @@ homeRouter.get("/home", async (req, res) => {
     serverNow: new Date(now).toISOString(),
     trending: ["sketchbook", "phone case", "wireless earbuds", "backpack", "sneakers"],
     categories: await topCategories(),
-    promos: { products: cards, voucher: toMoney(5000n, ctx) },
     flashSale: { endsAt: endsAt.toISOString(), items: flash },
     feed,
     rateStale: ctx.stale,

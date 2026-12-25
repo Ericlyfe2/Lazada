@@ -167,7 +167,9 @@ describe("USDT (TRC-20) checkout", () => {
     expect((await submit(first.id, hash).expect(200)).body.status).toBe("SUCCEEDED");
     const orderId = await placeOrder();
     const second = await startPay(orderId);
-    expect(second.usdt.amountUnits).not.toBe(first.usdt.amountUnits);
+    // A paid order's amount goes back into the pool, so another order can be given it by chance. Make it happen every time:
+    // with the same price and amount, only the transaction ID can tell the two apart.
+    await prisma.paymentAttempt.update({ where: { id: second.id }, data: { metadata: { usdtUnits: first.usdt.amountUnits } } });
     expect((await submit(second.id, hash).expect(409)).body.error.code).toBe("TXID_USED");
     expect((await payment(orderId)).status).toBe("PENDING");
   });
@@ -176,6 +178,7 @@ describe("USDT (TRC-20) checkout", () => {
     const victim = await startPay(await placeOrder());
     const orderId = await placeOrder();
     const thief = await startPay(orderId);
+    expect(thief.usdt.amountUnits).not.toBe(victim.usdt.amountUnits); // two unpaid orders never share an amount
     const hash = hashOf("7");
     markPaid(tron.state, hash, OUR, victim.usdt.amountUnits);
     expect((await submit(thief.id, hash).expect(200)).body.status).toBe("UNDER_REVIEW");

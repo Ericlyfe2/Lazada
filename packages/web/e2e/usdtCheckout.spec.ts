@@ -83,5 +83,5 @@ test("USDT: exact amount shown, comes back from My orders, pastes the transactio
   await page.getByRole("button", { name: "Confirm payment" }).click();
   await expect(page.getByRole("heading", { name: "Payment received" })).toBeVisible({ timeout: 20_000 });
   await page.goto("/cart");
-  await expect(page.getByText(/cart is empty/i)).toBeVisible();
+  await expect(page.getByText("Your cart is waiting for something special.")).toBeVisible();
 });

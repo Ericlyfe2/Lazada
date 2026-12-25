@@ -24,6 +24,9 @@ export const router = createBrowserRouter([
         children: [
       { index: true, element: <HomePage /> },
       { path: "mall", ...lazyPage(() => import("../features/mall/MallPage"), "MallPage") },
+      ...["coins", "live", "affiliates", "games"].map((path) => ({ path, ...lazyPage(() => import("../features/account/NotOpenPage"), "NotOpenPage") })),
+      { path: "image-search", ...lazyPage(() => import("../features/search/ImageSearchPage"), "ImageSearchPage") },
+      { path: "payment-methods", ...lazyPage(() => import("../features/account/MoneyPages"), "PaymentMethodsPage") },
       { path: "account", ...lazyPage(() => import("../features/account/AccountPage"), "AccountPage") },
       { path: "categories", ...lazyPage(() => import("../features/categories/CategoriesPage"), "CategoriesPage") },
       // seller chat was never built; old "Contact support" links and bookmarks land on the working support page
@@ -47,6 +50,8 @@ export const router = createBrowserRouter([
           { path: "deliveries", ...lazyPage(() => import("../features/delivery/CourierPage"), "CourierPage") },
           { path: "wishlist", ...lazyPage(() => import("../features/orders/WishlistPage"), "WishlistPage") },
           { path: "sell", ...lazyPage(() => import("../features/seller/SellerPage"), "SellerPage") },
+          { path: "rewards", ...lazyPage(() => import("../features/account/MoneyPages"), "RewardsPage") },
+          { path: "vouchers", ...lazyPage(() => import("../features/account/MoneyPages"), "VouchersPage") },
           { path: "wallet", ...lazyPage(() => import("../features/account/WalletPage"), "WalletPage") },
         ],
       },

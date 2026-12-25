@@ -2,6 +2,7 @@ import { Link, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { formatAddress, type ReceiptPayload } from "@lazaada/shared";
 import { api } from "../../lib/api";
+import { useAuth } from "../../providers/AuthProvider";
 import { useCurrency } from "../../providers/CurrencyProvider";
 import { ErrorCard, Section } from "../../components/ui/States";
 
@@ -17,7 +18,8 @@ function confirmationText(p: ReceiptPayload["payment"]): string {
 export function ReceiptPage() {
   const { id = "" } = useParams();
   const { currency } = useCurrency();
-  const q = useQuery({ queryKey: ["receipt", id, currency], queryFn: () => api<ReceiptPayload>(`/orders/${id}/receipt`), retry: false });
+  const { user } = useAuth();
+  const q = useQuery({ queryKey: ["receipt", user?.id, id, currency], queryFn: () => api<ReceiptPayload>(`/orders/${id}/receipt`), retry: false });
 
   if (q.isError) {
     return (
