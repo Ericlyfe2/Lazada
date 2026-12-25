@@ -1122,7 +1122,7 @@ remain admin-recorded, not provider-triggered, with no separate reason field.
 - `vercel.json` build command now ends with `prisma generate && DATABASE_URL="${MIGRATE_DATABASE_URL:-$DATABASE_URL}" prisma migrate deploy`. Optional `MIGRATE_DATABASE_URL` (direct, non-pooled Neon URL) is used for the migration; otherwise `DATABASE_URL`. Documented in `.env.example`.
 - A failing migration fails the build, so the previous deployment stays live. Only pending migrations run; already-applied ones are skipped, and migrations here are additive.
 - Tested locally with `DATABASE_URL` exported (what Vercel provides): "14 migrations found … No pending migrations to apply", with and without `MIGRATE_DATABASE_URL`. Not tested on Vercel itself: that needs a real deploy against the hosted database. Note: if `DATABASE_URL` is not set at all the command fails (it expands to an empty string), which is intended on Vercel.
-- Preview deployments share the same env vars, so a preview build against the production database also applies pending migrations to it.
+- Preview deployments share the same env vars, so a preview build against the production database also applies pending migrations to it. (Checked 2026-12-25: not so. The live `DATABASE_URL` is set for Production only; see that day's CI entry.)
 
 ### 2026-12-09 — Stale-chunk 404 fix and laptop layout pass
 - Error: `GET /assets/AdminUsers-….js 404` then "Failed to fetch dynamically imported module". Cause: a tab opened before a deploy still points at hashed script files that the new build no longer serves (each build renames them).
@@ -1883,3 +1883,7 @@ Asked for: every control on the Account page working, image search, wishlist, an
 **Still open on this computer:** the local database `lazaada` does not have the new migrations yet. `pnpm build` stops at `prisma generate` while `renameToUs.ts --remote` (started 2026-12-23, not by this work) still runs, because it holds the Prisma engine file.
 
 `member-profile-panel.html` in the repo root was left out of the commit: it holds a member's real email address and phone number, and this repository is public.
+
+**CI fix (same day):** both GitHub `test` runs and the Vercel build stopped at `pnpm install` with `ERR_PNPM_IGNORED_BUILDS`. `onnxruntime-web` brings in `protobufjs`, which has an install script, and pnpm 12 refuses to install until the repo says whether such a script may run. It only prints a version warning, so `pnpm-workspace.yaml` now has `protobufjs: false`. Missed locally because the packages were already installed. Reproduced in a clean clone (exit 1), then fixed (exit 0); lint, type checks, shared 62, web 31 and the web build pass there.
+
+**Vercel previews have no database.** `DATABASE_URL` is set for Production, Development and six old preview branches, not for new ones, so a preview build stops at `prisma migrate deploy` with P1012 (seen on `feat/login-history-and-flash-sale` and `fix/clear-checkout-draft-on-logout` too). Preview builds therefore never touch the live database. Likely cause: the Neon project has 10 branches, the Free plan's limit, six of them `preview/*` from merged pull requests. Deleting those is the owner's call.

@@ -5,3 +5,4 @@ allowBuilds:
   "@prisma/engines": true
   prisma: true
   esbuild: true
+  protobufjs: false # comes with onnxruntime-web; its install script only prints a version warning
