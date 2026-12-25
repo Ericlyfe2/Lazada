@@ -1,9 +1,12 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { DEMO_PHOTOS, demoPhotoUrls } from "../src/db/demoPhotos.js";
 import { addDrafts, type DraftItem } from "../src/db/drafts.js";
+import { ELECTRONICS } from "../src/db/electronics.js";
 import { GADGETS } from "../src/db/gadgets.js";
+import { GAMING, GAMING_CATEGORY } from "../src/db/gaming.js";
 import { PHONES } from "../src/db/phones.js";
 import { prisma } from "../src/db/prisma.js";
+import { compare } from "../src/modules/sourcing/dedupe.js";
 
 // Photos under CC0 ask for no credit; every other one must carry it.
 const CC0 = new Set([
@@ -13,7 +16,7 @@ const CC0 = new Set([
 ]);
 const LISTS: [string, readonly DraftItem[], string[]][] = [
   ["phones", PHONES, ["phones-tablets"]],
-  ["gadgets", GADGETS, ["phones-tablets", "electronics", "watches-jewellery"]],
+  ["gadgets", GADGETS, ["phones-tablets", "electronics", "watches-jewellery", "computers", "gaming"]],
 ];
 
 describe("the lists do not clash", () => {
@@ -21,6 +24,17 @@ describe("the lists do not clash", () => {
     const all = LISTS.flatMap(([, items]) => items);
     expect(new Set(all.map((i) => i.sku)).size).toBe(all.length);
     expect(new Set(all.map((i) => i.slug)).size).toBe(all.length);
+  });
+
+  it("lists no product twice, in any catalogue list", () => {
+    const all = [...PHONES, ...GADGETS, ...GAMING, ...ELECTRONICS];
+    const same: string[] = [];
+    for (let i = 0; i < all.length; i++)
+      for (let j = i + 1; j < all.length; j++) {
+        const m = compare(all[i]!, all[j]!);
+        if (m.confidence === "EXACT" || m.confidence === "LIKELY") same.push(`${all[i]!.title} = ${all[j]!.title} (${m.reason})`);
+      }
+    expect(same).toEqual([]);
   });
 });
 
@@ -49,6 +63,8 @@ describe.each(LISTS)("%s list", (name, items, categories) => {
     await prisma.product.deleteMany({ where: mine });
     await prisma.seller.deleteMany({ where: { slug: shop } });
     await prisma.seller.create({ data: { name: `${name} test shop`, slug: shop, city: "Austin, TX" } });
+    // Gaming is not a seeded category: on live it was made by addDrafts.ts gaming (setUpGaming)
+    await prisma.category.upsert({ where: { slug: GAMING_CATEGORY.slug }, update: {}, create: { ...GAMING_CATEGORY, sort: 108 } });
     expect((await addDrafts(prisma, shop, items)).added).toHaveLength(items.length);
     expect((await addDrafts(prisma, shop, items)).added).toHaveLength(0);
     const rows = await prisma.product.findMany({ where: mine, include: { variants: true, images: true, category: true } });

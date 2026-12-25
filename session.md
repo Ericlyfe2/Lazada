@@ -1809,3 +1809,10 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - Added 5 to `gadgets.ts`: iPhone Duo 256GB ($1,999), iPad mini (A20 Pro) 128GB Wi-Fi ($699), Shokz OpenFit Air 2 ($129.95), Beats 360 ($349.99), Fitbit Air ($99.99). Photos are Kyu3a shop photos; prices and sources are in docs/gadget-price-sources.md.
 - Checked against all live titles first: none of these was already listed.
 - Live: all 5 ACTIVE with stock 10, pages return the right title and price. 175 real items are on sale.
+
+## 2026-12-25: real items, batch 3
+
+- Kyu3a has 9,584 Commons uploads, not the 406 checked before; the full list is kyu_full.txt in the scratchpad (filtered product names in kyu_products.txt).
+- Added 10 to `gadgets.ts`: MacBook Neo Indigo ($599), MacBook Air 13 M5 Sky Blue ($1,299, **check**), MacBook Pro 14 and 16 PROLED XDR ($2,899 / $3,399), ROG Xbox Ally ($599.99) and Ally X ($999.99), Meta Quest 3 512GB ($599.99), Kobo Clara Colour ($179.99) and Libra Colour ($259.99), JBL Clip 5 ($79.95). The gadgets list may now use the computers and gaming categories.
+- New test in catalogueLists.test.ts: the duplicate checker finds no EXACT or LIKELY pair across the phones, gadgets, gaming and electronics lists. The draft test now creates the gaming category, which the seed does not make.
+- Live: all 10 ACTIVE with stock 10; pages show the right title and price. 185 real items are on sale.

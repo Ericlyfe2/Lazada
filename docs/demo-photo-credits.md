@@ -283,6 +283,16 @@ products show the credit in their specifications; keep it there for as long as t
 | ipad-mini-a20-pro | File:IPad mini（A20 Pro） - 3.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:IPad_mini（A20_Pro）_-_3.jpg) |
 | iphone-duo | File:IPhone Duo Home screen - 2.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:IPhone_Duo_Home_screen_-_2.jpg) |
 | shokz-openfit-air-2-black | File:Shokz OpenFit Air 2 No - 7.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Shokz_OpenFit_Air_2_No_-_7.jpg) |
+| jbl-clip-5-black | File:JBL Clip 5.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:JBL_Clip_5.jpg) |
+| kobo-clara-colour-black | File:Kobo Clara Colour.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Kobo_Clara_Colour.jpg) |
+| kobo-libra-colour-white | File:Kobo Libra Colour.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Kobo_Libra_Colour.jpg) |
+| macbook-air-13-m5-sky-blue | File:M5 Macbook Air 13 Sky Blue model.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:M5_Macbook_Air_13_Sky_Blue_model.jpg) |
+| macbook-pro-14-proled-space-black | File:MacBook Pro with PROLED XDR Display 14inti Space Black model - 3.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:MacBook_Pro_with_PROLED_XDR_Display_14inti_Space_Black_model_-_3.jpg) |
+| macbook-pro-16-proled-space-black | File:MacBook Pro with PROLED XDR Display 16inti Space Black model - 4.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:MacBook_Pro_with_PROLED_XDR_Display_16inti_Space_Black_model_-_4.jpg) |
+| macbook-neo-indigo | File:Macbook Neo Indigo No-TouchID model - 2.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Macbook_Neo_Indigo_No-TouchID_model_-_2.jpg) |
+| meta-quest-3-512gb | File:Meta Quest 3 - 1.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Meta_Quest_3_-_1.jpg) |
+| rog-xbox-ally-white | File:ROG XBOX ALLY.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:ROG_XBOX_ALLY.jpg) |
+| rog-xbox-ally-x-black | File:ROG XBOX ALLY X.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:ROG_XBOX_ALLY_X.jpg) |
 | powerbeats-pro-2-jet-black | File:Powerbeats Pro 2 Black model - 8.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Powerbeats_Pro_2_Black_model_-_8.jpg) |
 | shokz-opendots-one-black | File:Shokz OpenDots One - 6.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Shokz_OpenDots_One_-_6.jpg) |
 | shokz-openfit-2-black | File:Shokz OpenFit 2 - 2.jpg | Kyu3a | CC BY-SA 4.0 | [source](https://commons.wikimedia.org/wiki/File:Shokz_OpenFit_2_-_2.jpg) |

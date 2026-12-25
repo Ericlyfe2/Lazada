@@ -69,3 +69,20 @@ Left out: Audio-Technica ATH-M20xBT (the only Commons photo is described as the 
 | Fitbit Air | $99.99 | Google Store, Best Buy (May 2026 launch) | |
 
 Left out: MacBook Pro 16 OLED (photo shows only the Apple logo), Bose Sport Open Earbuds (discontinued), Panasonic DC-FZ85D (not the US model), Soundcore AeroFit 2 Pro, Select 4 Go and Life Q30, Shokz OpenMeet, ATH-SR30BT and Casio Moflin (no clear current US price).
+
+## Batch 3 (looked up 2026-12-25)
+
+| Item | Price used | Where it came from | Notes |
+|---|---|---|---|
+| MacBook Neo (starting configuration) | $599 | Apple newsroom, March 2026 | $499 for education |
+| MacBook Air 13-inch (M5) | $1,299 | MacRumors: Apple raised the Air by $200 in June 2026 | **Check** against apple.com before quoting |
+| MacBook Pro 14-inch PROLED XDR | $2,899 | MacRumors, Mac Observer (starting price) | |
+| MacBook Pro 16-inch PROLED XDR | $3,399 | MacRumors, Mac Observer (starting price) | |
+| ROG Xbox Ally | $599.99 | Microsoft and ASUS US price, still listed August 2026 | |
+| ROG Xbox Ally X | $999.99 | Microsoft and ASUS US price, still listed August 2026 | The newer Ally X20 is $1,299 |
+| Meta Quest 3 512GB | $599.99 | Meta price rise, April 2026 (Notebookcheck, Game Informer) | |
+| Kobo Clara Colour | $179.99 | Kobo price rise reported by Android Authority, 2026 | Launched at $149.99 |
+| Kobo Libra Colour | $259.99 | Kobo price rise reported by Android Authority, 2026 | Launched at $219.99 |
+| JBL Clip 5 | $79.95 | List price at Walmart, Academy and others | Often on sale for about $60 |
+
+Left out: Bose QuietComfort Ultra Earbuds and Ultra Open Earbuds (the photos are the first generation; both now have a 2nd gen), Audio-Technica Sound Burger (the photo is a yellow edition), Panasonic LUMIX S9 (the photo shows a lens; the price found was body only), Canon PowerShot V10, Polaroid Now+ and Go, Logitech K855 (no US price found).
