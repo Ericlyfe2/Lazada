@@ -111,3 +111,13 @@ Left out: Corsair K65 RGB Mini (the photo shows the Japanese keyboard layout), M
 | instax Pal 2 | $169.95 | Fujifilm US release, September 2026 | |
 
 Left out: Fujifilm X half (a $400 rebate, so the real price is unclear), interchangeable-lens bodies such as the X-E5, X-T30 III, Nikon Z5II and Canon R6 Mark III (the photos show them with a lens), Logitech MX Master 3S ($99.99 and $119.99 both quoted), Garmin Forerunner 165 (one price found).
+
+## Batch 6 (looked up 2026-12-25)
+
+| Item | Price used | Where it came from | Notes |
+|---|---|---|---|
+| Canon EOS R50 with RF-S 18-45mm | $899.99 | Regular price at Dodd Camera, Sweetwater and B&H, December 2026 | Launch price was $799.99; holiday sales at $799 |
+| Fujifilm X-T30 III with XC13-33mm | $1,149.95 | Dodd Camera and Looking Glass Photo, December 2026 | |
+| Panasonic LUMIX ZS300 | $899.99 | Panasonic list price (Precision Camera); B&H and Adorama | Sold as the TX3 in Japan; holiday sales near $798 |
+
+Left out: Fujifilm X100VI black and X-M5 kit (already listed in silver), Nikon Z50II, Z5II, ZR and OM-5 Mark II (Japanese shop signs overlap the camera in every photo), Nikon Z fc (a store tag overlaps the camera), Canon EOS R8 Mark II 24-105mm kit and Fujifilm X-E5 kit (no clear US kit price).

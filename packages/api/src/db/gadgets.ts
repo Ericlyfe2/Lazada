@@ -76,4 +76,8 @@ export const GADGETS: readonly DraftItem[] = [
   gadget("nikon-coolpix-p1100", "electronics", "Nikon", "COOLPIX P1100", "Nikon COOLPIX P1100 Superzoom Camera", "Bridge camera with a 125x optical zoom (24–3000mm) and 4K video, for birds, sports and the moon.", 109_995n),
   gadget("instax-wide-evo", "electronics", "Fujifilm", "instax WIDE Evo", "Fujifilm instax WIDE Evo Hybrid Instant Camera", "Digital camera with a built-in printer for instax WIDE film, with lens and film effect dials.", 34_995n),
   gadget("instax-pal-2", "electronics", "Fujifilm", "instax Pal 2", "Fujifilm instax Pal 2 Palm-Size Digital Camera", "Tiny digital camera that sends photos to your phone or an instax Link printer.", 16_995n),
+  // Batch 6 (December 2026): camera kits and a travel zoom
+  gadget("canon-eos-r50-kit-black", "electronics", "Canon", "EOS R50", "Canon EOS R50 Mirrorless Camera with RF-S 18-45mm Lens – Black", "Small 24MP APS-C mirrorless camera with 4K video, sold as a kit with the RF-S 18-45mm IS STM zoom.", 89_999n, { Colour: "Black" }),
+  gadget("fujifilm-x-t30-iii-kit-black", "electronics", "Fujifilm", "X-T30 III", "Fujifilm X-T30 III Mirrorless Camera with XC13-33mm Lens – Black", "26MP X-Trans mirrorless camera with a film simulation dial, sold as a kit with the XC13-33mm zoom.", 114_995n, { Colour: "Black" }),
+  gadget("lumix-zs300-black", "electronics", "Panasonic", "LUMIX ZS300", "Panasonic LUMIX ZS300 Travel Zoom Camera – Black", "Pocket camera with a 1-inch sensor, a Leica 24–360mm (15x) zoom lens and 4K video.", 89_999n, { Colour: "Black" }),
 ];

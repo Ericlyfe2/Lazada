@@ -1829,3 +1829,10 @@ rate provider in `.env.example` may need a key. Refunds are made in Paystack, in
 - Added 6 fixed-lens cameras to `gadgets.ts`: Fujifilm GFX100RF Black ($4,899.95), Ricoh GR IV ($1,599.95), Panasonic LUMIX L10 Silver ($1,499), Nikon COOLPIX P1100 ($1,099.95), instax WIDE Evo ($349.95), instax Pal 2 ($169.95).
 - Photos: five are CC0 photos by 昼落ち on Commons; the GR IV photo is by Strubbl (CC BY-SA 4.0). The Pal 2 photo was cropped to remove a Japanese price sign.
 - Live: all 6 ACTIVE with stock 10; titles and prices are right. 196 real items are on sale.
+
+## 2026-12-25: real items, batch 6
+
+- Added 3 to `gadgets.ts`: Canon EOS R50 with RF-S 18-45mm, Black ($899.99), Fujifilm X-T30 III with XC13-33mm, Black ($1,149.95), Panasonic LUMIX ZS300, Black ($899.99). All photos are CC0 by 昼落ち; the ZS300 photo is the same camera under its Japanese name, TX3.
+- Kits are listed only where the photo shows the exact kit lens.
+- Left out: X100VI black and X-M5 kit (silver versions already listed), Z50II, Z5II, ZR and OM-5 Mark II (Japanese shop signs overlap the camera), Z fc (store tag over the camera), R8 Mark II and X-E5 kits (no clear US price).
+- Live: all 3 ACTIVE with stock 10; titles and prices are right. 199 real items are on sale.

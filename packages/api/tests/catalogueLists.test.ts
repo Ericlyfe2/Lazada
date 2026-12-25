@@ -14,6 +14,7 @@ const CC0 = new Set([
   "airpods-4-anc", "ipad-pro-11-m5-silver", "ipad-pro-13-m5-space-black",
   "apple-vision-pro-m5", "fujifilm-x100vi-silver",
   "fujifilm-gfx100rf-black", "lumix-l10-silver", "nikon-coolpix-p1100", "instax-wide-evo", "instax-pal-2",
+  "canon-eos-r50-kit-black", "fujifilm-x-t30-iii-kit-black", "lumix-zs300-black",
 ]);
 const LISTS: [string, readonly DraftItem[], string[]][] = [
   ["phones", PHONES, ["phones-tablets"]],

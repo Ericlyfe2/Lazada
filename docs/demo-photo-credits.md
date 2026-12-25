@@ -325,3 +325,6 @@ products show the credit in their specifications; keep it there for as long as t
 The items ending in `-illustration` are drawings made for this project, not photographs, and say so on the picture.
 
 Most gaming-gear photos (`db/gaming.ts`, added 2026-12-23) are CC BY or CC BY-SA, not CC0: each of those products shows its credit under "Photo credit" in its specifications. Several were cropped or trimmed and all were resized.
+| canon-eos-r50-kit-black | File:Canon EOS R50 2 apr 2023a.jpg (cropped) | 昼落ち | CC0 | [source](https://commons.wikimedia.org/wiki/File:Canon_EOS_R50_2_apr_2023a.jpg) |
+| fujifilm-x-t30-iii-kit-black | File:Fujifilm X-T30 III 25 oct 2025c.jpg | 昼落ち | CC0 | [source](https://commons.wikimedia.org/wiki/File:Fujifilm_X-T30_III_25_oct_2025c.jpg) |
+| lumix-zs300-black | File:Panasonic Lumix DC-TX3 16 may 2026b.jpg (the Japanese name of the ZS300) | 昼落ち | CC0 | [source](https://commons.wikimedia.org/wiki/File:Panasonic_Lumix_DC-TX3_16_may_2026b.jpg) |
