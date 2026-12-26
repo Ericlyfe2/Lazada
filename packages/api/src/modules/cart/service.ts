@@ -6,6 +6,7 @@ import { AppError } from "../../lib/errors.js";
 import { toSeller } from "../products/mapper.js";
 import { randomUUID } from "node:crypto";
 import { heldStock } from "./unpaidOrders.js";
+import { checkVoucher } from "../vouchers/service.js";
 
 const SID = "sid";
 
@@ -64,7 +65,8 @@ export async function mergeGuestCart(req: Request, res: Response, userId: string
   res.clearCookie(SID);
 }
 
-export async function buildCartPayload(cartId: string, ctx: RateContext & { stale: boolean }): Promise<CartPayload> {
+/** `voucher`: the one picked at checkout, and by whom. Its discount is in the totals only if they could place the order with it now. */
+export async function buildCartPayload(cartId: string, ctx: RateContext & { stale: boolean }, voucher?: { id: string; userId: string | undefined }): Promise<CartPayload> {
   const items = await prisma.cartItem.findMany({
     where: { cartId },
     orderBy: { id: "asc" },
@@ -131,6 +133,10 @@ export async function buildCartPayload(cartId: string, ctx: RateContext & { stal
     }
     return sum;
   })();
+  const check = !voucher ? null
+    : !voucher.userId ? { ok: false as const, message: "Sign in to use a voucher." }
+    : await checkVoucher(prisma, { userId: voucher.userId, voucherId: voucher.id, subtotalMinor: baseTotal, cartId }, ctx);
+  const discount = check?.ok ? check.voucher.discountMinor : 0n;
   const EXPRESS_UPLIFT = SHIPPING_MINOR.express - SHIPPING_MINOR.standard;
   const shippingOptions = ((["standard", "express"] as const)).map((method: ShippingMethod) => {
     let shipBase: bigint;
@@ -140,13 +146,17 @@ export async function buildCartPayload(cartId: string, ctx: RateContext & { stal
     const conv = convertCart([...baseLines, shipBase, CHECKOUT_TAX_MINOR], ctx.rateScaled);
     const shipDisp = ctx.code === BASE_CURRENCY ? shipBase : (conv.lines[baseLines.length] ?? 0n);
     const taxDisp = ctx.code === BASE_CURRENCY ? CHECKOUT_TAX_MINOR : (conv.lines[baseLines.length + 1] ?? 0n);
-    const totalBase = baseTotal + shipBase + CHECKOUT_TAX_MINOR;
+    const totalBase = baseTotal + shipBase + CHECKOUT_TAX_MINOR - discount;
+    const totalDisp = ctx.code === BASE_CURRENCY ? totalBase : convertMinor(totalBase, ctx.rateScaled);
+    // the same sum as on the placed order: what the parts come to, less the total
+    const discountDisp = discount === 0n ? 0n : ctx.code === BASE_CURRENCY ? discount : conv.total - totalDisp;
     return {
       method,
       label: SHIPPING_LABEL[method],
       shipping: toMoneyWith(shipBase, shipDisp, ctx),
       tax: toMoneyWith(CHECKOUT_TAX_MINOR, taxDisp, ctx),
-      total: toMoneyWith(totalBase, ctx.code === BASE_CURRENCY ? totalBase : conv.total, ctx),
+      discount: toMoneyWith(discount, discountDisp, ctx),
+      total: toMoneyWith(totalBase, totalDisp, ctx),
       charged: toMoney(totalBase, baseContext(new Date())),
     };
   });
@@ -156,6 +166,7 @@ export async function buildCartPayload(cartId: string, ctx: RateContext & { stal
     blockedCount: items.filter((i) => BLOCKING.has(availabilityOf(i.qty, stockFor(i.variant), i.variant.product.status, i.variant.product.seller.status))).length,
     shippingOptions,
     subtotal: toMoneyWith(baseTotal, ctx.code === BASE_CURRENCY ? baseTotal : converted.total, ctx),
+    voucher: voucher ? { id: voucher.id, problem: check && !check.ok ? check.message : null } : null,
     rateStale: ctx.stale,
   };
 }

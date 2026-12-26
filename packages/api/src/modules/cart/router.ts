@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { cartAddSchema, cartPatchSchema } from "@lazaada/shared";
+import { cartAddSchema, cartPatchSchema, cartQuerySchema } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { AppError, param, parse } from "../../lib/errors.js";
 import { heldStock, releaseEmptied } from "./unpaidOrders.js";
@@ -8,8 +8,9 @@ import { acceptPrices, addItem, assertStock, buildCartPayload, changeVariant, ge
 export const cartRouter = Router();
 
 cartRouter.get("/cart", async (req, res) => {
+  const { voucherId } = parse(cartQuerySchema, req.query);
   const cart = await getOrCreateCart(req, res);
-  res.json(await buildCartPayload(cart.id, req.currency));
+  res.json(await buildCartPayload(cart.id, req.currency, voucherId ? { id: voucherId, userId: req.userId } : undefined));
 });
 
 cartRouter.post("/cart/items", async (req, res) => {

@@ -75,6 +75,7 @@ enum LedgerEntryType {
   SELLER_PAYABLE
   DELIVERY_FEE
   TAX
+  VOUCHER // what a voucher took off the order; Lazaada pays it, not the shops
   PROVIDER_FEE
   REFUND
   PAYOUT
@@ -146,6 +147,7 @@ model User {
   reviews            Review[]
   wishlist           WishlistItem[]
   recentlyViewed     RecentlyViewed[]
+  voucherClaims      VoucherClaim[]
   refreshTokens      RefreshToken[]
   passwordResetTokens PasswordResetToken[]
   loginEvents        LoginEvent[]
@@ -415,7 +417,9 @@ model Order {
   subtotalMinor   BigInt                 @map("subtotal_minor")
   shippingMinor   BigInt                 @map("shipping_minor")
   taxMinor        BigInt                 @default(0) @map("tax_minor") // flat, once per order; zero before it existed
-  totalMinor      BigInt                 @map("total_minor")
+  voucherId       String?                @map("voucher_id")
+  discountMinor   BigInt                 @default(0) @map("discount_minor") // taken off the items by the voucher, frozen at placement
+  totalMinor      BigInt                 @map("total_minor") // items + delivery + fee - discount
   displayCurrency Currency               @map("display_currency")
   fxRateScaled    BigInt                 @map("fx_rate_scaled") // frozen at placement; 1e8 for USD (the base)
   displayTotalMinor BigInt?              @map("display_total_minor") // the total the customer was shown, in displayCurrency
@@ -423,6 +427,7 @@ model Order {
   user            User                   @relation(fields: [userId], references: [id])
   address         Address?               @relation(fields: [addressId], references: [id])
   cart            Cart?                  @relation(fields: [cartId], references: [id], onDelete: SetNull)
+  voucher         Voucher?               @relation(fields: [voucherId], references: [id], onDelete: Restrict)
   items           OrderItem[]
   shipments       Shipment[]
   payment         Payment?
@@ -433,7 +438,42 @@ model Order {
 
   @@index([userId, placedAt(sort: Desc)])
   @@index([cartId])
+  @@index([voucherId])
+  // The migration also allows one order per customer and voucher, cancelled orders aside (a partial unique index).
   @@map("orders")
+}
+
+// Money off an order, paid for by Lazaada. An admin sets the terms; nothing here has a default amount.
+// The migration's CHECKs keep the discount at or under the minimum order, and what is claimed within the budget.
+model Voucher {
+  id            String         @id @default(uuid())
+  name          String
+  discountMinor BigInt         @map("discount_minor")
+  minOrderMinor BigInt         @map("min_order_minor") // of items, before delivery and the service fee
+  budgetMinor   BigInt         @map("budget_minor")
+  claimedCount  Int            @default(0) @map("claimed_count") // each claim sets the discount aside
+  paused        Boolean        @default(false)
+  startsAt      DateTime       @map("starts_at")
+  endsAt        DateTime       @map("ends_at")
+  createdBy     String         @map("created_by") // the admin's user id
+  createdAt     DateTime       @default(now()) @map("created_at")
+  claims        VoucherClaim[]
+  orders        Order[]
+
+  @@map("vouchers")
+}
+
+// Whether a claimed voucher was used is read from the customer's orders, so the two can never disagree.
+model VoucherClaim {
+  voucherId String   @map("voucher_id")
+  userId    String   @map("user_id")
+  claimedAt DateTime @default(now()) @map("claimed_at")
+  voucher   Voucher  @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([voucherId, userId])
+  @@index([userId])
+  @@map("voucher_claims")
 }
 
 model OrderItem {

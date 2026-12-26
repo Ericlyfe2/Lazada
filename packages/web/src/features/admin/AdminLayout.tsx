@@ -13,7 +13,7 @@ const GROUPS: [title: string, sections: Section[]][] = [
   ["Dashboard", [["overview", "Overview", "overview:view", "grid"], ["activity", "Activity", "activity:view", "activity"]]],
   ["Marketplace", [["sellers", "Sellers", "shops:view", "store"], ["products", "Products", "products:view", "box"], ["categories", "Categories", "products:view", "tag"]]],
   ["Sales", [["orders", "Orders", "orders:view", "box"], ["deliveries", "Deliveries", "orders:view", "truck"]]],
-  ["Money", [["payments", "Payments", "payments:view", "pay"], ["invoices", "Invoices", "payments:view", "list"], ["finance", "Finance", "finance:view", "chart"], ["payouts", "Payouts", "payouts:view", "wallet"], ["fx", "FX rates", "finance:view", "globe"]]],
+  ["Money", [["payments", "Payments", "payments:view", "pay"], ["invoices", "Invoices", "payments:view", "list"], ["finance", "Finance", "finance:view", "chart"], ["payouts", "Payouts", "payouts:view", "wallet"], ["vouchers", "Vouchers", "vouchers:view", "ticket"], ["fx", "FX rates", "finance:view", "globe"]]],
   ["People", [["users", "User Management & Security", "customers:view", "users"]]],
   ["Support", [["support", "Customer Support Centre", "support:manage", "headset"], ["support/settings", "Support settings", "support:manage", "gear"], ["communications", "Communications", "support:manage", "bell"]]],
   ["Sourcing", [

@@ -1,4 +1,4 @@
-/** The smaller pages behind the Account page's money rows: rewards, vouchers and ways to pay. */
+/** The smaller pages behind the Account page's money rows: rewards and ways to pay. */
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { minorToDecimalString, type PaymentMethodsPayload, type RewardsPayload } from "@lazaada/shared";
@@ -35,17 +35,6 @@ export function RewardsPage() {
         </ul>
       )}
       <Link to="/wallet" className="t-body mt-4 inline-block font-semibold text-pink">Open my wallet</Link>
-    </Section>
-  );
-}
-
-/** Lazaada issues no vouchers yet, so nobody has one. The page says so instead of listing offers that checkout would refuse. */
-export function VouchersPage() {
-  useDocumentTitle("Vouchers");
-  return (
-    <Section>
-      <h1 className="t-display px-4 pt-4">Vouchers</h1>
-      <EmptyState title="You don't have any available vouchers." body="Lazaada has not given out vouchers yet, and checkout has no place to use one." action={{ label: "See reduced products", to: "/search?deals=true" }} />
     </Section>
   );
 }

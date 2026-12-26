@@ -5,6 +5,7 @@ import { requireUser } from "../lib/errors.js";
 import { findAdminProduct } from "../modules/catalog/products.js";
 import { imageSnapshot, pricingSnapshot } from "../modules/catalog/pricing.js";
 import { platformBps } from "../modules/payouts/service.js";
+import { voucherSnapshot } from "../modules/vouchers/admin.js";
 
 /** The record a path is about: "/sellers/<id>", "/commission/sellers/<id>", "/orders/<id>/payment". */
 function target(path: string): { type: string; id: string | null; commission: boolean } {
@@ -34,6 +35,7 @@ async function current(req: Request): Promise<Record<string, unknown> | null> {
   if (type === "categories") return prisma.category.findUnique({ where });
   if (type === "shipments") return prisma.shipment.findUnique({ where, select: { status: true } });
   if (type === "orders") return prisma.payment.findUnique({ where: { orderId: id }, select: { status: true, reference: true } });
+  if (type === "vouchers") return voucherSnapshot(id);
   if (type === "users") {
     const u = await prisma.user.findUnique({ where, select: { isAdmin: true, adminRole: true, status: true, firstName: true, lastName: true, phone: true, username: true, canDeposit: true, canWithdraw: true } });
     return u ? { ...u, role: u.adminRole } : null;

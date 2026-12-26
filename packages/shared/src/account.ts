@@ -34,6 +34,8 @@ export interface AccountSummary {
   };
   /** Pesewas, like everything in the wallet. Promo credit is separate from the balance. */
   wallet: { balanceMinor: number; promoMinor: number };
+  /** ready: claimed and not used yet. open: can still be claimed. */
+  vouchers: { ready: number; open: number };
   /** The shop this customer owns, if they applied for one. */
   shop: { name: string; status: SellerStatus } | null;
 }

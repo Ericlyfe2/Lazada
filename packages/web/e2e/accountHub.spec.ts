@@ -128,7 +128,8 @@ test("two people on one browser never see each other's things", async ({ page })
   await page.getByRole("link", { name: /View all orders/ }).click();
   await expect(page.getByText("You haven't placed any orders yet.")).toBeVisible();
   await page.goto("/vouchers");
-  await expect(page.getByText("You don't have any available vouchers.")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Vouchers" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Yours", exact: true })).toHaveCount(0);
 
   // and Ann's are all still there when she returns
   await page.goto("/account");

@@ -28,11 +28,19 @@ function fetchFeedPage(clean: Record<string, string>, pageParam: string, currenc
   return real();
 }
 
-export function useCart() {
+/** `voucherId`: the one picked at checkout; the totals then have it taken off. The page keeps the last answer while it asks. */
+export function useCart(voucherId = "") {
   const { currency } = useCurrency();
   const { user, ready } = useAuth();
   // asked only once it is known who is here, so an account's cart is never kept as the guest's
-  return useQuery({ queryKey: ["cart", user?.id ?? "guest", currency], queryFn: () => api<CartPayload>("/cart"), enabled: ready });
+  const key = ["cart", user?.id ?? "guest", currency];
+  return useQuery({
+    queryKey: voucherId ? [...key, voucherId] : key,
+    queryFn: () => api<CartPayload>(voucherId ? `/cart?voucherId=${encodeURIComponent(voucherId)}` : "/cart"),
+    enabled: ready,
+    // only another answer about this same cart: the same person, in the same currency
+    placeholderData: (before, q) => (q && q.queryKey[1] === key[1] && q.queryKey[2] === currency ? before : undefined),
+  });
 }
 
 export function useAddToCart() {

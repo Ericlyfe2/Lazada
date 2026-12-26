@@ -107,7 +107,7 @@ export function AccountPage() {
         <Group title="My balances">
           <Row to="/wallet" icon="wallet" label="Wallet" value={mine((x) => cedis(x.wallet.balanceMinor))} />
           <Row to="/rewards" icon="gift" label="Rewards" value={mine((x) => (x.wallet.promoMinor > 0 ? `${cedis(x.wallet.promoMinor)} credit` : "No credit yet"))} />
-          <Row to="/vouchers" icon="ticket" label="Vouchers" value={user ? "None available" : "Sign in"} />
+          <Row to="/vouchers" icon="ticket" label="Vouchers" value={mine((x) => some(x.vouchers.ready, "to use", some(x.vouchers.open, "to claim", "None right now")))} />
           <Row to="/coins" icon="coin" label="Coins" value={NOT_OPEN} off />
         </Group>
         <Group title="Finance">

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { DEFAULT_DISPLAY_CURRENCY, DISPLAY_CURRENCIES, type CurrencyCode, type MePayload } from "@lazaada/shared";
 import { api, setApiCurrency } from "../lib/api";
@@ -46,23 +46,28 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
   setApiCurrency(currency);
   useEffect(() => {
     if (currency === chosen) return;
-    // the tab asked for a currency the server stopped offering: forget it and fetch the prices again in dollars
+    // the tab asked for a currency the server stopped offering: forget it, the prices are fetched again in dollars below
     try { sessionStorage.setItem(STORAGE_KEY, currency); } catch { /* storage can be blocked */ }
     setState(currency);
+  }, [currency, chosen]);
+
+  // Every price on screen was converted by the server, so ask again. Only once the page has moved to the new currency: any
+  // sooner, a list still filed under the old one is fetched in the new one, and switching back shows those prices as its own.
+  const shown = useRef(currency);
+  useEffect(() => {
+    if (shown.current === currency) return;
+    shown.current = currency;
     void qc.invalidateQueries();
-  }, [currency, chosen, qc]);
+  }, [currency, qc]);
 
   const setCurrency = useCallback(
     (c: CurrencyCode) => {
       if (c === currency || !available.includes(c)) return;
-      setApiCurrency(c);
       try { sessionStorage.setItem(STORAGE_KEY, c); } catch { /* the choice then lasts until the page is reloaded */ }
       setState(c);
       if (user) void api<MePayload>("/me/preferences", { method: "PATCH", body: { displayCurrency: c } }).catch(() => undefined);
-      // every price on screen was converted by the server, so ask again
-      void qc.invalidateQueries();
     },
-    [currency, available, qc, user],
+    [currency, available, user],
   );
 
   const value = useMemo(() => ({ currency, available, setCurrency }), [currency, available, setCurrency]);

@@ -120,6 +120,8 @@ export const orderCreateSchema = z.object({
   shippingMethod: z.enum(["standard", "express"]).default("standard"),
   // momo/cod keep the original recorded-payment flow. mtn/telecel/flash start a verified attempt.
   paymentMethod: z.enum(["momo", "cod", "mtn", "telecel", "flash", "card", "crypto", "paypal", "paypal_crypto", "paystack", "usdt", "zazapay"]).default("cod"),
+  /** A voucher this customer has claimed. What it takes off is read from the voucher, never from the request. */
+  voucherId: z.string().uuid().optional(),
 });
 export const reviewCreateSchema = z.object({
   productId: z.string().uuid(),

@@ -42,12 +42,16 @@ reports, photo credits, price sources). `member-profile-panel.html` at the root 
 - `convertMinor` (`shared/money.ts`) is the only display conversion. Shoppers can see **USD or GHS**
   (`DISPLAY_CURRENCIES`); a cedi price is a view of the dollar price. GBP is accepted in old data only.
 - An order freezes its display currency and rate when placed and is always shown at that rate; the charge stays in dollars.
+- **Vouchers** take a fixed dollar amount off an order (`orders.discount_minor`), never a percentage. Lazaada pays it: the shops' share
+  and the commission are worked out on full prices, and the ledger balances as COLLECTION + VOUCHER = COMMISSION +
+  DELIVERY_FEE + TAX + SELLER_PAYABLE. `orders/due.ts` is the one place that says what is still owed on an order after a part
+  of it is cancelled or returned; the discount is spread over the items by price.
 - The **member wallet** (section 6) is a separate ledger in Ghana pesewas. Staff record what they confirm; crypto deposits
   are credited once ZazaPay confirms them. It cannot pay at checkout.
 - Paystack (a Ghanaian account) charges cedis: the dollar total is converted once with a fresh, sane rate and that
   exact cedi amount is stored on the attempt and checked against what Paystack collected.
 
-## 4. Data model (`packages/api/prisma/schema.prisma`, 40 migrations)
+## 4. Data model (`packages/api/prisma/schema.prisma`, 41 migrations)
 
 - **People:** User (Neon Auth `authId`, `facebookId`, phone sign-in `phoneKey`/`passwordHash`, staff `isAdmin`+`adminRole`,
   status ACTIVE/SUSPENDED/DISABLED, soft delete, `sessionVersion`, login lockout, `username`, `walletCode` `LZD-WAL-…`,
@@ -63,7 +67,8 @@ reports, photo credits, price sources). `member-profile-panel.html` at the root 
 - **Buying:** Cart/CartItem (user or signed guest cookie), Address (US: state, ZIP, line 2), Order, OrderItem,
   Shipment (one per shop, frozen commission), Delivery/Courier/DeliveryEvent (tracking), Review, WishlistItem,
   RecentlyViewed (what a signed-in customer opened, newest 50), PhotoVector (what each product photo looks like, for
-  search by photo; one row per photo address).
+  search by photo; one row per photo address), Voucher and VoucherClaim (who has claimed one; a unique index allows one
+  order per customer and voucher, cancelled orders aside, and a check keeps what is claimed within the budget).
 - **Money:** Payment (one per order, `invoiceNo`), PaymentEvent, PaymentAttempt (one try at a provider), its events,
   PaymentWebhookEvent, FinancialLedgerEntry (append-only), Refund, Payout, CommissionRate, FxRate,
   WalletTransaction, WalletRequest, WalletDeposit and WalletDepositEvent (member wallet), Flashcoin tables.
@@ -84,17 +89,17 @@ NUL-byte refusal, `optionalAuth` (Neon bearer token or our `lz_session` cookie, 
 |---|---|
 | Catalogue | `/products`, `/products/:slug`, `/categories`, `/sellers/:slug`, `/home`, `/mall`, `/currencies`, `/fx/rates` |
 | Account | `/auth/session`, `/auth/logout`, `/auth/providers`, `/auth/phone/*`, `/auth/facebook/*`, `/auth/password-reset/confirm`, `/me`, `/me/preferences`, `/auth/profile`, `/me/addresses`, `/me/account-summary`, `/me/recently-viewed`, `/me/reviews`, `/me/returns`, `/me/rewards` |
-| Shopping | `/cart`, `/cart/items`, `/orders` (`?view=to_pay\|processing\|shipped\|delivered\|cancelled`, pages by `cursor`), `/orders/:id`, `/orders/:id/cancel`, `/orders/:id/receipt`, `/orders/:id/return-request`, `/wishlist`, `/wishlist/ids`, `/reviews`, `/search/image` (a photo as the raw body) |
+| Shopping | `/cart` (`?voucherId=` prices it with a voucher), `/cart/items`, `/vouchers`, `/vouchers/:id/claim`, `/orders` (`?view=to_pay\|processing\|shipped\|delivered\|cancelled`, pages by `cursor`), `/orders/:id`, `/orders/:id/cancel`, `/orders/:id/receipt`, `/orders/:id/return-request`, `/wishlist`, `/wishlist/ids`, `/reviews`, `/search/image` (a photo as the raw body) |
 | Payments | `/payments/methods`, `/orders/:id/payments`, `/payments/attempts/:id` (+ refresh, cancel, USDT txid), webhooks for MTN, Telecel, Stripe, PayPal, Paystack, ZazaPay |
 | Members | `/wallet`, `/wallet/requests`, `/wallet/deposits` (+ `:id`, refresh, cancel) |
 | Support | `/support/config`, `/support/conversations` (+ `:id`, messages, attachments, read, typing, close, reopen, rating), `/support/recover` (guests), `/support/whatsapp/webhook`, `/support/voice/*`, `/notifications` (+ read, push keys and subscriptions); staff `/admin/support/*` (overview, conversations, notes, context, agents, settings, replies, channels, deliveries) |
 | Sellers, delivery | `/seller/*` (apply, products, uploads, orders, earnings), tracking, courier jobs |
-| Admin | `/admin/*`: overview, orders, shipments, deliveries, couriers, payments (records, attempts, providers, summary, reconciliation, CSV), invoices, finance, commission, payouts, users (detail, profile, status, sessions, reset, role, permissions, note, wallet, conversations read-only), products (+ pricing, verify, image, uploads), categories, sellers, FX, activity, sourcing (~45 routes) |
+| Admin | `/admin/*`: overview, orders, shipments, deliveries, couriers, payments (records, attempts, providers, summary, reconciliation, CSV), invoices, finance, commission, payouts, vouchers, users (detail, profile, status, sessions, reset, role, permissions, note, wallet, conversations read-only), products (+ pricing, verify, image, uploads), categories, sellers, FX, activity, sourcing (~45 routes) |
 | Cron | `/internal/fx-refresh` 06:00, `/internal/payments-maintenance` 06:30 (also retries notification deliveries and raises waiting support chats), `/internal/sourcing` 07:00, `/internal/communications` 07:15 and from GitHub Actions, `/internal/image-index` 07:45 (need `CRON_SECRET`) |
 
 **Staff roles** (`shared/permissions.ts`): SUPER_ADMIN, SHOP_MANAGER, PRODUCT_MANAGER, ORDER_MANAGER, FINANCE_MANAGER,
 SUPPORT_AGENT, MARKETING_MANAGER. Every admin route names one permission and the role is re-read from the database
-per request. `wallet:manage` is super-admin only; `support:manage` is also given to support agents. Make the first
+per request. `wallet:manage` and `vouchers:manage` are super-admin only (finance and marketing managers can view vouchers); `support:manage` is also given to support agents. Make the first
 admin with `pnpm make-admin <email>` after signing up.
 
 ## 6. How the main flows work
@@ -105,6 +110,10 @@ admin with `pnpm make-admin <email>` after signing up.
 - **Cart and checkout:** stock-checked cart, guest cart merged at sign-in, five steps (details, delivery, review,
   payment, confirm) remembered in the tab if the shopper goes back. Placing an order takes stock atomically and
   refuses a changed price. Flat US shipping $5.99 / $14.99 express.
+- **Vouchers:** a super admin makes one in Admin > Vouchers: name, discount, minimum order, total budget, start and end. A
+  shopper claims it on `/vouchers` and picks it on the Review step. The budget is set aside when it is claimed (budget divided
+  by discount is how many can be claimed), so a claimed voucher does not run out at checkout. One per shopper, once, one per
+  order. A cancelled order gives it back. After it is made, only the budget, the end date and pause can change.
 - **Payments:** pay on delivery only with `PAY_ON_DELIVERY=true` (off by default); online methods only when `PAYMENTS_LIVE=true` and each provider is fully set:
   Stripe (card, USDC), PayPal (wallet, card, crypto), Paystack (cedis), ZazaPay (USDT or USDC on several networks, orders of $50 or more), USDT TRC-20 (exact per-order amount, checked on
   chain via Tronscan, one transaction pays one order), MTN/Telecel (off for the US shop), Flashcoin (blocked by a gate).
@@ -147,7 +156,7 @@ Shop pages: `/`, `/mall`, `/search`, `/c/:slug`, `/p/:slug`, `/cart`, `/checkout
 `/categories`, `/image-search`, `/orders/:id/receipt`, `/orders/:id/track`, `/wishlist`, `/account`, `/wallet`, `/rewards`, `/vouchers`, `/payment-methods`, `/support`, `/sell`, `/deliveries`,
 sign-in pages and legal pages. Admin pages sit under `/admin` with a grouped sidebar (a bottom bar on phones).
 A USD/GHS switch sits in the page bar when the server offers both (`SUPPORTED_CURRENCIES`; live is set to `USD`, so live has no switch); a note says cedi prices are converted and charged in dollars. Vercel Web
-Analytics loads in production builds only. A Categories tab (bottom bar on phones, `/categories`) lists categories with something on sale and how many; it replaced the Messages placeholder, and `/messages` now goes to `/support`. Not built, and each page says so: `/coins`, `/live`, `/affiliates`, `/games` (all in `NotOpenPage.tsx`). No vouchers are ever issued, so `/vouchers` is always empty.
+Analytics loads in production builds only. A Categories tab (bottom bar on phones, `/categories`) lists categories with something on sale and how many; it replaced the Messages placeholder, and `/messages` now goes to `/support`. Not built, and each page says so: `/coins`, `/live`, `/affiliates`, `/games` (all in `NotOpenPage.tsx`).
 
 ## 8. Run and test locally
 
@@ -164,7 +173,7 @@ pnpm lint; pnpm -r exec tsc --noEmit; pnpm test; pnpm --filter @lazaada/web test
 - **`.env` points at the local database; `.env.local` holds the live one.** Never run the seed or tests against live.
 - Run tests on a throwaway database (`lazaada_fresh`, migrated and seeded, dropped afterwards). Leave the dev
   database `lazaada` alone. Browser tests are steadier with `--workers=2`.
-- Last full results (2026-12-25): API 879, shared 62, web 31, browser 115, lint, types and web build clean. The browser
+- Last full results (2026-12-25, `feat/vouchers`): API 899, shared 63, web 31, browser 119, lint, types and web build clean. The browser
   tests need a fresh database each time: `communications.spec.ts` leaves a channel checked. CI runs the
   same on every push.
 
@@ -1880,7 +1889,7 @@ Asked for: every control on the Account page working, image search, wishlist, an
 
 **Tests on the finished code:** API 879, shared 62, web 31, browser 115 (phone and desktop, a check for console errors and failed calls on every Account link), all on throwaway databases that are now dropped. Three older browser tests were changed because the page changed: the guest page has more links that end in "Sign in", the empty cart has new words, and "Buy it again" repeats a product's name.
 
-**Still open on this computer:** the local database `lazaada` does not have the new migrations yet. `pnpm build` stops at `prisma generate` while `renameToUs.ts --remote` (started 2026-12-23, not by this work) still runs, because it holds the Prisma engine file.
+**Still open on this computer:** the local database `lazaada` did not have the new migrations yet (applied later the same day, see below). `pnpm build` stops at `prisma generate` while `renameToUs.ts --remote` (started 2026-12-23, not by this work) still runs, because it holds the Prisma engine file.
 
 `member-profile-panel.html` in the repo root was left out of the commit: it holds a member's real email address and phone number, and this repository is public.
 
@@ -1891,3 +1900,38 @@ Asked for: every control on the Account page working, image search, wishlist, an
 **Flaky USDT test fixed.** On the same commit one GitHub `test` run passed in full and the other failed in `usdtPayments.test.ts`, "never lets one transfer pay for two orders". The test said a second order always gets a different amount. The code does not promise that once the first order is paid: its amount is freed, and there are 99 per price, so the test failed about 1 time in 95. No order was at risk: a transaction ID pays once (checked at submit, again when marking paid, and by a unique index). The test now gives both orders the same amount every time, and a second test checks that two unpaid orders differ. Payment code unchanged.
 
 **Photo search tried on the Vercel preview (same day).** With room in Neon again, the preview got its own database (`preview/feat/account-page-and-image-search`), both migrations ran there, and a read-only look at live showed neither table. A picture of the LUMIX ZS300 taken from its product page found that camera first in all 10 searches, also mirrored, turned and darkened, while the index grew from 3 to 24 photos. A plain colour picture found nothing and a file that is not a picture got 415. First search 3.7 s, later ones about 2.5 s; each also indexed up to three photos, so the speed with a full index is not measured. The only console errors were Vercel's own preview toolbar, blocked by our content policy; it is not on the live site.
+
+**Merged and finished on live (same day).** The owner said to merge once green: all five checks passed on e936092 and pull request 18 went into `main` as 80246af. The production build applied `20270407000000_recently_viewed` and `20270408000000_photo_vectors`. Then, at the owner's request to finish the open list:
+
+- LIVE: `indexPhotos.ts --remote` read all 187 product photos (0 failed, 2 min 26 s). Only `photo_vectors` was written. The daily job now only has new photos to read.
+- Photo search on live: 11 different products, each turned, darkened and put on another background, all came first. About 1.5 s a search, 3.9 s for the first. The page itself was tried with a camera picture.
+- Every link on the live Account page opens a working page or sign-in that returns to it, with no failed calls (checked signed out).
+- Local database `lazaada`: 21 waiting migrations applied, schema up to date, 17 users and 1,000 products kept.
+- The 11 products with "No photo yet": looked again on Commons (it limited the requests) and by web search. Nothing usable of the exact items; Sony's own Flickr photo of the PULSE 3D is all rights reserved. They need the owner's own photos, added in Admin > Products. A new photo is indexed by itself.
+- Coins, vouchers, live shopping, affiliates and games still wait for the owner's rules.
+
+## 2026-12-25 (vouchers, branch `feat/vouchers`)
+
+The owner asked for vouchers whose amount, minimum order, budget and dates they set themselves. No voucher was created anywhere: the shop has none until the owner makes one.
+
+**How it works**
+
+- Admin > Vouchers (create and change: super admin; view: also finance and marketing managers). The form uses the server's own rules, and reads the terms back as a sentence before anything is created. Discount, minimum and name are fixed afterwards; budget, end date and pause can change. Every change is in the activity log.
+- Shoppers claim on `/vouchers` (open to visitors, claiming asks for sign-in), see their count on the Account page, and pick one on the Review step. Nothing is applied for them. A voucher that stopped working is said on the page, and the order cannot be placed until they go on without it.
+- The discount is on the order, receipt, invoice and Finance.
+
+**Choices made while building (the owner did not specify them)**
+
+- The budget is set aside at the claim, not at checkout, so nobody claims a voucher that then runs out. Unused claims therefore hold budget until the end date.
+- One per shopper, used once, one per order. A cancelled order gives it back; a returned one does not.
+- Lazaada pays the discount, not the shops: their share and the commission stay on full prices.
+- If part of an order is cancelled or returned, the refund is what was paid for that part after its share of the voucher.
+- The minimum order can never be lower than the discount.
+
+**Built:** migration `20270409000000_vouchers` (two tables, `orders.voucher_id` and `orders.discount_minor` with default 0, ledger type VOUCHER; old orders unchanged), API module `vouchers`, `orders/due.ts` (what is owed on an order was worked out in two places, now in one), web `VouchersPage`, `AdminVouchers`, `VoucherPicker`.
+
+**Older bug found and fixed:** switching to cedis and straight back to dollars could leave cedi prices on screen, checkout included, when the cedi answer came late. The page asked for all prices again before it had moved to the new currency, so cedi prices were stored as the dollar ones. What was charged was always right. `CurrencyProvider` now asks after the move; `currency.spec.ts` has a test that failed before.
+
+**Checked:** API 899, shared 63, web 31, browser 119, lint, types and web build, all on throwaway databases that are now dropped. Six people claiming at once a voucher whose budget covers three: three got it, three were told it was gone. One browser run failed in `imageSearch.spec.ts` because the photo store answered too slowly; it passed on every later run.
+
+**Not on live:** the owner asked for a pull request from `feat/vouchers`; merging it to `main` deploys it and runs the migration on the live database. Until then the migration is applied to the local `lazaada` only. Left as it was: an order partly cancelled before it is paid online books the commission of the cancelled shop as well (`postLedger`).

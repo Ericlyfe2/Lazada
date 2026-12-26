@@ -145,7 +145,7 @@ export function CartPage() {
               {standard ? <div className="flex justify-between"><dt className="text-ink-600">Service fee</dt><dd>{standard.tax.formatted}</dd></div> : null}
               {standard ? <div className="flex justify-between font-semibold"><dt>Estimated total</dt><dd data-testid="cart-estimate">{standard.total.formatted}</dd></div> : null}
             </dl>
-            <p className="t-meta mt-2 text-ink-600">Delivery is chosen and confirmed at checkout. There are no vouchers or discounts yet.</p>
+            <p className="t-meta mt-2 text-ink-600">Delivery and a voucher are chosen at checkout. <Link to="/vouchers" className="underline underline-offset-2">See vouchers</Link></p>
           </Section>
           <div className="fixed bottom-14 left-1/2 z-30 w-full max-w-[430px] -translate-x-1/2 border-t border-hairline bg-surface p-3 md:bottom-0 lg:max-w-4xl lg:px-6">
             {blocked > 0 ? <p role="alert" className="t-meta mb-2 text-mall">{blocked === 1 ? "One item can't be bought as it is." : `${blocked} items can't be bought as they are.`} Fix {blocked === 1 ? "it" : "them"} to check out.</p> : null}

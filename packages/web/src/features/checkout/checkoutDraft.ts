@@ -14,6 +14,7 @@ export type CheckoutDraft = {
   method: string;
   payment: string;
   phone: string;
+  voucherId: string;
 };
 
 const key = (userId: string): string => `laz.checkout-draft.${userId}`;
@@ -53,6 +54,7 @@ export function parseDraft(raw: string | null): CheckoutDraft | null {
     method: text(o.method, 40),
     payment: text(o.payment, 40),
     phone: text(o.phone, 40),
+    voucherId: text(o.voucherId, 40),
   };
 }
 

@@ -2,6 +2,7 @@ import type { OrderStatus, Prisma } from "@prisma/client";
 import { PAYMENT_PROVIDERS } from "@lazaada/shared";
 import { AppError } from "../../lib/errors.js";
 import { prisma } from "../../db/prisma.js";
+import { keptItems, orderDue } from "./due.js";
 
 type Tx = Prisma.TransactionClient;
 
@@ -42,12 +43,9 @@ async function settle(tx: Tx, orderId: string): Promise<void> {
   const status = orderStatus(order.shipments.map((s) => s.status));
   await tx.order.update({ where: { id: orderId }, data: { status } });
   if (order.payment?.status !== "PENDING") return; // money already taken is only changed by a refund
-  const dropped = new Set(order.shipments.filter((s) => s.status === "CANCELLED" || s.status === "RETURNED").map((s) => s.sellerId));
-  const kept = order.items.filter((i) => !dropped.has(i.sellerId ?? ""));
-  const due = kept.reduce((a, i) => a + i.unitPriceMinor * BigInt(i.qty), 0n);
   await tx.payment.update({
     where: { orderId },
-    data: kept.length === 0 ? { status: "VOID", amountMinor: 0n } : { amountMinor: due + order.shippingMinor + order.taxMinor },
+    data: keptItems(order).length === 0 ? { status: "VOID", amountMinor: 0n } : { amountMinor: orderDue(order) },
   });
 }
 

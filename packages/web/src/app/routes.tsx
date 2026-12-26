@@ -38,6 +38,8 @@ export const router = createBrowserRouter([
       { path: "checkout", ...lazyPage(() => import("../features/checkout/CheckoutPage"), "CheckoutPage") },
       { path: "pay/usdt", ...lazyPage(() => import("../features/checkout/UsdtPayPage"), "UsdtPayPage") },
       { path: "support", ...lazyPage(() => import("../features/account/SupportPage"), "SupportPage") },
+      // open to visitors: a voucher is a reason to make an account, and claiming asks for one
+      { path: "vouchers", ...lazyPage(() => import("../features/account/VouchersPage"), "VouchersPage") },
       { path: "pay/bank", ...lazyPage(() => import("../features/checkout/BankTransferPage"), "BankTransferPage") },
       {
         // Signed-out visitors are sent to sign in and returned here afterwards.
@@ -51,7 +53,6 @@ export const router = createBrowserRouter([
           { path: "wishlist", ...lazyPage(() => import("../features/orders/WishlistPage"), "WishlistPage") },
           { path: "sell", ...lazyPage(() => import("../features/seller/SellerPage"), "SellerPage") },
           { path: "rewards", ...lazyPage(() => import("../features/account/MoneyPages"), "RewardsPage") },
-          { path: "vouchers", ...lazyPage(() => import("../features/account/MoneyPages"), "VouchersPage") },
           { path: "wallet", ...lazyPage(() => import("../features/account/WalletPage"), "WalletPage") },
         ],
       },
@@ -91,6 +92,7 @@ export const router = createBrowserRouter([
           { path: "invoices/:id", ...lazyPage(() => import("../features/admin/AdminInvoiceDetail"), "AdminInvoiceDetail") },
           { path: "finance", ...lazyPage(() => import("../features/admin/AdminFinance"), "AdminFinance") },
           { path: "payouts", ...lazyPage(() => import("../features/admin/AdminPayouts"), "AdminPayouts") },
+          { path: "vouchers", ...lazyPage(() => import("../features/admin/AdminVouchers"), "AdminVouchers") },
           { path: "users", ...lazyPage(() => import("../features/admin/AdminUsers"), "AdminUsers") },
           { path: "products", ...lazyPage(() => import("../features/admin/AdminProducts"), "AdminProducts") },
           { path: "categories", ...lazyPage(() => import("../features/admin/AdminCategories"), "AdminCategories") },

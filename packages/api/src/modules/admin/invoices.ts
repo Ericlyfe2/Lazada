@@ -134,7 +134,7 @@ invoicesRouter.get("/invoices/:orderId", requirePermission("payments:view"), asy
   if (!payment) throw new AppError(404, "INVOICE_NOT_FOUND", "There is no invoice for that order");
   const order = await prisma.order.findUniqueOrThrow({
     where: { id: orderId },
-    include: { items: true, address: true, shipments: { select: { sellerId: true, seller: { select: { name: true } } } }, refunds: { orderBy: { createdAt: "asc" } } },
+    include: { items: true, address: true, shipments: { select: { sellerId: true, seller: { select: { name: true } } } }, refunds: { orderBy: { createdAt: "asc" } }, voucher: { select: { name: true } } },
   });
   const settled = await prisma.paymentAttemptEvent.findFirst({
     where: { status: "SUCCEEDED", attempt: { orderId, status: "SUCCEEDED" } },
@@ -158,6 +158,8 @@ invoicesRouter.get("/invoices/:orderId", requirePermission("payments:view"), asy
     subtotal: dec(order.subtotalMinor),
     shipping: dec(order.shippingMinor),
     tax: dec(order.taxMinor),
+    discount: dec(order.discountMinor),
+    voucher: order.voucher?.name ?? null,
     removed: dec(order.totalMinor - payment.amountMinor),
     paid: dec(taken ? payment.amountMinor : 0n),
     balanceDue: dec(payment.status === "PENDING" ? payment.amountMinor : 0n),
