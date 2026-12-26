@@ -55,7 +55,7 @@ export function AdminInvoiceDetail() {
             <h3 className="t-meta font-semibold text-ink-600">Bill to</h3>
             <p className="t-body font-semibold">{i.billTo.name}</p>
             {i.billTo.address ? <p className="t-body">{i.billTo.address}</p> : null}
-            <p className="t-body [overflow-wrap:anywhere]">{i.billTo.email}</p>
+            <p className="t-body [overflow-wrap:anywhere]">{i.billTo.contact}</p>
           </section>
           <section>
             <h3 className="t-meta font-semibold text-ink-600">Payment</h3>

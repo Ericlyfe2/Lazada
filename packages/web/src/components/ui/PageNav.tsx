@@ -7,6 +7,7 @@ import { api } from "../../lib/api";
 import { BRAND, CONTACT, SOCIALS, TAGLINE } from "../../lib/contact";
 import { Icon, type IconName } from "./Icon";
 import { CurrencySwitcher } from "./CurrencySwitcher";
+import { floatingSpots } from "./floating";
 import { NotificationBell } from "../support/NotificationBell";
 import { SUPPORT_PHONE_DISPLAY, SUPPORT_TEL_URL, SUPPORT_WHATSAPP_URL } from "@lazaada/shared";
 
@@ -215,6 +216,7 @@ export function SiteFooter({ lift }: { lift: boolean }) {
 
 /** A floating way back up, for the long and endless pages. */
 export function ToTop() {
+  const { pathname } = useLocation();
   const [show, setShow] = useState(false);
   useEffect(() => {
     const onScroll = () => setShow(window.scrollY > window.innerHeight);
@@ -224,8 +226,7 @@ export function ToTop() {
   }, []);
   if (!show) return null;
   return (
-    // high enough on a phone to clear the tab bar and a page's own action bar
-    <button type="button" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="fixed bottom-36 right-3 z-30 flex h-11 w-11 items-center justify-center rounded-full bg-ink-900/85 text-white shadow-lg md:bottom-24 md:right-6">
+    <button type="button" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className={`fixed right-3 z-30 flex h-11 w-11 items-center justify-center rounded-full bg-ink-900/85 text-white shadow-lg md:right-6 ${floatingSpots(pathname).toTop}`}>
       <Icon name="up" size={20} />
     </button>
   );

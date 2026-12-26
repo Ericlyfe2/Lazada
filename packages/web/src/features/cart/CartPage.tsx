@@ -148,7 +148,7 @@ export function CartPage() {
             <p className="t-meta mt-2 text-ink-600">Delivery and a voucher are chosen at checkout. <Link to="/vouchers" className="underline underline-offset-2">See vouchers</Link></p>
           </Section>
           <div className="fixed bottom-14 left-1/2 z-30 w-full max-w-[430px] -translate-x-1/2 border-t border-hairline bg-surface p-3 md:bottom-0 lg:max-w-4xl lg:px-6">
-            {blocked > 0 ? <p role="alert" className="t-meta mb-2 text-mall">{blocked === 1 ? "One item can't be bought as it is." : `${blocked} items can't be bought as they are.`} Fix {blocked === 1 ? "it" : "them"} to check out.</p> : null}
+            {blocked > 0 ? <p role="alert" className="t-meta mb-2 text-mall max-md:pr-14">{blocked === 1 ? "One item can't be bought as it is." : `${blocked} items can't be bought as they are.`} Fix {blocked === 1 ? "it" : "them"} to check out.</p> : null}
             <div className="flex items-center justify-between">
               <div><p className="t-meta text-ink-600">Subtotal</p><p className="t-price text-pink" data-testid="cart-subtotal">{d.subtotal.formatted}</p></div>
               {blocked > 0 || busy ? (

@@ -207,6 +207,41 @@ test("a guest uses the floating support button, and it stays out of checkout", a
   expect(problems).toEqual([]);
 });
 
+// Checkout in the cart, Buy Now on a product and "Log in now" on Home sit in a bar fixed to the same corner as the floating buttons.
+// Everything is measured from the bottom, so the windows are low: that way each page is long enough to show "Back to top".
+for (const [name, size] of [["a phone", { width: 390, height: 844 }], ["a tablet", { width: 768, height: 500 }], ["a small laptop", { width: 1024, height: 500 }], ["a wide screen", { width: 1440, height: 500 }]] as const) {
+  test(`the floating buttons never cover a button that a page keeps at the bottom, on ${name}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const apart = async (pressed: ReturnType<Page["locator"]>[]) => {
+      const toTop = page.getByRole("button", { name: "Back to top" });
+      // more products load below, so the page may need more than one push before the button for the way back shows
+      await expect(async () => { await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); await expect(toTop).toBeVisible({ timeout: 500 }); }).toPass({ timeout: 10_000 });
+      const shown = [page.getByTestId("support-fab"), toTop, ...pressed];
+      for (const l of shown) await expect(l).toBeVisible();
+      const all = await Promise.all(shown.map(async (l) => (await l.boundingBox())!));
+      for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) {
+        const overlap = Math.min(a.x + a.width, b.x + b.width) > Math.max(a.x, b.x) && Math.min(a.y + a.height, b.y + b.height) > Math.max(a.y, b.y);
+        expect(overlap, JSON.stringify([a, b])).toBe(false);
+      }
+    };
+    if (size.width < 768) {
+      await page.goto("/");
+      await apart([page.getByRole("link", { name: "Log in now" })]);
+    }
+    const { items } = (await (await fetch(`${API}/products?limit=20&sort=price_asc`)).json()) as { items: { slug: string; title: string }[] };
+    await page.goto(`/p/${items.find((i) => / #\d+$/.test(i.title))!.slug}`);
+    await expect(page.getByRole("button", { name: "Buy Now" })).toBeEnabled();
+    if (size.width < 1024) await apart([page.getByRole("button", { name: "Add to Cart" }), page.getByRole("button", { name: "Buy Now" })]);
+    await page.getByRole("button", { name: "Add to Cart" }).click();
+    await expect(page.getByRole("button", { name: "Added ✓" })).toBeVisible();
+    await page.goto("/cart");
+    const checkout = page.getByRole("link", { name: "Checkout", exact: true });
+    await expect(checkout).toBeVisible();
+    await apart([checkout]);
+    if (shots) await page.screenshot({ path: `${shots}/cart-${size.width}.png` });
+  });
+}
+
 test("one customer cannot open another's conversation, and support routes refuse non-staff", async ({ page, request }) => {
   // a conversation made by the first member
   await signIn(page, phone, "/support");

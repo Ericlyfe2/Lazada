@@ -173,15 +173,15 @@ pnpm lint; pnpm -r exec tsc --noEmit; pnpm test; pnpm --filter @lazaada/web test
 - **`.env` points at the local database; `.env.local` holds the live one.** Never run the seed or tests against live.
 - Run tests on a throwaway database (`lazaada_fresh`, migrated and seeded, dropped afterwards). Leave the dev
   database `lazaada` alone. Browser tests are steadier with `--workers=2`.
-- Last full results (2026-12-25, `feat/vouchers`): API 899, shared 63, web 31, browser 119, lint, types and web build clean. The browser
+- Last full results (2026-12-26, `fix/chat-button-invoice-email-commission`): API 913, shared 63, web 31, lint, types and web build clean; browser 123, though not all in one run (see the 2026-12-26 entry). The browser
   tests need a fresh database each time: `communications.spec.ts` leaves a channel checked. CI runs the
   same on every push.
 
-## 9. Live state (2026-12-21)
+## 9. Live state (2026-12-26)
 
-- Healthy; latest `main` (`ec13912`, the communications release) passed CI and is deployed. Payments are live (`PAYMENTS_LIVE=true`) but **only pay on delivery
-  is offered**: USDT is still off (the live check does not list it; see the 2026-12-16 entry), and no Stripe, PayPal
-  or Paystack keys are set. ZazaPay (orders and wallet deposits) is live in the code but has no keys, so it is off.
+- Healthy; latest `main` (`0c954da`, vouchers) is deployed. Payments are live (`PAYMENTS_LIVE=true`). On 2026-12-26 `/payments/methods`
+  offered **USDT and ZazaPay** (from $50) and nothing else: no pay on delivery, Stripe, PayPal or Paystack.
+- No voucher exists on live until the owner makes one in Admin > Vouchers.
 - Catalogue: ~940 made-up demo products, 12 oraimo and 28 `ADD-*` items from screenshots, and the 36 `JWL-*`/`ELC-*`
   items, all on sale at reference or suggested prices. **No product has a confirmed supplier cost.**
 - `CRON_SECRET` is now set in Vercel and, with `SITE_URL`, in GitHub, so the daily jobs can run. The 5-minute retry
@@ -1934,4 +1934,19 @@ The owner asked for vouchers whose amount, minimum order, budget and dates they 
 
 **Checked:** API 899, shared 63, web 31, browser 119, lint, types and web build, all on throwaway databases that are now dropped. Six people claiming at once a voucher whose budget covers three: three got it, three were told it was gone. One browser run failed in `imageSearch.spec.ts` because the photo store answered too slowly; it passed on every later run.
 
-**Not on live:** the owner asked for a pull request from `feat/vouchers`; merging it to `main` deploys it and runs the migration on the live database. Until then the migration is applied to the local `lazaada` only. Left as it was: an order partly cancelled before it is paid online books the commission of the cancelled shop as well (`postLedger`).
+**Merged and live (2026-12-26):** at the owner's request pull request 19 went into `main` as 0c954da, after both GitHub test runs passed in full on 1f6fa7b. The production build finished and live answers `/api/v1/vouchers` with an empty list, so the migration ran. Checked on live signed out and read-only: the Vouchers, Account and Cart pages open, and Admin > Vouchers needs a sign-in. Making, claiming and using a voucher was tested on throwaway databases, not on live. Left as it was: an order partly cancelled before it is paid online books the commission of the cancelled shop as well (`postLedger`).
+
+## 2026-12-26: three older problems fixed (branch `fix/chat-button-invoice-email-commission`)
+
+The owner asked for the three problems found while building vouchers to be fixed. No migration, nothing to configure.
+
+- **Chat button over Checkout.** The floating support button sat on the cart's Checkout button on phones and on laptops about 1024 px wide. The same mistake covered "Log in now" on Home (phones, signed out), and "Back to top" sat under the support button on product pages. `components/ui/floating.ts` now decides where both buttons go on each page. The browser test in `support.spec.ts` measures four window sizes; it failed with the old places.
+- **Made-up email on invoices.** An account made with a phone number holds a stand-in `@phone.lazaada.invalid` address that must never be shown. The invoice, the invoice list and its export showed it, and so did Orders, Payments, payment attempts and (for an order without an address) Deliveries. Staff now see the phone number there, exports hide all but its last digits, and searching for the number as shown finds the order. `billTo.email` is now `billTo.contact`. Tests: `phoneOnlyCustomer.test.ts`, 12, all failing on the old code.
+- **Commission on a cancelled shop.** When a shop's part was cancelled before an online payment, the ledger still booked its commission, and booked that much too little as owed to the shops that were left. `postLedger` now counts only parcels that were not cancelled or returned (`keptShipments` in `orders/due.ts`). Example: $30.00 kept of $50.00 books $3.00 and $27.00, not $5.00 and $25.00. The Finance page, payouts and what customers pay were never wrong: they do not read these entries. Entries already in the ledger are not rewritten, and live was not checked for any.
+
+**Checked:** API 913, shared 63, web 31, lint, types, web build. All 123 browser tests passed on this code, but no single run had all of them pass. The failures were in tests this change does not touch:
+
+- `imageSearch.spec.ts`: starts with an empty photo index and gives the first photo 1.2 s; the photo store took about 1 s from here, so it fails now and then.
+- `auth.spec.ts`, email account signing in by number: the Account page opens before the number is saved, and the test signs out within milliseconds. Shown by delaying that save. A person would have to leave the page that quickly to lose the number.
+- `accountHub.spec.ts`: takes the newest product, which can be one that `members.spec.ts` archives at the end of its own test.
+- `support.spec.ts`: signing out while a background check is under way logs a 401.

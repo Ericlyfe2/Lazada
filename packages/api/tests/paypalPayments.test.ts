@@ -482,7 +482,7 @@ describe("invoices", () => {
     const paid = await invoice(s.orderId);
     expect(paid).toMatchObject({
       number: b.number, status: "PAID", paid: "51.99", balanceDue: "0.00", confirmation: "provider", providerReference: s.pp.id, transactionId: `CAP${s.pp.id}`,
-      billTo: { name: "Ama Mensah", email: emails.buyer, address: "1 Ring Rd, Austin, TX 78701" },
+      billTo: { name: "Ama Mensah", contact: emails.buyer, address: "1 Ring Rd, Austin, TX 78701" },
       lines: [{ title: `PayPal item ${stamp}`, shop: `PayPal shop ${stamp}`, qty: 1, unitPrice: "40.00", lineTotal: "40.00" }],
       subtotal: "40.00", shipping: "5.99", tax: "6.00", removed: "0.00",
     });

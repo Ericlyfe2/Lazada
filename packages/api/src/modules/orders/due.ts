@@ -8,10 +8,15 @@ type Order = {
   shipments: { sellerId: string; status: string }[];
 };
 
+const dropped = (s: { status: string }): boolean => s.status === "CANCELLED" || s.status === "RETURNED";
+
+/** The parcels that were not cancelled or returned. */
+export const keptShipments = <S extends { status: string }>(shipments: S[]): S[] => shipments.filter((s) => !dropped(s));
+
 /** The items the customer keeps: those of every shop whose parcel was not cancelled or returned. */
 export function keptItems<T extends Order>(o: T): T["items"] {
-  const dropped = new Set(o.shipments.filter((s) => s.status === "CANCELLED" || s.status === "RETURNED").map((s) => s.sellerId));
-  return o.items.filter((i) => !dropped.has(i.sellerId ?? ""));
+  const gone = new Set(o.shipments.filter(dropped).map((s) => s.sellerId));
+  return o.items.filter((i) => !gone.has(i.sellerId ?? ""));
 }
 
 const sum = (items: Order["items"]): bigint => items.reduce((a, i) => a + i.unitPriceMinor * BigInt(i.qty), 0n);

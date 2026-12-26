@@ -17,6 +17,7 @@ import { prisma } from "../../db/prisma.js";
 import { AppError, param, parse } from "../../lib/errors.js";
 import { requirePermission } from "../../middleware/admin.js";
 import { bumpFeedVersion } from "../../db/redis.js";
+import { customerSelect } from "../admin/customer.js";
 import { advanceDelivery, assignDelivery, contactOf, deliveryInclude, fullName, personOf } from "./service.js";
 
 export const deliveryAdminRouter = Router();
@@ -91,7 +92,7 @@ deliveryAdminRouter.get("/deliveries", requirePermission("orders:view"), async (
       take,
       include: {
         seller: { select: { name: true } },
-        order: { select: { id: true, placedAt: true, address: true, user: { select: { email: true } } } },
+        order: { select: { id: true, placedAt: true, address: true, user: { select: customerSelect } } },
         delivery: { include: deliveryInclude },
       },
     }),
@@ -102,7 +103,7 @@ deliveryAdminRouter.get("/deliveries", requirePermission("orders:view"), async (
     return {
       shipmentId: s.id,
       orderNumber: s.order.id.slice(0, 8).toUpperCase(),
-      customer: a?.name ?? s.order.user.email,
+      customer: a?.name ?? contactOf(s.order.user),
       seller: s.seller.name,
       shipmentStatus: s.status,
       address: a ? [a.line1, a.line2, a.city, [a.region, a.postalCode].filter(Boolean).join(" ")].filter(Boolean).join(", ") : "",

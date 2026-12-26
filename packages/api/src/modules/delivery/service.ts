@@ -36,7 +36,7 @@ type Account = { firstName: string | null; lastName: string | null; email: strin
 /** The name on the account, or "" when it has none. */
 export const fullName = (u: Account): string => [u.firstName, u.lastName].filter(Boolean).join(" ");
 /** How staff reach an account. Never shown to buyers: it can be a private email address. */
-export const contactOf = (u: Account): string => (isPlaceholderEmail(u.email) ? (u.phone ? formatPhone(u.phone) : "") : u.email);
+export const contactOf = (u: Pick<Account, "email" | "phone">): string => (isPlaceholderEmail(u.email) ? (u.phone ? formatPhone(u.phone) : "") : u.email);
 
 /** `staff` may see the account's contact in place of a missing name; a buyer must not. */
 export function personOf(d: DeliveryRow, staff = false): DeliveryPerson {

@@ -1,9 +1,10 @@
 /**
- * The floating support button. It sits above the phone's tab bar and is left out where it could cover a buying or paying
+ * The floating support button. It sits above the phone's tab bar and a page's own bar, and is left out where it could cover a buying or paying
  * control (checkout, payment pages) and on the Support page itself, which already shows everything.
  */
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
+import { floatingSpots } from "../ui/floating";
 import { Icon } from "../ui/Icon";
 import { ContactOptions } from "./ContactOptions";
 import { SupportChat, useMyConversations, useSupportConfig } from "./SupportChat";
@@ -29,12 +30,11 @@ export function SupportWidget() {
     return () => window.removeEventListener("keydown", esc);
   }, [open]);
   if (HIDDEN.test(pathname)) return null;
-  // a product page has its own fixed buy bar on phones; sit above it
-  const lift = pathname.startsWith("/p/") ? "bottom-32" : "bottom-20";
+  const spot = floatingSpots(pathname).support;
   return (
     <>
       {shown ? (
-        <section role="dialog" aria-label="Customer support" hidden={!open} className={`fixed right-3 z-50 max-h-[min(36rem,calc(100vh-7rem))] w-[min(26rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-2xl ${lift} md:bottom-6 ${open ? "flex" : ""}`}>
+        <section role="dialog" aria-label="Customer support" hidden={!open} className={`fixed right-3 z-50 max-h-[min(36rem,calc(100vh-9rem))] w-[min(26rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-2xl ${spot} ${open ? "flex" : ""}`}>
           <header className="flex items-center justify-between bg-pink px-4 py-3 text-white">
             <p className="flex items-center gap-2 t-body font-semibold"><Icon name="headset" size={18} />Lazaada Support</p>
             <button type="button" aria-label="Minimise support" onClick={() => setOpen(false)} className="rounded-full p-1 hover:bg-white/20"><Icon name="minus" size={18} /></button>
@@ -55,7 +55,7 @@ export function SupportWidget() {
         aria-expanded={open}
         aria-label={unread ? `Customer support, ${unread} unread` : "Customer support"}
         data-testid="support-fab"
-        className={`fixed right-3 z-50 flex h-12 items-center gap-2 rounded-full bg-pink px-4 text-white shadow-lg transition-transform hover:scale-105 ${lift} md:bottom-6 ${open ? "max-md:hidden" : ""}`}
+        className={`fixed right-3 z-50 flex h-12 items-center gap-2 rounded-full bg-pink px-4 text-white shadow-lg transition-transform hover:scale-105 ${spot} ${open ? "max-md:hidden" : ""}`}
       >
         <Icon name={open ? "close" : "chat"} size={20} />
         <span className="t-body font-semibold max-sm:sr-only">Help</span>
