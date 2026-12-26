@@ -26,7 +26,7 @@ import {
 import { prisma } from "../../db/prisma.js";
 import { AppError } from "../../lib/errors.js";
 import { dec } from "../catalog/products.js";
-import { keptDiscount } from "../orders/due.js";
+import { keptDiscount, keptShipments } from "../orders/due.js";
 import { TX_BUDGET } from "../orders/fulfilment.js";
 import { paymentConfig } from "./config.js";
 import { notifyPaymentConfirmed } from "./notify.js";
@@ -894,7 +894,8 @@ async function postLedger(
 ): Promise<void> {
   const total = a.amountMinor;
   const shipping = a.order.shippingMinor;
-  const commission = a.order.shipments.reduce((sum, s) => sum + s.commissionMinor, 0n);
+  // A shop whose part was cancelled before the payment sells nothing here, so there is nothing to take a cut of.
+  const commission = keptShipments(a.order.shipments).reduce((sum, s) => sum + s.commissionMinor, 0n);
   const tax = a.order.taxMinor;
   // Lazaada pays for a voucher, so the shops are owed what they would be without it.
   const voucher = keptDiscount(a.order);

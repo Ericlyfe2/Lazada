@@ -354,6 +354,25 @@ describe("money after the order", () => {
   });
 });
 
+describe("an order with a part cancelled before it is paid online", () => {
+  // shop A keeps $30.00 of the $50.00, so Lazaada's 10% is $3.00 and shop A is owed $27.00, voucher or not
+  it.each([
+    { name: "without a voucher", voucher: false, pays: "41.99", booked: { COLLECTION: 4199n, COMMISSION: 300n, DELIVERY_FEE: 599n, TAX: 600n, SELLER_PAYABLE: 2700n } },
+    { name: "with one", voucher: true, pays: "35.99", booked: { COLLECTION: 3599n, VOUCHER: 600n, COMMISSION: 300n, DELIVERY_FEE: 599n, TAX: 600n, SELLER_PAYABLE: 2700n } },
+  ])("books commission only on what is still being sold, $name", async ({ voucher, pays, booked }) => {
+    const id = voucher ? await claimed() : undefined;
+    await fill();
+    const order = (await checkout(id, { paymentMethod: "usdt" }).expect(201)).body;
+    await moveTo((await shipmentsOf(order.id))[1]!.id, "CANCELLED");
+    const attempt = (await who.buyer("post", `/orders/${order.id}/payments`).send({ provider: "USDT_TRC20", idempotencyKey: `v-${uniq()}` }).expect(201)).body;
+    expect(attempt.amount).toBe(pays);
+    const hash = randomBytes(32).toString("hex");
+    markPaid(tron.state, hash, OUR, attempt.usdt.amountUnits);
+    expect((await who.buyer("post", `/payments/attempts/${attempt.id}/txid`).send({ txid: hash }).expect(200)).body.status).toBe("SUCCEEDED");
+    expect(Object.fromEntries((await prisma.financialLedgerEntry.findMany({ where: { orderId: order.id } })).map((e) => [e.type, e.amountMinor]))).toEqual(booked);
+  });
+});
+
 describe("the Account page", () => {
   it("counts what can be claimed and what is ready to use", async () => {
     const counts = async () => (await who.rival("get", "/me/account-summary").expect(200)).body.vouchers;
