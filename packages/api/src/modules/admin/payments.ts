@@ -17,7 +17,7 @@ import {
 } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
 import { AppError, param, parse, requireUser } from "../../lib/errors.js";
-import { csvLine, maskEmail } from "../../lib/csv.js";
+import { csvLine } from "../../lib/csv.js";
 import { requirePermission } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
 import { dec } from "../catalog/products.js";
@@ -28,6 +28,8 @@ import { paystackRate } from "../payments/paystackCharge.js";
 import { checkNodeHealth, latestNodeHealth } from "../flashcoin/service.js";
 import { flashNodeConfig } from "../flashcoin/config.js";
 import { reconcileAttempt } from "../payments/service.js";
+import { contactOf } from "../delivery/service.js";
+import { customerSearch, customerSelect, maskedContact } from "./customer.js";
 import { buildPaymentsSummary, buildReconciliationReport } from "../payments/reconciliation.js";
 
 export const paymentsRouter = Router();
@@ -37,7 +39,7 @@ const include = {
     select: {
       status: true,
       totalMinor: true,
-      user: { select: { email: true } },
+      user: { select: customerSelect },
       shipments: { select: { id: true } },
     },
   },
@@ -46,7 +48,7 @@ type Row = Prisma.PaymentGetPayload<{ include: typeof include }>;
 
 const toPayment = (p: Row): AdminPayment => ({
   orderId: p.orderId,
-  customer: p.order.user.email,
+  customer: contactOf(p.order.user),
   method: p.method,
   status: p.status,
   amount: dec(p.amountMinor),
@@ -89,7 +91,7 @@ export const paymentWhere = (q: AdminPaymentQuery): Prisma.PaymentWhereInput => 
     where.OR = [
       { reference: { contains: q.q, mode: "insensitive" } },
       { orderId: { contains: q.q, mode: "insensitive" } },
-      { order: { user: { email: { contains: q.q, mode: "insensitive" } } } },
+      { order: { user: customerSearch(q.q) } },
     ];
   }
   return where;
@@ -128,7 +130,7 @@ paymentsRouter.get("/payments/export.csv", rateLimit(10, 60_000), requirePermiss
   const lines = [
     csvLine(["Order", "Customer", "Method", "Status", "Amount (USD)", "Confirmation", "Reference", "Paid at", "Updated at", "Shops"]),
     ...kept.map((p) =>
-      csvLine([p.orderId, maskEmail(p.order.user.email), p.method, p.status, dec(p.amountMinor), kind(p), p.reference, p.paidAt?.toISOString(), p.updatedAt.toISOString(), p.order.shipments.length]),
+      csvLine([p.orderId, maskedContact(p.order.user), p.method, p.status, dec(p.amountMinor), kind(p), p.reference, p.paidAt?.toISOString(), p.updatedAt.toISOString(), p.order.shipments.length]),
     ),
   ];
   if (truncated) lines.push(csvLine([`Export stopped at ${EXPORT_CAP} rows. Narrow the dates to see the rest.`]));
@@ -152,7 +154,7 @@ paymentsRouter.get("/payments/export.csv", rateLimit(10, 60_000), requirePermiss
 
 /** GET /admin/payments/attempts — the online provider collection feed. Registered before /payments/:orderId. */
 const attemptInclude = {
-  order: { select: { user: { select: { email: true } } } },
+  order: { select: { user: { select: customerSelect } } },
   _count: { select: { events: true } },
 } as const;
 type AttemptRow = Prisma.PaymentAttemptGetPayload<{ include: typeof attemptInclude }>;
@@ -160,7 +162,7 @@ type AttemptRow = Prisma.PaymentAttemptGetPayload<{ include: typeof attemptInclu
 const toAttempt = (a: AttemptRow): AdminPaymentAttempt => ({
   id: a.id,
   orderId: a.orderId,
-  customer: a.order.user.email,
+  customer: contactOf(a.order.user),
   provider: a.provider,
   providerLabel: PROVIDER_LABELS[a.provider],
   status: a.status,
@@ -188,7 +190,7 @@ paymentsRouter.get("/payments/attempts", requirePermission("payments:view"), asy
       { orderId: { contains: q.q, mode: "insensitive" } },
       { internalReference: { contains: q.q, mode: "insensitive" } },
       { providerReference: { contains: q.q, mode: "insensitive" } },
-      { order: { user: { email: { contains: q.q, mode: "insensitive" } } } },
+      { order: { user: customerSearch(q.q) } },
     ];
   }
   const [total, rows] = await Promise.all([
@@ -261,7 +263,7 @@ paymentsRouter.get("/payments/attempts/:id", requirePermission("payments:view"),
     order: {
       id: order.id,
       status: order.status,
-      customer: row.order.user.email,
+      customer: contactOf(row.order.user),
       total: dec(order.totalMinor),
       paymentStatus: order.payment?.status ?? null,
       paymentMethod: order.payment?.method ?? null,

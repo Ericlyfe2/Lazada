@@ -374,7 +374,8 @@ export interface AdminInvoiceList { items: AdminInvoice[]; total: number; page: 
 export interface AdminInvoiceDetail extends AdminInvoice {
   /** Who is invoicing: the business name, then any address and tax lines the operator configured. */
   from: string[];
-  billTo: { name: string; email: string; address: string | null };
+  /** `contact` is the email address, or the mobile number of a customer who has none. */
+  billTo: { name: string; contact: string; address: string | null };
   lines: { title: string; shop: string; qty: number; unitPrice: string; lineTotal: string }[];
   subtotal: string;
   shipping: string;

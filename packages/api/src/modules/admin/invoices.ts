@@ -11,13 +11,15 @@ import {
   type AdminPaymentQuery,
 } from "@lazaada/shared";
 import { prisma } from "../../db/prisma.js";
-import { csvLine, maskEmail } from "../../lib/csv.js";
+import { csvLine } from "../../lib/csv.js";
 import { AppError, param, parse, requireUser } from "../../lib/errors.js";
 import { requirePermission } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
 import { dec } from "../catalog/products.js";
+import { contactOf } from "../delivery/service.js";
 import { chargeView } from "../payments/paystackCharge.js";
 import { refundedOn } from "../payouts/refunds.js";
+import { customerSelect, maskedContact } from "./customer.js";
 import { paymentWhere } from "./payments.js";
 
 /**
@@ -34,7 +36,7 @@ const include = {
   order: {
     select: {
       placedAt: true,
-      user: { select: { email: true, firstName: true, lastName: true } },
+      user: { select: { ...customerSelect, firstName: true, lastName: true } },
       refunds: { select: { amountMinor: true } },
       paymentAttempts: { where: { status: "SUCCEEDED" }, orderBy: { verifiedAt: "desc" }, take: 1, select: { provider: true, metadata: true, chargeMinor: true, chargeCurrency: true, chargeRateScaled: true } },
     },
@@ -56,7 +58,7 @@ const toInvoice = (p: Row): AdminInvoice => ({
   number: invoiceNumber(p.invoiceNo),
   orderId: p.orderId,
   issuedAt: p.order.placedAt.toISOString(),
-  customer: p.order.user.email,
+  customer: contactOf(p.order.user),
   method: p.method,
   methodLabel: methodUsed(p),
   status: p.status,
@@ -100,7 +102,7 @@ invoicesRouter.get("/invoices/export.csv", rateLimit(10, 60_000), requirePermiss
     csvLine(["Invoice", "Invoice date", "Order", "Customer", "Method", "Status", "Total (USD)", "Refunded (USD)", "Paid at", "Reference"]),
     ...kept.map((p) => {
       const i = toInvoice(p);
-      return csvLine([i.number, i.issuedAt, i.orderId, maskEmail(i.customer), i.methodLabel, i.status, i.total, i.refunded, i.paidAt, p.providerReference ?? p.reference]);
+      return csvLine([i.number, i.issuedAt, i.orderId, maskedContact(p.order.user), i.methodLabel, i.status, i.total, i.refunded, i.paidAt, p.providerReference ?? p.reference]);
     }),
   ];
   if (truncated) lines.push(csvLine([`Export stopped at ${EXPORT_CAP} rows. Narrow the dates to see the rest.`]));
@@ -147,7 +149,7 @@ invoicesRouter.get("/invoices/:orderId", requirePermission("payments:view"), asy
   const body: AdminInvoiceDetail = {
     ...toInvoice(payment),
     from: ["Lazaada", ...(process.env["INVOICE_BUSINESS_DETAILS"] ?? "").split("|").map((l) => l.trim()).filter(Boolean)],
-    billTo: { name: order.address?.name ?? (account || payment.order.user.email), email: payment.order.user.email, address: order.address ? formatAddress(order.address) : null },
+    billTo: { name: order.address?.name ?? (account || contactOf(payment.order.user)), contact: contactOf(payment.order.user), address: order.address ? formatAddress(order.address) : null },
     lines: order.items.map((i) => ({
       title: i.titleSnapshot,
       shop: shops.get(i.sellerId ?? "") ?? "Shop",

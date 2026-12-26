@@ -8,10 +8,12 @@ import { bumpFeedVersion } from "../../db/redis.js";
 import { AppError, param, parse, requireUser } from "../../lib/errors.js";
 import { requirePermission } from "../../middleware/admin.js";
 import { dec } from "../catalog/products.js";
+import { contactOf } from "../delivery/service.js";
 import { setShipmentStatus } from "../orders/fulfilment.js";
 import { listPayouts, owedByShop, recordPayout } from "../payouts/service.js";
 import { finance } from "../payouts/finance.js";
 import { recordRefund, refundDue, refundedOn } from "../payouts/refunds.js";
+import { customerSearch, customerSelect } from "./customer.js";
 
 export const operationsRouter = Router();
 const LOW_STOCK = 5;
@@ -60,10 +62,10 @@ operationsRouter.get("/overview", requirePermission("overview:view"), async (_re
   res.json(body);
 });
 
-const orderInclude = { user: { select: { email: true } }, payment: true, items: true, refunds: true, shipments: { include: { seller: { select: { name: true } } } } } as const;
+const orderInclude = { user: { select: customerSelect }, payment: true, items: true, refunds: true, shipments: { include: { seller: { select: { name: true } } } } } as const;
 const toAdminOrder = (o: Prisma.OrderGetPayload<{ include: typeof orderInclude }>): AdminOrder => ({
   id: o.id,
-  email: o.user.email,
+  email: contactOf(o.user),
   status: o.status,
   placedAt: o.placedAt.toISOString(),
   total: dec(o.totalMinor),
@@ -79,7 +81,7 @@ operationsRouter.get("/orders", requirePermission("orders:view"), async (req, re
   const { q, page, take = 25 } = parse(adminListQuerySchema, req.query);
   const where: Prisma.OrderWhereInput = {
     ...(status ? { status } : {}),
-    ...(q ? { OR: [{ id: { contains: q, mode: "insensitive" } }, { user: { email: { contains: q, mode: "insensitive" } } }] } : {}),
+    ...(q ? { OR: [{ id: { contains: q, mode: "insensitive" } }, { user: customerSearch(q) }] } : {}),
   };
   const [total, rows] = await Promise.all([
     prisma.order.count({ where }),
